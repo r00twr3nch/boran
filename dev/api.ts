@@ -126,6 +126,21 @@ export function install(a: App) {
       await api.run(o.at);
       return { ...draw(o.frames ?? 3), ...api.state() };
     },
+    /** Süren sahneyi bozmadan kamerayı başka yere koyar (kadraj denemesi). */
+    cam(o: { p: number[]; t: number[]; fov?: number; ap?: number; focus?: number; frames?: number }) {
+      const p = V(o.p);
+      const t = V(o.t);
+      g.rig.play((_t, c) => {
+        c.p.copy(p);
+        c.l.copy(t);
+        c.fov = o.fov ?? 42;
+        c.focus = o.focus ?? p.distanceTo(t);
+        c.aperture = o.ap ?? 0.12;
+        c.fill = 0.6;
+      });
+      g.pipe.cut();
+      return draw(o.frames ?? 2);
+    },
     async play(ch: number) {
       a.ui.hideMenu();
       g.pilot = pilot;

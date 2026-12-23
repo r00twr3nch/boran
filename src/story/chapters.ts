@@ -218,7 +218,17 @@ const dam: Chapter = async (c) => {
   zelal.root.rotation.y = Math.atan2(f.pos.x - zelal.root.position.x, f.pos.z - zelal.root.position.z);
   zelal.root.updateMatrixWorld(true);
   await c.scene(async () => {
-    await c.say('zelal', T('Gördün mü dede? Uçtu!', 'Did you see, Grandpa? He flew!'), { cam: 'genis' });
+    // dedenin omzundan: Zelal ona döner, arkasında gün doğar
+    const mirza = st.cast.mirza;
+    zelal.root.rotation.y = Math.atan2(mirza.root.position.x - zelal.root.position.x, mirza.root.position.z - zelal.root.position.z) + 0.25;
+    zelal.root.updateMatrixWorld(true);
+    zelal.look = mirza.headPos(V());
+    const R = g.world.marks.roof;
+    await c.say('zelal', T('Gördün mü dede? Uçtu!', 'Did you see, Grandpa? He flew!'), { act: 'wave', shot: glide([R.x - 5.3, R.y + 1.32, R.z + 4.35], [R.x - 5.05, R.y + 1.3, R.z + 4.45], [R.x + 1.8, R.y + 0.95, R.z + 1.0], [R.x + 1.9, R.y + 0.97, R.z + 0.95], 4, 36, 34) });
+    zelal.act = 'idle';
+    zelal.look = f.pos;
+    zelal.root.rotation.y = Math.atan2(f.pos.x - zelal.root.position.x, f.pos.z - zelal.root.position.z);
+    zelal.root.updateMatrixWorld(true);
     await c.say('zelal', T('Önce Hanna Usta. Dört Ayaklı Minare’nin dibinde taş yontar. Çekicinin sesini izle.', 'Master Hanna first. He cuts stone at the foot of the Four-Legged Minaret. Follow the hammer.'), { cam: 'yuz', side: -1 });
   }, { leave: true });
   await c.fade(1, 0.8);
