@@ -1,0 +1,28 @@
+{
+  "name": "boran",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "BORAN — Diyarbakır surlarının üstünde geçen, hikâyeli bir güvercin uçuş oyunu",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "assets:audio": "node tools/audio/render.mjs",
+    "shot": "node tools/shot.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
