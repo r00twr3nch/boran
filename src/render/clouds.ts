@@ -71,8 +71,8 @@ export class Clouds {
          vec3 q=p+vec3(uDrift.x,0.0,uDrift.y)*1.3; vec4 n=textureLod(tVol,q*vec3(0.00125,0.0016,0.00125),lod);
          float b=n.r*prof; float base=clamp((b-(1.0-cv*0.90))/max(cv*0.90,0.05),0.0,1.0);
          if(base<=0.0) return 0.0;
-         if(det){ vec4 e=textureLod(tVol,q*0.0072+vec3(0.0,-uTime*0.004,0.0),lod); float er=mix(e.b,1.0-e.b,clamp(h*4.0,0.0,1.0)); base=clamp((base-er*0.33)/(1.0-er*0.33),0.0,1.0); }
-         return base*uC.y;
+         if(det){ vec4 e=textureLod(tVol,q*0.0072+vec3(0.0,-uTime*0.004,0.0),lod); if(lod<1.2){ vec4 e2=textureLod(tVol,q*0.0231+vec3(uTime*0.003,0.0,0.0),lod); e.b=mix(e.b,e2.b,0.34); } float er=mix(e.b,1.0-e.b,clamp(h*4.0,0.0,1.0)); base=clamp((base-er*0.33)/(1.0-er*0.33),0.0,1.0); }
+         return base*uC.y*smoothstep(0.03,0.34,cv);
        }
        float hg(float m,float g){ float g2=g*g; return (1.0-g2)/(12.566*pow(1.0+g2-2.0*g*m,1.5)); }
        void main(){
@@ -82,7 +82,7 @@ export class Clouds {
          if(abs(rd.y)<1e-4){ t0=(uCam.y>uC.z&&uCam.y<uC.w)?0.0:1e9; t1=1e9; }
          t0=max(t0,0.0); t1=min(min(t1,sceneD),t0+5200.0);
          if(t1<=t0||t0>11000.0||rd.y<-0.9&&false){ outColor=vec4(0,0,0,1); return; }
-         float mu=dot(rd,uSunDir); float ph=mix(hg(mu,0.72),hg(mu,-0.22),0.38)*1.15+0.032;
+         float mu=dot(rd,uSunDir); float ph=mix(hg(mu,0.72),hg(mu,-0.22),0.38)*1.15+0.032; float phM=mix(hg(mu,0.30),hg(mu,-0.15),0.5)*1.25+0.03; // tek saçılım sivri, çoklu saçılım yayvan: güneşin önünde kenar parlar, gövde gölgede kalır
          vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0);
          vec3 ambT=mix(up,hor,0.35)*1.25, ambB=mix(hor,up,0.4)*0.55*(1.0-uC2.x*0.72);
          float n=float(STEPS); float len=t1-t0; float jit=ign(gl_FragCoord.xy+5.588238*uFrame);
@@ -96,8 +96,8 @@ export class Clouds {
            if(d>0.002){
              float ext=d*0.034; float od=0.0; float sl=26.0; vec3 q=p; for(int j=0;j<LSTEPS;j++){ q+=uSunDir*sl; od+=shapeD(q,lod+1.0,false)*sl; sl*=1.75; }
              od*=0.034; float h=clamp((p.y-uC.z)/(uC.w-uC.z),0.0,1.0);
-             float beer=max(exp(-od),0.5*exp(-od*0.22)); float powder=mix(1.0,1.0-exp(-od*1.6-d*2.2),0.55*(0.5-0.5*mu));
-             vec3 L=uSunColor*ph*beer*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
+             float beer=max(exp(-od),0.5*exp(-od*0.22)); float sct=(ph*exp(-od)+phM*0.5*exp(-od*0.22))*0.62; float powder=mix(1.0,1.0-exp(-od*1.6-d*2.2),0.55*(0.5-0.5*mu));
+             vec3 L=uSunColor*sct*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
              if(uC2.y>0.01){ // fırtına bulutu: kabaran karın, koyu yarıklar, ay ışığıyla kenarlar
                vec2 sq=(p.xz+uDrift*1.6)*0.00062; float s1=texture(uNoise,sq).r, s2=texture(uNoise,sq*2.9+s1*0.35).g, s3=texture(uNoise,sq*7.3+s2*0.2).b; float lump=smoothstep(0.30,0.74,s1*0.5+s2*0.33+s3*0.17);
                float ed=1.0-smoothstep(0.0,0.42,d); L*=mix(1.0,0.16+2.3*lump*lump,uC2.y*(1.0-0.7*h)); L+=uSunColor*(0.05+0.55*ed*ed)*beer*uC2.y*(0.35+0.65*lump); }

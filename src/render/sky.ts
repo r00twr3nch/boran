@@ -40,14 +40,14 @@ const BASE: Mood = {
   tint: [0, 0, 0], gain: [1, 1, 1], bloom: 0.7, shafts: 1, storm: 0,
 };
 export const MOODS: Record<string, Mood> = {
-  safak: { ...BASE, sunAz: 97, sunEl: 4.6, turbidity: 1.5, fog: 0.0016, fogFall: 0.036, dust: [1.0, 0.98, 1.02], exposure: 1.55, cloudCover: 0.44, tint: [0.008, 0.004, 0.026], gain: [1.05, 0.99, 0.95], shafts: 1.6, wind: 0.3, bloom: 0.9, cloudShadow: 0.15, night: 0.18 },
+  safak: { ...BASE, sunAz: 97, sunEl: 4.6, turbidity: 1.5, fog: 0.0011, fogFall: 0.036, dust: [1.0, 0.98, 1.02], exposure: 1.52, contrast: 1.12, cloudCover: 0.44, tint: [0.008, 0.004, 0.026], gain: [1.05, 0.99, 0.95], shafts: 1.0, wind: 0.3, bloom: 0.9, cloudShadow: 0.15, night: 0.18 },
   sabah: { ...BASE, sunAz: 118, sunEl: 27, turbidity: 0.9, fog: 0.00026, exposure: 0.98, contrast: 1.12, gain: [1.015, 1, 0.985], cloudCover: 0.4, shafts: 1.1 },
   ogle: { ...BASE, sunAz: 188, sunEl: 54, turbidity: 0.8, fog: 0.0002, exposure: 0.86, cloudCover: 0.46, contrast: 1.14, gain: [1.015, 1, 0.985], cloudShadow: 0.55, shafts: 0.8 },
-  ikindi: { ...BASE, sunAz: 246, sunEl: 21, turbidity: 1.25, fog: 0.00038, dust: [1.04, 1.0, 0.94], exposure: 1.02, contrast: 1.12, cloudCover: 0.4, gain: [1.03, 1, 0.965], shafts: 1.4, wind: 0.62 },
-  gunbatimi: { ...BASE, sunAz: 268, sunEl: 5.4, turbidity: 1.7, fog: 0.0008, fogFall: 0.022, dust: [1.04, 0.97, 0.98], exposure: 1.42, cloudCover: 0.52, tint: [0.012, 0.0, 0.03], gain: [1.04, 0.985, 0.97], sat: 1.12, bloom: 1, shafts: 1.6, cloudShadow: 0.1, wind: 0.5 },
+  ikindi: { ...BASE, sunAz: 246, sunEl: 21, turbidity: 1.05, fog: 0.00026, dust: [1.04, 1.0, 0.94], exposure: 1.02, contrast: 1.16, cloudCover: 0.4, gain: [1.03, 1, 0.965], shafts: 0.65, wind: 0.62 },
+  gunbatimi: { ...BASE, sunAz: 268, sunEl: 5.4, turbidity: 1.7, fog: 0.00055, fogFall: 0.034, dust: [1.04, 0.97, 0.98], exposure: 1.46, contrast: 1.13, cloudCover: 0.52, tint: [0.012, 0.0, 0.03], gain: [1.04, 0.985, 0.97], sat: 1.12, bloom: 1, shafts: 1.0, cloudShadow: 0.1, wind: 0.5 },
   boran: { ...BASE, sunAz: 215, sunEl: 34, sunPower: 0.0042, moon: 1, turbidity: 1.2, fog: 0.0019, fogFall: 0.026, haze: 0.00011, dust: [0.86, 0.95, 1.08], exposure: 15, night: 1, wind: 2.1, wet: 1, cloudCover: 0.8, cloudDensity: 1.25, cloudBase: 300, cloudTop: 780, cloudDark: 0.6, cloudShadow: 0.3, sat: 0.88, contrast: 1.12, tint: [0.004, 0.006, 0.014], gain: [0.98, 1, 1.05], bloom: 1.25, shafts: 0.8, storm: 1 },
   gece: { ...BASE, sunAz: 205, sunEl: 40, sunPower: 0.0026, moon: 1, fog: 0.0007, dust: [0.85, 0.95, 1.12], exposure: 11, night: 1, wind: 0.5, wet: 0.4, cloudCover: 0.3, cloudDark: 0.3, bloom: 1.2, shafts: 0.6, sat: 0.95, gain: [0.95, 1, 1.07] },
-  sabah2: { ...BASE, sunAz: 95, sunEl: 8.5, turbidity: 1.25, fog: 0.0008, fogFall: 0.046, dust: [1.02, 1.0, 1.0], exposure: 1.32, cloudCover: 0.32, wet: 0.35, tint: [0.006, 0.003, 0.018], gain: [1.05, 1, 0.95], shafts: 1.8, bloom: 0.95, wind: 0.35, cloudShadow: 0.15 },
+  sabah2: { ...BASE, sunAz: 95, sunEl: 8.5, turbidity: 1.25, fog: 0.00036, fogFall: 0.05, dust: [1.02, 1.0, 1.0], exposure: 1.3, contrast: 1.15, sat: 1.1, cloudCover: 0.32, wet: 0.2, tint: [0.006, 0.003, 0.018], gain: [1.05, 1, 0.95], shafts: 0.8, bloom: 0.95, wind: 0.35, cloudShadow: 0.15 },
 };
 export type MoodName = keyof typeof MOODS;
 

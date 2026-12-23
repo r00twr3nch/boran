@@ -180,7 +180,7 @@ export class Pipeline {
     this.pFinal = new Pass(
       `${AGX} uniform sampler2D tCol,tBloom,tDof,tDepth,uNoise; uniform vec4 uA; uniform vec4 uB; uniform vec3 uTint,uGain,uFadeC,uWB; uniform vec4 uC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform float uT; uniform vec2 uRes; uniform float uDofOn;
        float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-       vec3 fetch(vec2 uv){ vec3 c=texture(tCol,uv).rgb; if(uDofOn>0.5){ vec4 d=texture(tDof,uv); c=mix(c,d.rgb,d.a); } return c; }
+       vec3 fetch(vec2 uv){ vec3 c=texture(tCol,uv).rgb; if(uDofOn>0.5){ vec2 o=1.7/uRes; vec4 d=0.25*(texture(tDof,uv+o)+texture(tDof,uv-o)+texture(tDof,uv+vec2(o.x,-o.y))+texture(tDof,uv+vec2(-o.x,o.y))); c=mix(c,d.rgb,d.a); } return c; }
        vec2 drops(vec2 uv,float t){ vec2 o=vec2(0); for(int k=0;k<2;k++){ float s=k==0?6.0:11.0; vec2 g=uv*vec2(uRes.x/uRes.y,1.0)*s; g.y+=t*(k==0?0.35:0.12)*(1.0+0.0); vec2 id=floor(g); vec2 f=fract(g)-0.5; float n=h21(id+float(k)*31.0); float life=fract(n*7.0+t*(0.25+n*0.3)); vec2 c=(vec2(h21(id+3.1),h21(id+7.7))-0.5)*0.6; c.y+=(life-0.5)*0.15; float r=0.05+0.16*h21(id+1.9); float d=length((f-c)*vec2(1.0,0.85)); float m=smoothstep(r,r*0.2,d)*step(0.62,n)*smoothstep(1.0,0.6,life)*smoothstep(0.0,0.06,life); o+=(f-c)*m*1.6; } return o; }
        void main(){
          vec2 uv=vUv; vec2 cc=uv-0.5; float asp=uRes.x/uRes.y; float r2=dot(cc*vec2(asp*0.72,1.0),cc*vec2(asp*0.72,1.0));
