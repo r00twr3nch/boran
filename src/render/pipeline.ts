@@ -71,6 +71,9 @@ export class Reflection {
   }
 }
 
+/** Göz uyumu: açık havada ölçülen ortalama parlaklık (log2) anahtar alınır; gölgeli avluda poz açılır, gece az oynar. */
+const EV = { gun: { key: -1, str: 0.46, lo: -0.25, hi: 0.95 }, gece: { key: -4.4, str: 0.3, lo: -0.3, hi: 0.35 } };
+
 const AGX = /* glsl */ `
 vec3 agx(vec3 v){
   const mat3 IN=mat3(0.842479062253094,0.0423282422610123,0.0423756549057051,0.0784335999999992,0.878468636469772,0.0784336,0.0792237451477643,0.0791661274605434,0.879142973793104);
@@ -106,6 +109,10 @@ export class Pipeline {
   private pDofFill: Pass;
   private pDown: Pass;
   private pUp: Pass;
+  private pEv: Pass;
+  /** Göz uyumu: son iki karenin ortalama parlaklığı (1×1) */
+  private ev = [hdrTarget(1, 1), hdrTarget(1, 1)];
+  private evCut = true;
   private pFinal: Pass;
   clouds: Clouds | null;
   shadows: SunShadows;
@@ -235,8 +242,15 @@ export class Pipeline {
       `uniform sampler2D tA,tB; uniform vec2 uPx; uniform float uK; void main(){ vec3 s=vec3(0); s+=texture(tA,vUv+vec2(-1,1)*uPx).rgb+texture(tA,vUv+vec2(1,1)*uPx).rgb+texture(tA,vUv+vec2(-1,-1)*uPx).rgb+texture(tA,vUv+vec2(1,-1)*uPx).rgb; s+=2.0*(texture(tA,vUv+vec2(0,1)*uPx).rgb+texture(tA,vUv+vec2(0,-1)*uPx).rgb+texture(tA,vUv+vec2(1,0)*uPx).rgb+texture(tA,vUv+vec2(-1,0)*uPx).rgb); s+=4.0*texture(tA,vUv).rgb; outColor=vec4(mix(texture(tB,vUv).rgb,s/16.0,uK),1.0); }`,
       { tA: { value: null }, tB: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 0.6 } },
     );
+    // Kadrajın ortalama parlaklığı (log2, poz sonrası), zamanla yumuşatılır; karanlığa ağır, aydınlığa çabuk alışılır
+    this.pEv = new Pass(
+      `uniform sampler2D tA,tP; uniform float uX,uDt,uCut;
+       void main(){ float s=0.0,w=0.0; for(int j=0;j<7;j++) for(int i=0;i<11;i++){ vec2 q=(vec2(i,j)+0.5)/vec2(11.0,7.0); vec2 d=q-vec2(0.5,0.45); float k=exp(-dot(d,d)*3.0); vec3 c=texture(tA,q).rgb; s+=k*log2(max(dot(c,vec3(0.2126,0.7152,0.0722))*uX,0.0006)); w+=k; }
+         float e=s/w, p=texture(tP,vec2(0.5)).r; float r=e<p?0.9:2.2; outColor=vec4(uCut>0.5||isnan(p)?e:mix(p,e,1.0-exp(-uDt*r)),0.0,0.0,1.0); }`,
+      { tA: { value: null }, tP: { value: null }, uX: { value: 1 }, uDt: { value: 0.016 }, uCut: { value: 1 } },
+    );
     this.pFinal = new Pass(
-      `${AGX} uniform sampler2D tCol,tBloom,tDof,tDepth,uNoise; uniform vec4 uA; uniform vec4 uB; uniform vec3 uTint,uGain,uFadeC,uWB; uniform vec4 uC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform float uT; uniform vec2 uRes; uniform float uDofOn;
+      `${AGX} uniform sampler2D tCol,tBloom,tDof,tDepth,uNoise; uniform vec4 uA; uniform vec4 uB; uniform vec3 uTint,uGain,uFadeC,uWB; uniform vec4 uC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform float uT; uniform vec2 uRes; uniform float uDofOn; uniform sampler2D tEv; uniform vec4 uEv;
        float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
        vec3 fetch(vec2 uv){ vec3 c=texture(tCol,uv).rgb; if(uDofOn>0.5){ vec4 d=texture(tDof,uv); c=mix(c,d.rgb,d.a); } return c; }
        vec2 drops(vec2 uv,float t){ vec2 o=vec2(0); for(int k=0;k<2;k++){ float s=k==0?6.0:11.0; vec2 g=uv*vec2(uRes.x/uRes.y,1.0)*s; g.y+=t*(k==0?0.35:0.12)*(1.0+0.0); vec2 id=floor(g); vec2 f=fract(g)-0.5; float n=h21(id+float(k)*31.0); float life=fract(n*7.0+t*(0.25+n*0.3)); vec2 c=(vec2(h21(id+3.1),h21(id+7.7))-0.5)*0.6; c.y+=(life-0.5)*0.15; float r=0.05+0.16*h21(id+1.9); float d=length((f-c)*vec2(1.0,0.85)); float m=smoothstep(r,r*0.2,d)*step(0.62,n)*smoothstep(1.0,0.6,life)*smoothstep(0.0,0.06,life); o+=(f-c)*m*1.6; } return o; }
@@ -251,7 +265,7 @@ export class Pipeline {
          // Güneş parlaması
          if(uSunS.z>0.001){ vec2 q=(vUv-uSunS.xy)*vec2(asp,1.0); float d=length(q); vec3 sc=uSunCol*uSunS.z; col+=sc*(0.020/(1.0+d*d*60.0)+0.012*exp(-d*5.0)); float an=atan(q.y,q.x); col+=sc*0.010*exp(-d*7.0)*pow(abs(sin(an*3.0+0.6)),24.0);
            vec2 gd=vec2(0.5)-uSunS.xy; for(int i=0;i<4;i++){ float k=0.55+float(i)*0.42; vec2 gp=uSunS.xy+gd*k*1.0; float gr=0.035+0.03*float(i); float gl=length((vUv-gp)*vec2(asp,1.0)); vec3 gc=i==0?vec3(1.0,0.6,0.3):i==1?vec3(0.5,0.9,0.7):i==2?vec3(0.6,0.6,1.0):vec3(1.0,0.8,0.5); col+=sc*gc*0.0018*smoothstep(gr,gr*0.72,gl); } }
-         col*=uA.x*uWB;
+         col*=uA.x*uWB*exp2(clamp((uEv.x-texture(tEv,vec2(0.5)).r)*uEv.y,uEv.z,uEv.w));
          col=agx(col);
          // Görünüm: gölge tonu, ışık tonu, kontrast, doygunluk
          col=col*uGain+uTint*(1.0-col); float L=dot(col,vec3(0.2126,0.7152,0.0722)); col=pow(max(col,0.0),vec3(uB.y*1.10)); L=dot(col,vec3(0.2126,0.7152,0.0722)); col=mix(vec3(L),col,uB.x*1.24);
@@ -263,7 +277,7 @@ export class Pipeline {
       {
         tCol: { value: null }, tBloom: { value: null }, tDof: { value: null }, tDepth: { value: null }, uNoise: U.uNoise, uA: { value: new THREE.Vector4(1, 1, 0, 0) }, uB: { value: new THREE.Vector4(1, 1, 0, 0) },
         uTint: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uFadeC: { value: this.post.fadeColor }, uC: { value: new THREE.Vector4() }, uSunS: { value: new THREE.Vector3() }, uSunCol: U.uSunColor, uT: U.uTime,
-        uRes: { value: new THREE.Vector2() }, uDofOn: { value: 0 },
+        uRes: { value: new THREE.Vector2() }, uDofOn: { value: 0 }, tEv: { value: null }, uEv: { value: new THREE.Vector4() },
       },
     );
   }
@@ -323,13 +337,21 @@ export class Pipeline {
   private cloudsOn = true;
   private fullQ: Quality;
 
+  /** Ölçülen ortalama parlaklık (geliştirme) */
+  meter() {
+    const b = new Uint16Array(4);
+    this.r.readRenderTargetPixels(this.ev[0], 0, 0, 1, 1, b);
+    return THREE.DataUtils.fromHalfFloat(b[0]);
+  }
+
   /** Sahne kesmesi: zamansal geçmişi sıfırla. */
   cut() {
     this.clouds?.cut();
+    this.evCut = true;
     this.shadows.farDirty = true;
   }
 
-  render(m: Mood, focus: THREE.Vector3, waterVisible: boolean) {
+  render(m: Mood, focus: THREE.Vector3, waterVisible: boolean, dt = 0.016) {
     const { r, scene, cam } = this;
     this.frame = (this.frame + 1) % 1024;
     cam.updateMatrixWorld();
@@ -435,6 +457,17 @@ export class Pipeline {
       this.pDown.render(r, this.mips[i]);
       src = this.mips[i];
     }
+    {
+      const e = this.pEv.u;
+      e.tA.value = src.texture;
+      e.tP.value = this.ev[0].texture;
+      e.uX.value = m.exposure;
+      e.uDt.value = dt;
+      e.uCut.value = this.evCut ? 1 : 0;
+      this.evCut = false;
+      this.pEv.render(r, this.ev[1]);
+      this.ev.reverse();
+    }
     for (let i = this.ups.length - 1; i >= 0; i--) {
       this.pUp.u.tA.value = src.texture;
       this.pUp.u.tB.value = this.mips[i].texture;
@@ -450,6 +483,9 @@ export class Pipeline {
     u.uDofOn.value = dof ? 1 : 0;
     u.uA.value.set(m.exposure, m.bloom, 0, 0);
     u.uB.value.set(m.sat, m.contrast, 0, 0);
+    u.tEv.value = this.ev[0].texture;
+    const E = (k: 'key' | 'str' | 'lo' | 'hi') => EV.gun[k] + (EV.gece[k] - EV.gun[k]) * m.night;
+    u.uEv.value.set(E('key'), E('str'), E('lo'), E('hi'));
     u.uTint.value.set(...m.tint);
     u.uGain.value.set(...m.gain);
     // Göz uyumu: güneşin rengine kısmi beyaz dengesi (sıcaklık kalır, sepya olmaz)

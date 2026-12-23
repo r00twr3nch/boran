@@ -78,6 +78,11 @@ export function applyWorld<T extends THREE.Material>(mat: T, o: WorldOpts = {}):
     fs = fs.replace(
       '#include <aomap_fragment>',
       `#include <aomap_fragment>
+       { // gölgeye düşen gök mavisi: bulut aklığı biraz soldurur, güneş vuran taş ve toprak ılık ışık sektirir
+         float g = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722));
+         reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, vec3(g) * vec3(1.04, 1.0, 0.94), 0.2);
+         reflectedLight.indirectDiffuse += diffuseColor.rgb * uSunColor * max(uSunDir.y, 0.0) * vec3(0.0200, 0.0160, 0.0116) * (0.75 - 0.3 * boranN.y);
+       }
        reflectedLight.indirectDiffuse *= boranAO;
        reflectedLight.indirectSpecular *= boranAO * mix(1.0, 0.6 + 0.4 * boranSh, 0.5);
        reflectedLight.directDiffuse *= mix(1.0, boranAO, 0.35);

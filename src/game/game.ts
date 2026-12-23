@@ -211,7 +211,7 @@ export class Game {
     const dt = this.paused ? 0 : dtReal * this.timeScale;
     if (dt > 0) this.simulate(dt);
     this.fade = this.fadeTarget > this.fade ? Math.min(this.fadeTarget, this.fade + dtReal * this.fadeRate) : Math.max(this.fadeTarget, this.fade - dtReal * this.fadeRate);
-    this.render();
+    this.render(dtReal);
     this.input.endFrame();
   }
 
@@ -305,7 +305,7 @@ export class Game {
     return false;
   }
 
-  render() {
+  render(dt = 1 / 60) {
     const c = this.cam;
     c.updateMatrixWorld();
     c.matrixWorldInverse.copy(c.matrixWorld).invert();
@@ -315,7 +315,7 @@ export class Game {
     this.world.update(c.position, this.focus);
     this.pipe.post.fade = clamp(this.fade, 0, 1);
     this.r.info.reset();
-    this.pipe.render(this.sky.mood, this.focus, this.waterSeen());
+    this.pipe.render(this.sky.mood, this.focus, this.waterSeen(), dt);
     this.world.water.update(this.pipe.reflection);
   }
 }
