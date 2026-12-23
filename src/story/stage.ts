@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Bird } from '../bird/bird';
 import { clamp, damp, lerp, noise2, smooth } from '../core/math';
 import type { Game } from '../game/game';
 import { TONE, type Boid } from '../life/flock';
@@ -98,8 +99,12 @@ export class Stage {
   readonly raft: Raft;
   readonly saz: THREE.Group;
   readonly magpie: Boid;
+  /** Saksağanın yakın çekim modeli */
+  readonly thief = new Bird('saksagan');
   readonly hawk: Boid;
   readonly bell: THREE.Group;
+  /** null: havada sallanır; sayı: yerde durur, bu kadar yatıktır */
+  bellTilt: number | null = null;
   private melon = melon();
   private stoolG = stool(0.5);
   private cushionM = cushion([0.1, 0.16, 0.2]);
@@ -159,6 +164,9 @@ export class Stage {
     own(this.bell);
 
     const F = g.life.flock;
+    this.thief.root.visible = false;
+    g.scene.add(this.thief.root);
+    casters.push(...(this.thief.casters as THREE.Mesh[]));
     this.magpie = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.saksagan, scale: 1.75, hidden: true });
     this.hawk = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.sahin, scale: 2.7, hidden: true });
 
@@ -217,6 +225,8 @@ export class Stage {
     this.cast.haydar.act = 'pole';
     this.raft.root.visible = false;
     this.bell.visible = false;
+    this.thief.root.visible = false;
+    this.bellTilt = null;
     this.magpie.hidden = this.hawk.hidden = true;
     this.saz.visible = true;
   }
@@ -248,7 +258,8 @@ export class Stage {
       if (d < 90) p.update(dt, t);
     }
     this.raft.update(dt, t);
-    if (this.bell.visible) this.bell.rotation.set(Math.sin(t * 5) * 0.5, t * 2.2, Math.cos(t * 4.3) * 0.5);
+    if (this.bellTilt !== null) this.bell.rotation.set(this.bellTilt, 0.6, this.bellTilt * 0.4);
+    else if (this.bell.visible) this.bell.rotation.set(Math.sin(t * 5) * 0.5, t * 2.2, Math.cos(t * 4.3) * 0.5);
   }
 
   /** Tek kuşu (saksağan, şahin) verilen noktaya uçur; yönü ve yatışı hareketten çıkar. */

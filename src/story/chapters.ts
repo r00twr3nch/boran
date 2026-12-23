@@ -337,26 +337,49 @@ const carsi: Chapter = async (c) => {
     const M0 = st.magpie;
     M0.p.set(h.x + 12.2, 0, h.z - 3);
     M0.p.y = col.floorAt(h.x + 18, 60, M0.p.z) + 0.2; // çatı döşemesinin üstü
-    M0.hidden = false;
-    M0.fold = 1;
-    M0.flap = 0;
-    M0.phase = 0;
-    M0.yaw = -0.35;
-    M0.pitch = 0.18;
-    M0.roll = 0;
+    // damda: gagasıyla çıngırağa vurur, çalınca başını çevirip aşağıya bakar
+    const roof = M0.p.y - 0.2;
+    const T0 = st.thief;
+    T0.root.visible = true;
     st.bell.visible = true;
-    st.bell.scale.setScalar(0.55);
-    st.bell.position.copy(M0.p).add(V(-0.11, -0.02, -0.33));
+    st.bell.scale.setScalar(0.5);
+    st.bell.position.copy(M0.p).setY(roof + 0.065).add(V(-0.13, 0, -0.32));
+    let tt = 0;
+    let rock = 0;
+    let rang = 0;
+    const perform = c.every((dt) => {
+      tt += dt;
+      const peck = Math.max(0, 1 - Math.abs(((tt + 0.2) % 2.6) - 0.62) / 0.24) * (tt < 6 ? 1 : 0);
+      const k = smooth(0, 1, peck);
+      if (peck > 0.9 && tt - rang > 1) {
+        rang = tt;
+        rock = 0.34;
+        c.au.chime(9, 0.3);
+      }
+      rock *= Math.exp(-2.6 * dt);
+      st.bellTilt = rock * Math.sin(tt * 17);
+      const look = smooth(1.0, 1.35, (tt + 0.2) % 2.6);
+      T0.set(M0.p.clone().setY(roof + 0.158 - k * 0.012), 0.42 - 0.72 * k, 0.3 - 0.95 * k, 0);
+      T0.update({ fold: 1, legs: 1, flap: 0, brake: 0, tail: 0.18 + 0.5 * k + 0.22 * Math.exp(-6 * Math.max(0, tt - rang - 0.3)) * Math.sin((tt - rang) * 16), headYaw: -0.75 * look * (1 - k) + 0.1 * Math.sin(tt * 3.1), headPitch: -0.22 * (1 - k) - 0.2 * k, speed: 0 }, dt);
+    });
+    c.defer(perform);
     c.au.play('saksagan', { g: 0.8, rev: 0.4 });
     await c.say('gulistan', T('Çıngırağı da bu sabah saksağan kaptı! İşte, tepemizde sırıtıyor hırsız.', 'And this very morning a magpie took the bell! There he is above us, grinning, the thief.'), {
       shot: (t, o) => {
-        o.p.copy(M0.p).add(V(-1.75 + t * 0.03, 0.2, 0.75));
-        o.l.copy(M0.p).add(V(0, 0.06, -0.1));
-        o.fov = 38 - Math.min(4, t * 0.5);
-        o.focus = 1.9;
+        o.p.copy(M0.p).add(V(-1.62 + t * 0.03, 0.08, -0.62));
+        o.l.copy(M0.p).add(V(0, -0.05, 0.02));
+        o.fov = 34 - Math.min(4, t * 0.5);
+        o.focus = 1.72;
         o.aperture = 0.5;
       },
     });
+    perform();
+    T0.root.visible = false;
+    st.bellTilt = null;
+    st.bell.scale.setScalar(0.55);
+    M0.hidden = false;
+    M0.flap = 0;
+    M0.phase = 0;
   }, { blendOut: 0.01 });
   c.au.play('saksagan', { g: 0.8, rev: 0.4 });
   // --- saksağanın kaçış yolu: damların üstünden, minarenin altından
