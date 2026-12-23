@@ -14,6 +14,7 @@ import { Fires } from '../fx/fire';
 import { Storm } from '../fx/storm';
 import { Gate, Thread } from '../fx/gates';
 import { NO_STICK, type Stick } from '../bird/flight';
+import { Life } from '../life/life';
 import { CameraRig } from './camera';
 import { Player } from './player';
 
@@ -32,6 +33,7 @@ export class Game {
   world!: World;
   player!: Player;
   rig!: CameraRig;
+  life!: Life;
   fx = new Particles();
   ambient!: Ambient;
   fires!: Fires;
@@ -94,6 +96,9 @@ export class Game {
     this.ambient = new Ambient(q.tier === 'low' ? 160 : 420, q.tier === 'low' ? 1400 : q.tier === 'medium' ? 3000 : 5200);
     this.fires = new Fires(140, q.tier === 'low' ? 1 : q.tier === 'ultra' ? 4 : 3);
     scene.add(this.player.bird.root, this.player.bird.ribbonMesh, ...this.player.trails.map((t) => t.strip.mesh), this.fx.mesh, this.ambient.root, this.fires.root, this.storm.root, this.thread.strip.mesh);
+    await progress(0.86, 'kuslar');
+    this.life = new Life(this);
+    this.systems.push(this.life);
     this.resize();
     addEventListener('resize', () => this.resize());
   }
