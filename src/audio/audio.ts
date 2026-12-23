@@ -5,7 +5,7 @@ import type { Game } from '../game/game';
 
 export type Stem = 'dem' | 'erbane' | 'baglama' | 'kaval' | 'mey' | 'koro' | 'kovala' | 'firtina';
 const STEMS: Record<Stem, number> = { dem: 0.62, erbane: 0.66, baglama: 0.86, kaval: 0.27, mey: 0.5, koro: 0.6, kovala: 0.6, firtina: 0.62 };
-const SFX = ['flap1', 'flap2', 'flap3', 'whoosh', 'coo1', 'coo2', 'kanat', 'gok1', 'gok2', 'cirpi', 'cekic', 'carp', 'saksagan', 'sahin', 'ates', 'tik', 'perde', 'kanun', 's_baglama', 's_mey', 's_kaval', 's_zelal', 's_koro', 's_dede', 's_tas'] as const;
+const SFX = ['can', 'mele', 'hav', 'anir', 'flap1', 'flap2', 'flap3', 'whoosh', 'coo1', 'coo2', 'kanat', 'gok1', 'gok2', 'cirpi', 'cekic', 'carp', 'saksagan', 'sahin', 'ates', 'tik', 'perde', 'kanun', 's_baglama', 's_mey', 's_kaval', 's_zelal', 's_koro', 's_dede', 's_tas'] as const;
 export type Sfx = (typeof SFX)[number];
 const LOOPS = { yagmur: 0.5, nehir: 0.5, cirit: 0.3, kuslar: 0.34, carsi: 0.34 } as const;
 type LoopName = keyof typeof LOOPS;

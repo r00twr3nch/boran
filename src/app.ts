@@ -136,6 +136,18 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     else if (e.t === 'current') audio.play('whoosh', { g: 0.4, rate: 0.7 });
   };
   g.life.flock.onScare = (at, n) => audio.play('kanat', { g: Math.min(0.9, 0.3 + n * 0.08), at, ref: 9, rev: 0.2 });
+  g.life.herds.onSound = (tur, at, alarm) => {
+    // çanın ve sesin perdesi hayvandan hayvana değişir
+    const k = Math.random();
+    const loud = 0.75 + alarm * 0.5;
+    if (tur === 'koyun' || tur === 'keci') {
+      if (alarm > 0.2 || k < 0.62) audio.play('can', { g: 0.3 * loud, rate: (tur === 'keci' ? 1.25 : 0.86) * (0.9 + Math.random() * 0.3), at, ref: 11, rev: 0.12 });
+      if (k > 0.5) audio.play('mele', { g: 0.34 * loud, rate: (tur === 'keci' ? 1.24 : 0.92) * (0.86 + Math.random() * 0.36), at, ref: 9, rev: 0.12 });
+    } else if (tur === 'kopek') {
+      if (alarm > 0.1 || k < 0.3) audio.play('hav', { g: 0.5 * loud, rate: 0.86 + Math.random() * 0.14, at, ref: 13, rev: 0.2 });
+    } else if (tur === 'esek' && (alarm > 0.3 || k < 0.05)) audio.play('anir', { g: 0.42, rate: 0.94 + Math.random() * 0.12, at, ref: 14, rev: 0.25 });
+    else if (tur === 'manda' && k < 0.2) audio.play('mele', { g: 0.4, rate: 0.36 + Math.random() * 0.05, at, ref: 14, rev: 0.25 });
+  };
   g.storm.onThunder = (d, near) => audio.play(near > 0.6 ? 'gok1' : 'gok2', { g: 0.4 + near * 0.6, delay: d, rate: 0.9 + Math.random() * 0.2, rev: 0.3 });
 
   // --- konma ipucu, mola

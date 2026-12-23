@@ -4,13 +4,15 @@ import type { Game, System } from '../game/game';
 import { Crowd } from '../people/crowd';
 import { PLACES } from '../world/layout';
 import { Flock, TONE, type Boid } from './flock';
+import { Herds } from './herd';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-/** Şehrin kuşları ve insanları. */
+/** Şehrin kuşları ve insanları, sur dışının sürüleri. */
 export class Life implements System {
   readonly flock: Flock;
   readonly crowd: Crowd;
+  readonly herds: Herds;
   /** Hevsel'deki yabani sürüler (3. bölümde toplanır) */
   readonly wild: number[] = [];
   /** Öbeklerin asıl üyeleri; bölüm yeniden başlayınca geri dönebilsinler */
@@ -20,8 +22,9 @@ export class Life implements System {
     const q = g.q;
     this.flock = new Flock(Math.max(700, q.flock), w.col);
     this.crowd = new Crowd(w, { low: 90, medium: 160, high: 240, ultra: 320 }[q.tier]);
-    g.scene.add(this.flock.mesh, this.flock.far, ...this.crowd.meshes);
-    w.casters.push(this.flock.mesh, ...this.crowd.meshes);
+    this.herds = new Herds(w, { low: 16, medium: 24, high: 34, ultra: 48 }[q.tier]);
+    g.scene.add(this.flock.mesh, this.flock.far, ...this.crowd.meshes, ...this.herds.meshes);
+    w.casters.push(this.flock.mesh, ...this.crowd.meshes, ...this.herds.meshes);
     const r = new Rng(616);
     const F = this.flock;
     // damlarda, sur üstünde ve avlularda tünekler
@@ -71,6 +74,14 @@ export class Life implements System {
     this.flock.eye.copy(this.g.cam.position);
     this.flock.update(dt, t);
     this.g.cam.getWorldDirection(this.crowd.view);
-    this.crowd.update(dt, this.g.cam.position, this.g.rig.cinematic);
+    this.crowd.bird.p.copy(f.pos);
+    this.crowd.bird.on = !f.perched;
+    this.crowd.update(dt, t, this.g.cam.position, this.g.rig.cinematic);
+    const H = this.herds;
+    H.bird.p.copy(f.pos);
+    H.bird.v.copy(f.vel);
+    H.bird.low = !f.perched;
+    H.view.copy(this.crowd.view);
+    H.update(dt, t, this.g.cam.position, this.g.rig.cinematic);
   }
 }
