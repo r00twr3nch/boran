@@ -5,6 +5,7 @@ import type { SurfaceTextures } from '../render/textures';
 import { MeshBuilder, coreOf, stoneDepth, stoneMaterial } from './builder';
 import { City } from './city';
 import { Collision } from './collision';
+import { Kirsal } from './kirsal';
 import { Landmarks } from './landmarks';
 import { WATER_Y } from './layout';
 import { Terrain } from './terrain';
@@ -34,12 +35,14 @@ export class World {
   city!: City;
   walls!: CityWalls;
   marks!: Landmarks;
+  kirsal!: Kirsal;
   stone!: THREE.Material;
   private depth = stoneDepth();
   foliage!: Foliage;
   grass: Grass | null = null;
   water!: Water;
-  private lods: { hi: THREE.Mesh; lo: THREE.Mesh; x: number; z: number }[] = [];
+  /** half: geniş hücrelerde uzaklık merkeze değil hücrenin kenarına ölçülür */
+  private lods: { hi: THREE.Mesh; lo: THREE.Mesh; x: number; z: number; half: number }[] = [];
 
   constructor(readonly q: Quality) {}
 
@@ -64,10 +67,12 @@ export class World {
       this.casters.push(m);
     }
     for (const c of this.city.chunks) this.addChunk(c.hi, c.lo, c.x, c.z);
+    this.kirsal = new Kirsal(this.terrain, this.col);
+    for (const c of this.kirsal.cells) this.addCell(c.b, c.x, c.z);
     await tick(0.8, 'landmarks');
     this.foliage = new Foliage(this.terrain, leaf, this.q);
-    this.foliage.spots.push(...this.city.trees, ...this.marks.trees);
-    this.foliage.scatter();
+    this.foliage.spots.push(...this.city.trees, ...this.marks.trees, ...this.kirsal.trees);
+    this.foliage.scatter((x, z) => this.kirsal.dolu(x, z));
     this.foliage.build();
     this.root.add(this.foliage.root);
     this.casters.push(...this.foliage.casters);
@@ -94,6 +99,21 @@ export class World {
     this.root.add(m);
     return m;
   }
+  /** Sur dışındaki yapılar: uzakta aynı örgünün yalnız ana gövdesi çizilir. */
+  private addCell(b: MeshBuilder, x: number, z: number) {
+    if (!b.tris) return;
+    const core = b.ni;
+    const H = new THREE.Mesh(release(b.geometry()), this.stone);
+    const C = new THREE.Mesh(coreOf(H.geometry, core), this.stone);
+    H.matrixAutoUpdate = C.matrixAutoUpdate = false;
+    C.userData.depth = this.depth;
+    H.layers.set(LAYER.MAIN);
+    C.layers.set(LAYER.SHADOW_NEAR);
+    for (const l of [LAYER.SHADOW_MID, LAYER.SHADOW_FAR, LAYER.REFLECT]) C.layers.enable(l);
+    this.casters.push(C);
+    this.root.add(H, C);
+    this.lods.push({ hi: H, lo: C, x, z, half: 190 });
+  }
   private addChunk(hi: MeshBuilder, lo: MeshBuilder, x: number, z: number) {
     if (!hi.tris || !lo.tris) return;
     const core = hi.ni;
@@ -114,7 +134,7 @@ export class World {
     L.layers.enable(LAYER.REFLECT);
     this.casters.push(H, L, C);
     this.root.add(H, L, C);
-    this.lods.push({ hi: H, lo: L, x, z });
+    this.lods.push({ hi: H, lo: L, x, z, half: 0 });
   }
   /** Başarım ayarı yakın ayrıntı mesafesini kısabilir (1 = tam) */
   reach = 1;
@@ -122,7 +142,7 @@ export class World {
     this.foliage.update(cam);
     this.grass?.update(focus, this.terrain);
     for (const l of this.lods) {
-      const near = Math.hypot(cam.x - l.x, cam.y * 0.8, cam.z - l.z) < this.q.cityLod * this.reach;
+      const near = Math.hypot(Math.max(0, Math.abs(cam.x - l.x) - l.half), cam.y * 0.8, Math.max(0, Math.abs(cam.z - l.z) - l.half)) < this.q.cityLod * this.reach * (l.half ? 0.55 : 1);
       if (near) {
         l.hi.layers.enable(LAYER.MAIN);
         l.lo.layers.disable(LAYER.MAIN);

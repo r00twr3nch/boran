@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, fbm2, lerp, noise2, ridge2, sat, smooth } from '../core/math';
+import { type P2, clamp, fbm2, lerp, noise2, ridge2, sat, smooth } from '../core/math';
 import { RESERVED, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, hevselMask, riverAt } from './layout';
 import { applyWorld } from '../render/materials';
 import { LAYER, U } from '../render/shared';
@@ -102,44 +102,54 @@ export class Terrain {
       }
       if (j % 40 === 0) await tick(j / NZ);
     }
-    t.roads();
+    for (const { p, w } of ROADS) t.yol(p, w);
     (t.heightTex.image as { data: Float32Array }).data = t.h;
     t.heightTex.needsUpdate = true;
     t.maskTex.needsUpdate = true;
     t.roadTex.needsUpdate = true;
     return t;
   }
-  /** Yolları alana işler. İşaretli uzaklık doğrusal olduğundan 4 m'lik ızgarada bile kenar ve teker izi pürüzsüz çıkar. */
-  private roads() {
-    const R = 20;
+  /** Yol kenarına uzaklık (m); iki yol kesişince geniş olan üstte kalır */
+  private kenar = new Float32Array(NX * NZ).fill(20);
+  /**
+   * Yolu alana işler; w = 0 patikadır. İşaretli uzaklık doğrusal olduğundan 4 m'lik ızgarada bile kenar ve
+   * teker izi pürüzsüz çıkar. Dokular ilk çizimde yüklenir, o zamana dek eklenebilir.
+   */
+  yol(p: P2[], w: number) {
+    const half = w ? 1.35 + w * 0.425 : 0.6;
+    const R = w ? 20 : 16;
+    for (let i = 0; i < p.length - 1; i++) {
+      const [a, b] = [p[i], p[i + 1]];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const l = dx * dx + dz * dz || 1;
+      this.cells(Math.min(a[0], b[0]) - R, Math.min(a[1], b[1]) - R, Math.max(a[0], b[0]) + R, Math.max(a[1], b[1]) + R, (k, px, pz) => {
+        const x = px - a[0];
+        const z = pz - a[1];
+        const u = sat((x * dx + z * dz) / l);
+        const d = Math.hypot(x - dx * u, z - dz * u);
+        if (d > R || d - half >= this.kenar[k]) return;
+        this.kenar[k] = d - half;
+        const sg = dx * z - dz * x < 0 ? -1 : 1;
+        t255(this.road, k * 4, 0.5 + (sg * d) / 40);
+        t255(this.road, k * 4 + 1, smooth(16, 9, d));
+        t255(this.road, k * 4 + 2, w / 8);
+        this.mask[k * 4 + 2] = Math.max(this.mask[k * 4 + 2], 255 * smooth(half + 3, half, d) * (w ? 1 : 0.4));
+      });
+    }
+  }
+  /** Çiğnenmiş toprak: köy içi, çadır önü, harman çevresi */
+  toprak(x: number, z: number, R: number, k = 1) {
+    this.cells(x - R, z - R, x + R, z + R, (i, px, pz) => {
+      const v = 255 * k * smooth(R, R * 0.45, Math.hypot(px - x, pz - z) + (noise2(px * 0.09, pz * 0.09) - 0.5) * R * 0.5);
+      for (const [a, c] of [[this.road, 3], [this.mask, 2]] as const) a[i * 4 + c] = Math.max(a[i * 4 + c], v);
+    });
+  }
+  private cells(x0: number, z0: number, x1: number, z1: number, f: (k: number, x: number, z: number) => void) {
     const S = REGION.step;
-    const best = new Float32Array(NX * NZ).fill(R);
-    for (const { p, w } of ROADS)
-      for (let i = 0; i < p.length - 1; i++) {
-        const [a, b] = [p[i], p[i + 1]];
-        const dx = b[0] - a[0];
-        const dz = b[1] - a[1];
-        const l = dx * dx + dz * dz;
-        const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - R - REGION.x0) / S));
-        const i1 = Math.min(NX - 1, Math.ceil((Math.max(a[0], b[0]) + R - REGION.x0) / S));
-        const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - R - REGION.z0) / S));
-        const j1 = Math.min(NZ - 1, Math.ceil((Math.max(a[1], b[1]) + R - REGION.z0) / S));
-        for (let j = j0; j <= j1; j++)
-          for (let q = i0; q <= i1; q++) {
-            const x = REGION.x0 + q * S - a[0];
-            const z = REGION.z0 + j * S - a[1];
-            const u = sat((x * dx + z * dz) / l);
-            const d = Math.hypot(x - dx * u, z - dz * u);
-            const k = j * NX + q;
-            if (d >= best[k]) continue;
-            best[k] = d;
-            const sg = dx * z - dz * x < 0 ? -1 : 1;
-            t255(this.road, k * 4, 0.5 + (sg * d) / 40);
-            t255(this.road, k * 4 + 1, smooth(16, 9, d));
-            t255(this.road, k * 4 + 2, w / 8);
-            this.mask[k * 4 + 2] = Math.max(this.road[k * 4 + 3], 255 * smooth(6.4, 3, d));
-          }
-      }
+    const i1 = Math.min(NX - 1, Math.ceil((x1 - REGION.x0) / S));
+    const j1 = Math.min(NZ - 1, Math.ceil((z1 - REGION.z0) / S));
+    for (let j = Math.max(0, Math.floor((z0 - REGION.z0) / S)); j <= j1; j++) for (let i = Math.max(0, Math.floor((x0 - REGION.x0) / S)); i <= i1; i++) f(j * NX + i, REGION.x0 + i * S, REGION.z0 + j * S);
   }
   private constructor() {
     const mk = (d: Float32Array | Uint8Array, f: THREE.PixelFormat, ty: THREE.TextureDataType) => {
@@ -302,8 +312,8 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
         float rock=smoothstep(0.17,0.34,slope+(nz.g-0.5)*0.22);
         float hev=M.r, grav=M.g, city=M.a;
         // araba yolu: iki teker izi, arada kuru ot, kenarı düzensiz
-        float far=smoothstep(24.0,130.0,dist); vec4 nzf=texture(uNoise,xz*0.09); float yd=abs((Y.r-0.5)*40.0+(nz.b-0.5)*1.3), yw=1.35+Y.b*3.4+(nz.r-0.5)*1.1+(nzf.g-0.5)*1.1;
-        float yol=Y.g*smoothstep(yw+0.55,yw-0.35,yd), iz=yol*smoothstep(0.62,0.22,abs(yd-0.92)), orta=yol*smoothstep(0.46,0.14,yd+(nzf.r-0.5)*0.5), road=max(yol*(1.0-orta*0.72),smoothstep(0.26,0.60,Y.a+(nz.b-0.5)*0.42));
+        float far=smoothstep(24.0,130.0,dist); vec4 nzf=texture(uNoise,xz*0.09); float yd=abs((Y.r-0.5)*40.0+(nz.b-0.5)*1.3), pat=1.0-smoothstep(0.02,0.10,Y.b), yw=mix(1.35+Y.b*3.4,0.42,pat)+((nz.r-0.5)*1.1+(nzf.g-0.5)*1.1)*(1.0-0.62*pat);
+        float yol=Y.g*smoothstep(yw+0.55,yw-0.35,yd), iz=yol*smoothstep(0.62,0.22,abs(yd-0.92*(1.0-pat))), orta=(1.0-pat)*yol*smoothstep(0.46,0.14,yd+(nzf.r-0.5)*0.5), road=max(yol*(1.0-orta*0.72),smoothstep(0.26,0.60,Y.a+(nz.b-0.5)*0.42));
         gA=vec3(0.0); gN=vec4(0.0); gW=0.0;
         float open=(1.0-rock)*(1.0-grav)*(1.0-road)*(1.0-city);
         // Ova tarlaları: sürülmüş toprak, anız, nadas, yeni ekin

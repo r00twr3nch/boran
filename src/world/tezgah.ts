@@ -6,13 +6,13 @@ import { KUMAS, c2, rope } from './dam';
 
 /** Çarşı tezgâhının malları. Yerel eksende: tabla üstü y = 0.8, müşteri +z yanında. */
 
-const BAKIR: RGB = [1.62, 1.12, 0.86];
+export const BAKIR: RGB = [1.62, 1.12, 0.86];
 const PIRINC: RGB = [1.68, 1.26, 0.7];
 const CUVAL: RGB = [1.3, 1.14, 0.88];
 const Z90 = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
 
 /** Yan yatmış karpuz: boylamasına koyu açık çizgili */
-function karpuz(mb: MeshBuilder, x: number, y: number, z: number, r: number, yaw: number, roll: number) {
+export function karpuz(mb: MeshBuilder, x: number, y: number, z: number, r: number, yaw: number, roll: number) {
   const seg = 14;
   const rows = 6;
   const koyu: RGB = [0.44, 0.6, 0.36];
@@ -54,27 +54,27 @@ function dilim(mb: MeshBuilder, x: number, y: number, z: number, r: number, yaw:
   mb.pop();
 }
 /** Ağzı kıvrılmış çuval ve üstüne taşan öbek */
-function cuval(mb: MeshBuilder, x: number, z: number, y: number, r: number, h: number, tint: RGB, tepe: number) {
+export function cuval(mb: MeshBuilder, x: number, z: number, y: number, r: number, h: number, tint: RGB, tepe: number) {
   mb.lathe(x, z, [[r * 0.82, y], [r * 1.06, y + h * 0.3], [r * 1.02, y + h * 0.75], [r * 1.1, y + h * 0.9], [r * 1.02, y + h], [r * 0.9, y + h * 0.95]], 11, BEZ, { tint: CUVAL });
   mb.lathe(x, z, [[r * 0.94, y + h * 0.9], [r * 0.6, y + h + tepe * 0.55], [r * 0.2, y + h + tepe * 0.94], [0.004, y + h + tepe]], 11, TEX.KUM, { tint, scale: 0.13 });
 }
 /** Kulp ya da emzik: noktalar boyunca ince boru */
-function boru(mb: MeshBuilder, pts: V3[], r: number, tint: RGB) {
+export function boru(mb: MeshBuilder, pts: V3[], r: number, tint: RGB) {
   for (let i = 0; i < pts.length - 1; i++) rope(mb, pts[i], pts[i + 1], 0, r, 1, tint, METAL);
 }
-function ibrik(mb: MeshBuilder, x: number, z: number, y: number, s: number, yaw: number, tint: RGB) {
+export function ibrik(mb: MeshBuilder, x: number, z: number, y: number, s: number, yaw: number, tint: RGB) {
   mb.push(x, y, z, yaw, s, s, s);
   mb.lathe(0, 0, [[0.075, 0], [0.08, 0.012], [0.05, 0.03], [0.105, 0.1], [0.115, 0.15], [0.09, 0.22], [0.036, 0.29], [0.033, 0.36], [0.052, 0.4], [0.046, 0.405], [0.02, 0.45], [0.012, 0.47], [0.02, 0.485], [0.002, 0.5]], 10, METAL, { tint });
   boru(mb, [[0.1, 0.13, 0], [0.17, 0.2, 0], [0.18, 0.3, 0], [0.225, 0.36, 0]], 0.014, tint);
   boru(mb, [[-0.045, 0.38, 0], [-0.13, 0.36, 0], [-0.165, 0.27, 0], [-0.13, 0.17, 0], [-0.1, 0.14, 0]], 0.011, tint);
   mb.pop();
 }
-function kazan(mb: MeshBuilder, x: number, z: number, y: number, r: number, tint: RGB) {
+export function kazan(mb: MeshBuilder, x: number, z: number, y: number, r: number, tint: RGB) {
   mb.lathe(x, z, [[r * 0.6, y], [r * 0.95, y + r * 0.35], [r, y + r * 0.75], [r * 0.93, y + r * 0.95], [r * 1.06, y + r], [r * 1.04, y + r * 1.03], [r * 0.9, y + r * 0.96], [r * 0.93, y + r * 0.7], [r * 0.5, y + r * 0.12], [0.004, y + r * 0.1]], 12, METAL, { tint });
   for (const k of [-1, 1]) boru(mb, [[x + k * r * 0.98, y + r * 0.72, z - r * 0.22], [x + k * r * 1.2, y + r * 0.7, z - r * 0.12], [x + k * r * 1.2, y + r * 0.7, z + r * 0.12], [x + k * r * 0.98, y + r * 0.72, z + r * 0.22]], 0.012, tint);
 }
 /** Yaslanmış sini: ortası çukur, kenarı kıvrık */
-function sini(mb: MeshBuilder, x: number, y: number, z: number, r: number, tilt: number, tint: RGB) {
+export function sini(mb: MeshBuilder, x: number, y: number, z: number, r: number, tilt: number, tint: RGB) {
   mb.pushM(new THREE.Matrix4().makeRotationX(tilt).setPosition(x, y, z));
   mb.lathe(0, 0, [[0.004, 0.012], [r * 0.34, 0.014], [r * 0.86, 0.012], [r * 0.95, 0.03], [r, 0.034], [r * 0.9, 0], [0.004, 0]].reverse() as [number, number][], 16, METAL, { tint });
   mb.pop();

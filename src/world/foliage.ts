@@ -5,7 +5,7 @@ import { applyWorld, depthMaterial } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { TreeSpot } from './city';
 import { WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
-import { CROP, GLSL_PARCEL } from './parcel';
+import { CROP, GLSL_PARCEL, cropOf, parcel } from './parcel';
 import { REGION, type Terrain } from './terrain';
 
 type Kind = TreeSpot['kind'];
@@ -147,7 +147,8 @@ export class Foliage {
 
   constructor(private t: Terrain, private leaf: THREE.Texture, private q: Quality) {}
 
-  scatter() {
+  /** dolu: yapıların kapladığı yerler */
+  scatter(dolu: (x: number, z: number) => boolean) {
     const r = new Rng(4401);
     const t = this.t;
     const put = (x: number, z: number, s: number, kind: Kind) => this.spots.push({ x, y: t.height(x, z) - 0.1, z, s, kind });
@@ -190,15 +191,20 @@ export class Foliage {
     for (let i = 0; i < 2600 * D; i++) {
       const x = r.range(-960, 1250);
       const z = r.range(-1050, 1850);
-      if (cityDist(x, z) > -12 || t.maskAt(x, z, 1) > 0.2 || roadDist(x, z) < 2) continue;
+      if (cityDist(x, z) > -12 || t.maskAt(x, z, 1) > 0.2 || roadDist(x, z) < 2 || dolu(x, z)) continue;
       const e = edgeDist(x, z);
+      // sürülen tarlanın ortasında tek tük ağaç kalır, çalı bitmez
+      if (e < -14) {
+        const p = parcel(x, z, 150);
+        if (p.edge > 5 && cropOf(p.id) !== 'nadas' && !r.chance(0.1)) continue;
+      }
       const cl = noise2(x * 0.008 + 7, z * 0.008);
       if (e > -10 && e < 50 ? r.chance(0.85) : cl > 0.56) put(x, z, r.range(0.6, 1.5), r.chance(0.8) ? 'cali' : 'dut');
     }
     for (let i = 0; i < 34 * D; i++) {
       const x = r.range(-900, 1200);
       const z = r.range(-1000, 1800);
-      if (cityDist(x, z) > -60 || edgeDist(x, z) > -20) continue;
+      if (cityDist(x, z) > -60 || edgeDist(x, z) > -20 || dolu(x, z)) continue;
       const n = r.int(5, 14);
       for (let k = 0; k < n; k++) put(x + k * 4 + r.gauss(), z + r.gauss() * 1.4, r.range(0.7, 1.05), 'kavak');
     }
