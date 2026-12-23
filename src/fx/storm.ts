@@ -28,6 +28,14 @@ export class Storm {
   strikeAt(x: number, z: number, cam: THREE.Vector3, clouds: Clouds | null, cloudBase = 300) {
     this.strike(cam, clouds, Math.max(30, Math.hypot(x - cam.x, z - cam.z)), cloudBase, Math.atan2(z - cam.z, x - cam.x));
   }
+  /** Yıldırımsız, bulutun içinden vuran ışıma */
+  glow(p: THREE.Vector3, k: number, cam: THREE.Vector3, clouds: Clouds | null) {
+    clouds?.setFlashPos(p);
+    U.uFlashDir.value.copy(p).sub(cam).normalize();
+    for (const b of this.bolts) b.mesh.visible = false;
+    this.seq = [{ at: 0, k: 0.5 * k }, { at: 0.11, k }, { at: 0.33, k: 0.45 * k }, { at: 0.47, k: 0.7 * k }];
+    this.onThunder(Math.min(3.2, p.distanceTo(cam) / 340), k * 0.35);
+  }
   strike(cam: THREE.Vector3, clouds: Clouds | null, dist = 0, cloudBase = 300, angle?: number) {
     const r = this.r;
     const d = dist || r.range(260, 1100);

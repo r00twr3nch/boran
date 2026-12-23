@@ -87,10 +87,10 @@ export function install(a: App) {
 
   const api = {
     a, g, THREE, U, MOODS,
-    shot(o: { p: number[]; t: number[]; mood?: string; fov?: number; frames?: number; time?: number; shed?: number }) {
+    shot(o: { p: number[]; t: number[]; mood?: string; mod?: object; fov?: number; frames?: number; time?: number; shed?: number }) {
       clean();
       if (o.shed !== undefined) g.lighten(o.shed);
-      if (o.mood) g.setMood(MOODS[o.mood]);
+      if (o.mood) g.setMood({ ...MOODS[o.mood], ...o.mod });
       g.rig.play((_t, c) => {
         c.p.copy(V(o.p));
         c.l.copy(V(o.t));
@@ -100,9 +100,9 @@ export function install(a: App) {
       g.cut();
       return draw(o.frames ?? 1);
     },
-    fly(o: { p: number[]; yaw: number; pitch?: number; speed?: number; sec?: number; mood?: string; stick?: Partial<Stick>; frames?: number }) {
+    fly(o: { p: number[]; yaw: number; pitch?: number; speed?: number; sec?: number; mood?: string; mod?: object; stick?: Partial<Stick>; frames?: number }) {
       clean();
-      if (o.mood) g.setMood(MOODS[o.mood]);
+      if (o.mood) g.setMood({ ...MOODS[o.mood], ...o.mod });
       g.rig.play(null);
       g.player.setPuppet(null);
       g.player.flight.place(V(o.p), o.yaw, o.pitch ?? 0, o.speed ?? 16);

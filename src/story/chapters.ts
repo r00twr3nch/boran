@@ -972,7 +972,7 @@ const boran: Chapter = async (c) => {
   const top = g.moodTarget.cloudTop + 46;
   const C = V(470, 0, 300);
   const spiral: THREE.Vector3[] = [];
-  const turns = 2.2;
+  const turns = 1.906; // sarmalın ucu aya bakar: buluttan çıkınca karşıda ay durur
   for (let i = 0; i <= 26; i++) {
     const u = i / 26;
     const a = 1.2 + u * turns * Math.PI * 2;
@@ -988,14 +988,30 @@ const boran: Chapter = async (c) => {
   c.music({ dem: 1, firtina: 0.9, mey: 0.35 }, 2);
   c.hint = 'climb';
   const steps = [2, 6, 10, 14, 18, 22, 25].map((i) => spiral[i].clone());
-  await c.course(steps, { r: 9, show: 3, color: [0.6, 0.8, 1.2], each: (i) => { if (i === 0) c.prompt(null); if (i === 3) c.au.play('gok1', { g: 1 }); } });
+  await c.course(steps, { r: 9, show: 3, color: [0.6, 0.8, 1.2], each: (i) => {
+    if (i === 0) c.prompt(null);
+    // ay, kuş bulutun içindeyken alçalır
+    if (i === 3) g.setMood({ ...g.moodTarget, sunEl: 19 }, 5);
+    if (i >= 2 && i < 6) g.storm.glow(V(f.pos.x + Math.sin(f.yaw) * 150, f.pos.y + 60, f.pos.z - Math.cos(f.yaw) * 150), 0.9, g.cam.position, g.pipe.clouds);
+  } });
   // --- bulutların üstü: sessizlik
   c.hint = '';
   f.currents = [];
   stream.uK.value = 0;
   c.ui.objective(null);
   c.music({ dem: 0.35 }, 1.2);
-  g.setMood({ ...g.moodTarget, storm: 0, exposure: g.moodTarget.exposure * 1.15, wind: 0.7 }, 1.6);
+  const sky = g.moodTarget;
+  g.setMood({ ...sky, storm: 0, exposure: sky.exposure * 0.83, sunPower: sky.sunPower * 1.5, wind: 0.7, wet: 0.35 }, 1.6);
+  // aşağıda fırtına sürer: uzak kuleler içten ışır
+  let glow = 2.6;
+  const glows = c.every((dt) => {
+    glow -= dt;
+    if (glow > 0) return;
+    glow = 2.4 + Math.random() * 2.6;
+    const a = f.yaw + (Math.random() - 0.5) * 1.5;
+    const d = 480 + Math.random() * 620;
+    g.storm.glow(V(f.pos.x + Math.sin(a) * d, sky.cloudTop - 210, f.pos.z - Math.cos(a) * d), 0.75, g.cam.position, g.pipe.clouds);
+  });
   c.ui.hud(false);
   await c.wait(2.2);
   c.music({ dem: 0.4, kaval: 0.55 }, 4);
@@ -1005,6 +1021,7 @@ const boran: Chapter = async (c) => {
   await c.call('havva', T('Kanat kanat üstü döner güvercin…', 'Wing over wing the pigeon turns…'));
   await c.call('bekir', T('Yol gökte değildir, sese çizili.', 'The road is not in the sky. It is drawn in the voice.'));
   // --- iniş
+  glows();
   c.ui.hud(true);
   c.ui.objective(T('Kanatlarını topla. Keçi Burcu’na dal!', 'Fold your wings. Dive to the Goat Tower!'));
   c.prompt('dive', T('Dal', 'Dive'));
