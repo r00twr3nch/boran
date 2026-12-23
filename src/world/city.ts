@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { Rng, clipPoly, insetPoly, noise2, polyArea, polyCentroid, polyDist, segDist, type P2 } from '../core/math';
 import { TEX } from '../render/textures';
-import { ABLAK, CAM, DUZ, MeshBuilder, type RGB } from './builder';
+import { ABLAK, CAM, DESEN, DUZ, MeshBuilder, type RGB } from './builder';
+import { KUMAS, c2, fener, laundry, loft, taht } from './dam';
+import { tezgah } from './tezgah';
 import type { Collision } from './collision';
 import { PLACES, RESERVED, WALL } from './layout';
 import type { Terrain } from './terrain';
@@ -10,14 +12,11 @@ export interface TreeSpot { x: number; y: number; z: number; s: number; kind: 'd
 export interface Chunk { hi: MeshBuilder; lo: MeshBuilder; x: number; z: number }
 export interface Roof { x: number; y: number; z: number; yaw: number; w: number; d: number }
 
-const KUMAS: RGB[] = [
-  [0.62, 0.22, 0.17], [0.74, 0.56, 0.28], [0.27, 0.33, 0.47], [0.84, 0.80, 0.72], [0.33, 0.50, 0.50], [0.46, 0.18, 0.21], [0.42, 0.31, 0.40], [0.80, 0.73, 0.60], [0.38, 0.45, 0.30],
-];
-/** Çamaşır: çoğu ak, gerisi yıkana yıkana solmuş. Doygun kırmızı yalnız Boran'ın kurdelesinindir. */
-const CAMASIR: RGB[] = [
-  [0.86, 0.84, 0.79], [0.88, 0.85, 0.77], [0.82, 0.82, 0.8], [0.8, 0.74, 0.62], [0.52, 0.6, 0.68], [0.34, 0.42, 0.54], [0.68, 0.5, 0.46], [0.72, 0.62, 0.4], [0.5, 0.56, 0.48], [0.56, 0.38, 0.36],
-];
-const c2 = (c: RGB, k = 1): RGB => [c[0] * 2 * k, c[1] * 2 * k, c[2] * 2 * k];
+/** Güneşte solmuş kumaş */
+const soluk = (c: RGB): RGB => {
+  const l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
+  return [c[0] * 0.62 + l * 0.3 + 0.07, c[1] * 0.62 + l * 0.3 + 0.06, c[2] * 0.62 + l * 0.3 + 0.045];
+};
 
 const CW = 118;
 export const warp = (p: P2): P2 => [p[0] + (noise2(p[0] * 0.012 + 3, p[1] * 0.012) - 0.5) * 11, p[1] + (noise2(p[0] * 0.012, p[1] * 0.012 + 9) - 0.5) * 11];
@@ -37,7 +36,7 @@ export class City {
   private lotGrid = new Int16Array(1010 * 860);
   rng = new Rng(82);
   /** Süsler ayrı diziden seçilir: eklenip çıkmaları evlerin yerini ve boyunu değiştirmez */
-  private deco = new Rng(1907);
+  readonly deco = new Rng(1907);
 
   constructor(private t: Terrain, private col: Collision) {}
 
@@ -311,7 +310,7 @@ export class City {
       hi.disc(cc[0], cy + 0.3, cc[1], 1.5, 8, CAM, { tint: [2, 4.2, 4.4], glow: 0 });
     }
     if (rng.chance(0.35)) this.lamps.push({ x: cc[0] + 1, y: cy + 2.4, z: cc[1] + 1 });
-    if (rng.chance(0.22) && cr > 2.6) this.laundry(hi, [cc[0] - cr * 0.8, cy, cc[1] - cr * 0.5], [cc[0] + cr * 0.8, cy, cc[1] - cr * 0.4], 3.2);
+    if (rng.chance(0.22) && cr > 2.6) laundry(hi, rng, this.deco, [cc[0] - cr * 0.8, cy, cc[1] - cr * 0.5], [cc[0] + cr * 0.8, cy, cc[1] - cr * 0.4], 3.2);
     this.garden(hi, court, cc, cr, cy);
     return { base, y: hs[main] };
   }
@@ -460,7 +459,7 @@ export class City {
       if (rng.chance(0.4)) {
         const p = mb.world(x + 1.5, 3.1, 0.5);
         this.lamps.push({ x: p.x, y: p.y, z: p.z });
-        mb.box(x + 1.5, 2.95, 0.5, 0.22, 0.34, 0.22, DUZ, { tint: [1.9, 1.3, 0.5], glow: 0.9 });
+        fener(mb, x + 1.5, 2.98, 0.5, 1.25);
         mb.box(x + 1.5, 3.29, 0.3, 0.08, 0.08, 0.5, DUZ, { tint: [0.2, 0.2, 0.2] });
       }
     }
@@ -575,7 +574,7 @@ export class City {
       if (polyDist(px, pz, P) < 1) continue;
       mb.push(px, y, pz, ang + (rng.chance(0.3) ? Math.PI / 2 : 0) + rng.gauss() * 0.12);
       const r = rng.next();
-      if (r < 0.2) this.taht(mb);
+      if (r < 0.2) taht(mb, rng, this.deco);
       else if (r < 0.34) mb.detail(() => mb.quad([-1.1, 0.03, 0.75], [1.1, 0.03, 0.75], [1.1, 0.03, -0.75], [-1.1, 0.03, -0.75], TEX.KILIM, { tint: rng.pick([[1, 1, 1], [1.2, 0.9, 0.8], [0.8, 0.9, 1.2]] as RGB[]) }));
       else if (r < 0.46) {
         // kurutulan biber/salça/bulgur
@@ -598,59 +597,14 @@ export class City {
           const s2 = rng.range(0.7, 1.15);
           mb.detail(() => mb.lathe(k * 0.75 - 0.7, rng.gauss() * 0.2, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2], [0.12 * s2, 0.88 * s2]], 10, DUZ, { tint: [1.12, 0.62, 0.38] }));
         }
-      } else if (r < 0.8) this.loft(mb);
+      } else if (r < 0.8) loft(mb);
       mb.pop();
     }
     if (w > 6 && rng.chance(0.3 * amt)) {
       const e = w * 0.33;
-      this.laundry(mb, [c[0] - Math.cos(ang) * e, y, c[1] + Math.sin(ang) * e], [c[0] + Math.cos(ang) * e, y, c[1] - Math.sin(ang) * e], 2.1);
+      laundry(mb, rng, this.deco, [c[0] - Math.cos(ang) * e, y, c[1] + Math.sin(ang) * e], [c[0] + Math.cos(ang) * e, y, c[1] - Math.sin(ang) * e], 2.1);
     }
   }
-  taht(mb: MeshBuilder) {
-    const rng = this.rng;
-    for (const x of [-1, 1]) for (const z of [-0.75, 0.75]) mb.box(x, 0, z, 0.1, rng.chance(0.5) ? 1.7 : 0.75, 0.1, TEX.AHSAP);
-    mb.box(0, 0.42, 0, 2.2, 0.1, 1.7, TEX.AHSAP);
-    mb.box(0, 0.52, 0, 2, 0.12, 1.5, TEX.KILIM, {});
-    const a = c2(rng.pick(KUMAS));
-    const b = c2(rng.pick(KUMAS));
-    mb.box(-0.72, 0.64, 0, 0.45, 0.2, 1.3, DUZ, { tint: a });
-    mb.box(0.3, 0.64, 0, 1.2, 0.09, 1.36, DUZ, { tint: b });
-  }
-  /** Güvercinlik */
-  loft(mb: MeshBuilder) {
-    mb.box(0, 0.35, 0, 1.7, 1.5, 0.95, TEX.AHSAP, { tint: [1.05, 1.3, 1.35] });
-    mb.push(0, 1.85, 0);
-    mb.quad([-1, 0, 0.65], [1, 0, 0.65], [1, 0.4, -0.6], [-1, 0.4, -0.6], TEX.AHSAP, { tint: [0.8, 0.75, 0.7] });
-    mb.quad([1, -0.04, 0.65], [-1, -0.04, 0.65], [-1, 0.36, -0.6], [1, 0.36, -0.6], TEX.AHSAP, { tint: [0.6, 0.55, 0.5] });
-    mb.pop();
-    mb.detail(() => {
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) mb.box(-0.52 + i * 0.52, 0.55 + j * 0.62, 0.48, 0.3, 0.36, 0.02, DUZ, { tint: [0.12, 0.1, 0.09] }, 's');
-    });
-    for (const x of [-0.75, 0.75]) for (const z of [-0.38, 0.38]) mb.box(x, 0, z, 0.08, 0.36, 0.08, TEX.AHSAP);
-    mb.box(0, 0.46, 0.62, 1.7, 0.05, 0.32, TEX.AHSAP);
-  }
-  laundry(mb: MeshBuilder, a: [number, number, number], b: [number, number, number], h: number) {
-    const rng = this.rng;
-    const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    const yaw = Math.atan2(-(b[2] - a[2]), b[0] - a[0]);
-    mb.push(a[0], a[1], a[2], yaw);
-    mb.box(0, 0, 0, 0.07, h, 0.07, TEX.AHSAP);
-    mb.box(L, 0, 0, 0.07, h, 0.07, TEX.AHSAP);
-    mb.box(L / 2, h - 0.08, 0, L, 0.025, 0.025, DUZ, { tint: [1.2, 1.1, 0.9] });
-    let x = 0.35;
-    while (x < L - 0.8) {
-      const w = rng.range(0.5, 1.15);
-      const d = rng.range(0.6, 1.35);
-      const c = c2(rng.pick(CAMASIR), 0.95);
-      if (x + w > L - 0.2) break;
-      const s = rng.gauss() * 0.08;
-      mb.quad([x, h - 0.08 - d, s], [x + w, h - 0.08 - d, s * 0.6], [x + w, h - 0.07, 0.015], [x, h - 0.07, 0.015], DUZ, { tint: c, ao: [0.9, 0.9, 1, 1] });
-      mb.quad([x + w, h - 0.08 - d, s * 0.6 - 0.01], [x, h - 0.08 - d, s - 0.01], [x, h - 0.07, -0.01], [x + w, h - 0.07, -0.01], DUZ, { tint: [c[0] * 0.92, c[1] * 0.92, c[2] * 0.92] });
-      x += w + rng.range(0.06, 0.3);
-    }
-    mb.pop();
-  }
-
   /** Çarşı tenteleri, tezgâhlar ve sokak fenerleri. */
   private streets() {
     const rng = this.rng;
@@ -672,43 +626,27 @@ export class City {
       const yaw = Math.abs(s) === 1 ? (s > 0 ? -Math.PI / 2 : Math.PI / 2) : s > 0 ? Math.PI : 0;
       this.stalls.push({ x, z, yaw });
       hi.push(x, y, z, yaw);
-      const c = c2(rng.pick(KUMAS));
+      const c = c2(soluk(rng.pick(KUMAS)));
       const e = c2(KUMAS[3]);
       const striped = rng.chance(0.35);
       const w = 3.2;
-      for (let k = 0; k < 6; k++) {
-        const x0 = -w / 2 + (k * w) / 6;
-        const x1 = x0 + w / 6;
-        const t: RGB = striped ? (k % 2 ? c : e) : [c[0] * (0.96 + (k % 2) * 0.05), c[1] * (0.96 + (k % 2) * 0.05), c[2]];
-        hi.quad([x0, 2.25, 1.3], [x1, 2.25, 1.3], [x1, 2.95, -0.9], [x0, 2.95, -0.9], DUZ, { tint: t });
-        hi.quad([x1, 2.22, 1.3], [x0, 2.22, 1.3], [x0, 2.92, -0.9], [x1, 2.92, -0.9], DUZ, { tint: [t[0] * 0.6, t[1] * 0.6, t[2] * 0.6] });
-        hi.quad([x0, 2.0, 1.3], [x1, 2.0, 1.3], [x1, 2.25, 1.3], [x0, 2.25, 1.3], DUZ, { tint: t });
-      }
+      // gergi: direkler arasında hafif sarkar, önünde dilimli saçak
+      const o = { tint: c, desen: striped ? DESEN.yollu : DESEN.duz };
+      hi.cloth((u, v) => [-w / 2 + u * w, 2.27 + 0.7 * v - 0.08 * Math.sin(Math.PI * v) * (0.6 + 0.4 * Math.sin(Math.PI * u)), 1.3 - 2.2 * v], 6, 3, w, 2.3, o, () => 0);
+      hi.cloth((u, v) => [-w / 2 + u * w, 2.275 - (1 - v) * (0.17 + 0.08 * Math.abs(Math.sin(u * Math.PI * 8))), 1.31], 16, 1, w, 0.25, o, (_u, v) => (1 - v) * 0.34);
       for (const px of [-w / 2 + 0.1, w / 2 - 0.1]) hi.box(px, 0, 1.2, 0.08, 2.25, 0.08, TEX.AHSAP);
       hi.box(0, 0, 0.2, w - 0.4, 0.8, 1.1, TEX.AHSAP);
-      // tezgâh: karpuz, baharat, bakır
+      // mallar ayrı diziden; asıl diziden eskisi kadar sayı çekilir ki şehrin kalanı değişmesin
       const kind = rng.int(0, 3);
-      hi.detail(() => {
-        for (let i = 0; i < 5; i++)
-          for (let j = 0; j < 2; j++) {
-            const bx = -1.15 + i * 0.56;
-            const bz = 0 + j * 0.45;
-            if (kind === 0) {
-              hi.push(bx, 0.98, bz, rng.range(0, 6));
-              hi.lathe(0, 0, [[0.02, -0.2], [0.17, -0.14], [0.24, 0], [0.17, 0.14], [0.02, 0.2]], 9, DUZ, { tint: i % 2 ? [0.32, 0.62, 0.22] : [0.2, 0.42, 0.14] });
-              hi.pop();
-            } else if (kind === 1) hi.lathe(bx, bz, [[0.24, 0.8], [0.22, 0.86], [0.02, 1.12]], 10, DUZ, { tint: rng.pick([[1.4, 0.3, 0.1], [1.5, 0.9, 0.15], [0.7, 0.35, 0.15], [0.5, 0.6, 0.2], [1.2, 0.15, 0.15]] as RGB[]) });
-            else if (kind === 2) hi.lathe(bx, bz, [[0.12, 0.8], [0.22, 0.86], [0.2, 1.02], [0.1, 1.12], [0.14, 1.2]], 10, DUZ, { tint: [1.5, 0.82, 0.42] });
-            else hi.box(bx, 0.8, bz, 0.46, 0.1 + rng.next() * 0.22, 0.38, DUZ, { tint: c2(rng.pick(KUMAS)) });
-          }
-      });
+      for (let k = [10, 10, 0, 20][kind]; k > 0; k--) rng.next();
+      hi.detail(() => tezgah(hi, this.deco, kind));
       hi.pop();
       lo.push(x, y, z, yaw);
       lo.quad([-w / 2, 2.25, 1.3], [w / 2, 2.25, 1.3], [w / 2, 2.95, -0.9], [-w / 2, 2.95, -0.9], DUZ, { tint: [(c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2] });
       lo.pop();
       if (rng.chance(0.4)) {
         this.lamps.push({ x, y: y + 2.4, z });
-        hi.box(x, y + 2.1, z, 0.2, 0.3, 0.2, DUZ, { tint: [1.9, 1.3, 0.5], glow: 0.9 });
+        fener(hi, x, y + 2.12, z, 1.2);
       }
     }
   }

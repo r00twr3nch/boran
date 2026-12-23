@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyWorld } from '../render/materials';
+import { applyWorld, depthMaterial } from '../render/materials';
 import { DETAIL_SIZE, GLSL_DETAIL, TEX, TEX_SIZE, type SurfaceTextures } from '../render/textures';
 import type { P2 } from '../core/math';
 
@@ -8,6 +8,10 @@ export const ABLAK = 20; // siyah-beyaz almaşık taş sırası
 export const CAM = 21; // pencere camı
 export const DUZ = 22; // düz renk (kumaş, metal, meyve)
 export const KITABE = 23; // kabartma yazı kuşağı
+export const BEZ = 24; // kumaş: dokuma, desen, arkadan sızan güneş, rüzgârda dalga
+export const METAL = 25; // dövme bakır, pirinç
+/** Bez desenleri (köşe verisinin son kanalında) */
+export const DESEN = { duz: 0, yollu: 1, pestamal: 2, yorgan: 3, basma: 4, ekose: 5, alaca: 6 } as const;
 
 export type RGB = [number, number, number];
 export interface FaceOpt {
@@ -16,6 +20,10 @@ export interface FaceOpt {
   glow?: number;
   uv?: [number, number]; // öteleme (metre)
   scale?: number;
+  /** Bezin desen numarası */
+  desen?: number;
+  /** Rüzgârda oynama payı (1 ≈ bir metre sarkan bezin ucu) */
+  sway?: number;
 }
 const WHITE: RGB = [1, 1, 1];
 
@@ -87,7 +95,7 @@ export class MeshBuilder {
     this.uv.push((u + (o.uv?.[0] ?? 0)) / ts, (v + (o.uv?.[1] ?? 0)) / ts);
     const c = o.tint ?? WHITE;
     this.col.push(c[0] * 127, c[1] * 127, c[2] * 127, 255);
-    this.dat.push(layer, ao * 255, 0, (o.glow ?? 0) * 255);
+    this.dat.push(layer, ao * 255, (o.sway ?? 0) * 255, o.desen ?? (o.glow ?? 0) * 255);
     return this.pos.length / 3 - 1;
   }
   tri(a: number, b: number, c: number) {
@@ -239,6 +247,88 @@ export class MeshBuilder {
     // alem
     this.lathe(cx, cz, [[0.05, y + h - 0.1], [0.07, y + h + 0.3], [0.2, y + h + 0.5], [0.07, y + h + 0.7], [0.13, y + h + 0.9], [0.02, y + h + 1.5]], 6, DUZ, { tint: [0.95, 0.7, 0.28] });
   }
+  /**
+   * Çift yüzlü bez: f(u, v) yüzeyi; u soldan sağa, v aşağıdan (0) yukarı (1). w ve h desen için metre boyu,
+   * sway(u, v) rüzgâr payı. Köşe normalleri komşu noktalardan çıkarılır, kıvrımlar yumuşak ışıklanır.
+   */
+  cloth(f: (u: number, v: number) => V3, nu: number, nv: number, w: number, h: number, o: FaceOpt, sway: (u: number, v: number) => number, thick = 0.006) {
+    const E = 0.02;
+    for (const sd of [1, -1]) {
+      const b = this.pos.length / 3;
+      for (let j = 0; j <= nv; j++)
+        for (let i = 0; i <= nu; i++) {
+          const u = i / nu;
+          const v = j / nv;
+          const p = f(u, v);
+          const a = f(Math.min(1, u + E), v);
+          const a0 = f(Math.max(0, u - E), v);
+          const c = f(u, Math.min(1, v + E));
+          const c0 = f(u, Math.max(0, v - E));
+          const x: V3 = [a[0] - a0[0], a[1] - a0[1], a[2] - a0[2]];
+          const y: V3 = [c[0] - c0[0], c[1] - c0[1], c[2] - c0[2]];
+          const n: V3 = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+          const l = (Math.hypot(n[0], n[1], n[2]) || 1) * sd;
+          n[0] /= l;
+          n[1] /= l;
+          n[2] /= l;
+          this.vert([p[0] + n[0] * thick, p[1] + n[1] * thick, p[2] + n[2] * thick], n, u * w, v * h, BEZ, { ...o, sway: sway(u, v) }, (o.ao as number) ?? 1);
+          if (i && j) {
+            const k = b + j * (nu + 1) + i;
+            const [q, r, s] = [k - nu - 2, k - nu - 1, k - 1];
+            if (sd > 0) {
+              this.tri(q, r, k);
+              this.tri(q, k, s);
+            } else {
+              this.tri(q, k, r);
+              this.tri(q, s, k);
+            }
+          }
+        }
+    }
+  }
+  /** İçi dolu yumuşak eşya: yastık, döşek, minder. sert büyüdükçe kenarı köşeli, küçüldükçe tombul; under: alt yüzü de olsun. */
+  cushion(x: number, y: number, z: number, sx: number, sy: number, sz: number, layer: number, o: FaceOpt = {}, sert = 4, n = 8, under = true) {
+    const P = (a: number, b: number, up: number): V3 => {
+      const k = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(a), sert)) * Math.max(0, 1 - Math.pow(Math.abs(b), sert)), 0.4);
+      const pin = sert < 6 ? 0.09 : 0.02;
+      return [x + a * sx * 0.5 * (1 - pin * (1 - b * b)), y + sy * (up > 0 ? 0.42 + 0.58 * k : 0.42 - 0.42 * k), z + b * sz * 0.5 * (1 - pin * (1 - a * a))];
+    };
+    // köşelere doğru sıklaşan ızgara
+    const g = (i: number) => {
+      const t = (i / n) * 2 - 1;
+      return Math.sign(t) * (1 - Math.pow(1 - Math.abs(t), 1.8));
+    };
+    for (const up of under ? [1, -1] : [1]) {
+      const b0 = this.pos.length / 3;
+      for (let j = 0; j <= n; j++)
+        for (let i = 0; i <= n; i++) {
+          const a = g(i);
+          const b = g(j);
+          const e = 0.03;
+          const A = P(Math.min(1, a + e), b, up);
+          const B = P(Math.max(-1, a - e), b, up);
+          const C = P(a, Math.min(1, b + e), up);
+          const D = P(a, Math.max(-1, b - e), up);
+          const ux: V3 = [A[0] - B[0], A[1] - B[1], A[2] - B[2]];
+          const uz: V3 = [C[0] - D[0], C[1] - D[1], C[2] - D[2]];
+          const nn: V3 = [uz[1] * ux[2] - uz[2] * ux[1], uz[2] * ux[0] - uz[0] * ux[2], uz[0] * ux[1] - uz[1] * ux[0]];
+          const l = (Math.hypot(nn[0], nn[1], nn[2]) || 1) * up;
+          const p = P(a, b, up);
+          this.vert(p, [nn[0] / l, nn[1] / l, nn[2] / l], a * sx * 0.5 + (up < 0 ? 0.3 : 0), b * sz * 0.5 + (p[1] - y) * Math.sign(b || 1) * 0.5, layer, o, up > 0 ? 1 : 0.62);
+          if (i && j) {
+            const k = b0 + j * (n + 1) + i;
+            const [q, r, s] = [k - n - 2, k - n - 1, k - 1];
+            if (up > 0) {
+              this.tri(q, k, r);
+              this.tri(q, s, k);
+            } else {
+              this.tri(q, r, k);
+              this.tri(q, k, s);
+            }
+          }
+        }
+    }
+  }
   /** Yatay çokgen (dışbükey), yukarı bakar. */
   poly(p: P2[], y: number, layer: number, o: FaceOpt = {}) {
     let a = 0;
@@ -366,6 +456,27 @@ export function coreOf(g: THREE.BufferGeometry, count: number) {
   return q;
 }
 
+/**
+ * Asılı bezin rüzgârı. Esinti şehrin üstünden dalga dalga geçer (ağaçlarla aynı ölçü); kuş yakından geçerse
+ * bez onun ardından savrulur. İki yüz aynı yöne gitsin diye itme rüzgâra dönük normale göre alınır.
+ */
+const GLSL_BEZ = /* glsl */ `
+vec3 bezOffset(vec3 wp, vec3 n, float w, out vec3 wn) {
+  float t = uTime, s = 0.30 + uWind.z * 0.85 + uWind.w * 0.8; vec2 dir = normalize(uWind.xy); vec2 m = normalize(n.xz + vec2(1e-4)); float fc = dot(m, dir); if (fc < 0.0) { m = -m; fc = -fc; }
+  float g = 0.5 + 0.5 * sin(dot(wp.xz, dir) * 0.045 - t * (0.9 + uWind.z * 0.6) + sin(wp.x * 0.013 + wp.z * 0.017) * 3.0);
+  float x = dot(wp.xz, vec2(-m.y, m.x)); float a = x * 3.7 - t * (2.6 + 2.2 * s) + wp.y * 1.9, b = x * 7.9 + t * (4.1 + 2.6 * s) - wp.y * 4.3 + dot(wp.xz, m);
+  float rip = sin(a) * 0.62 + sin(b) * 0.24;
+  vec3 q = wp - uFocus; float d2 = dot(q, q); float by = exp(-d2 * 0.085); float side = dot(q.xz, m) < 0.0 ? -1.0 : 1.0;
+  float k = w * (g * (0.10 + 0.52 * fc) * s + rip * 0.21 * s * (0.4 + 0.6 * g) + by * (0.55 * side + 0.35 * sin(t * 15.0 + x * 5.0)));
+  float dx = w * 0.21 * s * (0.4 + 0.6 * g) * (cos(a) * 2.3 + cos(b) * 1.9);
+  wn = normalize(n + (dot(n.xz, m) < 0.0 ? 1.0 : -1.0) * vec3(-m.y, 0.0, m.x) * dx * 0.8);
+  return vec3(m.x * k, abs(k) * 0.34 * w, m.y * k);
+}
+`;
+const BEZ_VERT = 'if (aDat.z > 0.002) { vec3 bn; transformed += bezOffset((iM * vec4(transformed, 1.0)).xyz, normalize(normal), aDat.z, bn);';
+/** Yapıların gölge malzemesi: bezler gölgelerinde de dalgalanır */
+export const stoneDepth = () => depthMaterial({ vertexPars: `attribute vec4 aDat; ${GLSL_BEZ}`, vertex: `${BEZ_VERT} }`, key: 'stone' });
+
 /** Yapı malzemesi: katman kimliğini köşe verisinden okur. */
 export function stoneMaterial(tex: SurfaceTextures) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
@@ -373,8 +484,8 @@ export function stoneMaterial(tex: SurfaceTextures) {
   return applyWorld(m, {
     key: 'stone',
     uniforms: { tA: { value: tex.albedo }, tN: { value: tex.normal } },
-    vertexPars: 'attribute vec4 aCol; attribute vec4 aDat; varying vec4 vCol; varying vec4 vDat; varying vec2 vTuv;',
-    vertex: 'vCol = aCol; vDat = aDat; vTuv = uv;',
+    vertexPars: `attribute vec4 aCol; attribute vec4 aDat; varying vec4 vCol; varying vec4 vDat; varying vec2 vTuv; ${GLSL_BEZ}`,
+    vertex: `vCol = aCol; vDat = aDat; vTuv = uv; ${BEZ_VERT} vNormal = normalize(normalMatrix * bn); }`,
     fragPars: /* glsl */ `
       ${GLSL_DETAIL}
       const float SZ[14]=float[14](${TEX_SIZE.map((v) => v.toFixed(2)).join(',')}); const float DZ[4]=float[4](${DETAIL_SIZE.map((v) => (1 / v).toFixed(4)).join(',')});
@@ -411,7 +522,25 @@ export function stoneMaterial(tex: SurfaceTextures) {
           float on=step(0.38,fract(vDat.w*37.0+tint.r*3.1)); float fl=0.86+0.14*sin(uTime*7.0+vDat.w*400.0+sin(uTime*3.1+vDat.w*90.0)*2.0);
           totalEmissiveRadiance+=vec3(1.0,0.50,0.16)*0.20*uNight*on*step(0.01,vDat.w)*fl*(1.0-bar*0.75)*smoothstep(0.1,0.6,uNight);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.10,0.07,0.05),bar); roughnessFactor=mix(0.12,0.8,bar);
-        } else { diffuseColor.rgb=pow(max(tint*0.5,0.0),vec3(2.2))*2.0*(0.86+0.28*mac.b); roughnessFactor=0.82; boranAO=vDat.y; totalEmissiveRadiance+=diffuseColor.rgb*vDat.w*3.0; }
+        } else if(id==24.0){
+          vec2 m=vTuv*4.0; int ds=int(vDat.w*255.0+0.5); vec3 c=pow(max(tint*0.5,0.0),vec3(2.2))*2.0; vec3 ak=vec3(0.60,0.56,0.48); vec3 ko=c*c*vec3(0.55,0.5,0.6)+0.004; vec2 fw=max(fwidth(m),1e-4); vec2 nd=vec2(0.0); float ince=1.0/(1.0+dot(fw,fw)*9000.0);
+          if(ds==1){ float s=abs(fract(m.x*2.9)-0.5); float a=fw.x*2.9; c=mix(c,ak,smoothstep(0.27-a,0.27+a,s)); c=mix(c,ko,(1.0-smoothstep(0.012,0.012+a,abs(s-0.23)))*0.7); }
+          else if(ds==2){ float e=m.y; float s=smoothstep(0.02,0.03,e)*(1.0-smoothstep(0.20,0.21,e)); float in1=smoothstep(0.06,0.065,e)*(1.0-smoothstep(0.155,0.16,e)); c=mix(ak*1.05,c,max(s-in1*0.5,0.0)); }
+          else if(ds==3){ vec2 q=vec2(m.x+m.y,m.x-m.y)*4.2; vec2 fs=fract(q)-0.5, f=abs(fs); float st=smoothstep(0.0,0.16,0.5-max(f.x,f.y)); c*=mix(0.60,1.06,smoothstep(0.0,0.3,st)); nd+=(f.x>f.y?sign(fs.x)*vec2(1.0,1.0):sign(fs.y)*vec2(1.0,-1.0))*0.55*(1.0-st)*ince; float me=(1.0-smoothstep(0.05,0.07,length(fs)))*ince; c=mix(c,ak*vec3(1.05,0.86,0.45),me*0.75); }
+          else if(ds==4){ vec2 q=m*7.0; q.x+=0.5*mod(floor(q.y),2.0); vec2 i=floor(q), f=fract(q)-0.5; float r=length(f)*2.0; float an=atan(f.y,f.x)*2.5+i.x*0.7; float R=0.26+0.24*pow(abs(cos(an)),0.7); float pt=smoothstep(R+0.05,R-0.05,r); c=mix(c,ak,pt*ince*0.9+0.18*(1.0-ince)); c=mix(c,vec3(0.45,0.10,0.07),smoothstep(0.2,0.12,r)*ince); }
+          else if(ds==5){ vec2 s=step(0.5,fract(m*5.5)); c=mix(ak,mix(c,ko,s.x*s.y),(s.x+s.y)*0.5); }
+          else if(ds==6){ float s=fract(m.x*4.6); c=s<0.42?c:s<0.5?ak:s<0.86?ko*1.6:vec3(0.42,0.27,0.08); }
+          { float wk=1.0-smoothstep(0.25,0.8,max(fw.x,fw.y)*430.0); c*=1.0+0.22*wk*sin(m.x*430.0)*sin(m.y*430.0); }
+          float kv=vDat.z; float fo=sin(m.x*23.0+mac.r*9.0+m.y*3.0)*0.5+sin(m.x*41.0-m.y*5.0)*0.3; nd.x+=fo*0.20*min(kv*3.0,1.0)*exp(-dist*0.02);
+          vec3 dpx=dFdx(vWPos), dpy=dFdy(vWPos); vec2 dux=dFdx(m), duy=dFdy(m); vec3 N=boranN; vec3 r1=cross(dpy,N), r2=cross(N,dpx); vec3 TT=r1*dux.x+r2*duy.x, BB=r1*dux.y+r2*duy.y;
+          vec3 wn=normalize(N+(TT*nd.x+BB*nd.y)*inversesqrt(max(max(dot(TT,TT),dot(BB,BB)),1e-20))); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);
+          diffuseColor.rgb=c*(0.90+0.2*mac.b); roughnessFactor=0.9; boranAO=vDat.y;
+          float bk=dot(-wn,uSunDir); if(kv>0.002&&bk>0.0) totalEmissiveRadiance+=c*sqrt(max(c,0.0))*uSunColor*bk*0.20*sunShadow(vWPos+uSunDir*0.35,-N)*cloudShadow(vWPos);
+        } else if(id==25.0){
+          vec2 m=vTuv*4.0; vec3 dent=texture(uNoise,m*1.7).rgb; vec3 kir=texture(uNoise,m*0.37+0.2).rgb; float far=1.0/(1.0+dist*0.12);
+          normal=normalize(normal+(viewMatrix*vec4((dent-0.5)*0.34*far,0.0)).xyz); metalnessFactor=1.0; roughnessFactor=0.26+0.22*kir.r; boranAO=vDat.y;
+          diffuseColor.rgb=pow(max(tint*0.5,0.0),vec3(2.2))*mix(vec3(1.0),vec3(0.42,0.36,0.32),smoothstep(0.50,0.72,kir.g)*0.7);
+        } else { diffuseColor.rgb=pow(max(tint*0.5,0.0),vec3(2.2))*2.0*(0.86+0.28*mac.b); roughnessFactor=0.82; boranAO=vDat.y; totalEmissiveRadiance+=diffuseColor.rgb*vDat.w*3.0*mix(0.10,1.0,smoothstep(0.0,0.5,uNight)); }
       }
     `,
   });

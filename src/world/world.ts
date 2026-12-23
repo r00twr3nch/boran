@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import { LAYER } from '../render/shared';
 import type { SurfaceTextures } from '../render/textures';
-import { MeshBuilder, coreOf, stoneMaterial } from './builder';
+import { MeshBuilder, coreOf, stoneDepth, stoneMaterial } from './builder';
 import { City } from './city';
 import { Collision } from './collision';
 import { Landmarks } from './landmarks';
@@ -26,6 +26,7 @@ export class World {
   walls!: CityWalls;
   marks!: Landmarks;
   stone!: THREE.Material;
+  private depth = stoneDepth();
   foliage!: Foliage;
   grass: Grass | null = null;
   water!: Water;
@@ -74,6 +75,7 @@ export class World {
   addSolid(b: MeshBuilder, mat = this.stone) {
     if (!b.idx.length) return null;
     const m = new THREE.Mesh(b.geometry(), mat);
+    m.userData.depth = this.depth;
     m.matrixAutoUpdate = false;
     m.layers.enable(LAYER.SHADOW_NEAR);
     m.layers.enable(LAYER.SHADOW_MID);
@@ -89,6 +91,7 @@ export class World {
     const L = new THREE.Mesh(lo.geometry(), this.stone);
     const C = new THREE.Mesh(coreOf(H.geometry, hi.idx.length), this.stone);
     H.matrixAutoUpdate = L.matrixAutoUpdate = C.matrixAutoUpdate = false;
+    H.userData.depth = C.userData.depth = this.depth;
     H.layers.set(LAYER.MAIN);
     // ince ayrıntının gölgesi yalnız üst kademelerde ve yalnız yakında
     if (this.q.tier === 'low' || this.q.tier === 'medium') C.layers.set(LAYER.SHADOW_NEAR);

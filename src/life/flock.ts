@@ -100,6 +100,8 @@ export interface Boid {
   hidden: boolean;
   /** Ayrıntılı modelle çiziliyor: sürü çizimine girmez */
   own?: boolean;
+  /** Evcil: yanından geçilince ürkmez */
+  tame?: boolean;
 }
 export interface Group {
   center: THREE.Vector3;
@@ -219,7 +221,7 @@ export class Flock {
         const dx = b.p.x - L.pos.x;
         const dz = b.p.z - L.pos.z;
         const dd = dx * dx + dz * dz;
-        if (dd < 90 && Math.abs(b.p.y - L.pos.y) < 7 && lv > 7 && L.active) {
+        if (!b.tame && dd < 90 && Math.abs(b.p.y - L.pos.y) < 7 && lv > 7 && L.active) {
           b.mode = 'free';
           b.t = -4 - b.seed * 7; // bu süre dolunca yuvaya döner
           const k = 1 / Math.max(0.5, Math.sqrt(dd));

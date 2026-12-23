@@ -43,6 +43,8 @@ export class Life implements System {
     bunch(PLACES.uluCami.x, PLACES.uluCami.z + 6, w.terrain.height(PLACES.uluCami.x, PLACES.uluCami.z) + 2, 26, 6);
     bunch(PLACES.keci.x, PLACES.keci.z, 40, 9, 4);
     for (const b of w.marks.boranhane) bunch(b.x, b.z, b.y + 3, 10, 1.6);
+    // Zelal'in kümesindeki evcil güvercinler
+    for (const p of w.marks.tunek) if (r.chance(0.72)) F.add(V(p.x, p.y + 0.125, p.z), { mode: 'perch', fold: 1, group: -1, tame: true, yaw: Math.PI + r.gauss() * 0.7, scale: r.range(1.3, 1.5), ...(r.chance(0.4) ? { tone: TONE.beyaz } : {}) });
     // şehir üstünde tur atan güvercinci sürüleri
     const fly = (c: THREE.Vector3, rad: THREE.Vector3, n: number, speed: number, spin: number, tone?: number, scale?: number) => {
       const id = F.group({ center: c, radius: rad, speed, spin });

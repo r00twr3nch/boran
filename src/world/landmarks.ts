@@ -4,6 +4,7 @@ import { TEX } from '../render/textures';
 import type { SofraSpot } from './sofra';
 import { ABLAK, CAM, DUZ, KITABE, MeshBuilder, type RGB } from './builder';
 import type { City, TreeSpot } from './city';
+import { dizi, fener, kilim, kumes, laundry, minder, taht } from './dam';
 import type { Collision } from './collision';
 import { PLACES, WATER_Y } from './layout';
 import type { Terrain } from './terrain';
@@ -24,7 +25,10 @@ export class Landmarks {
   roof = { x: 0, y: 0, z: 0 };
   /** Bardaklı tabaklı sofralar (ayrı, ince örgüyle çizilir) */
   sofra: SofraSpot[] = [];
+  /** Zelal'in kümesinde evcil güvercinlerin oturduğu yerler */
+  tunek: THREE.Vector3[] = [];
   private rng = new Rng(1183);
+  private susler = new Rng(74);
 
   constructor(private t: Terrain, private col: Collision, private city: City) {
     this.uluCami();
@@ -353,7 +357,7 @@ export class Landmarks {
     for (const [lx, lz] of [[-8, -7], [8, -7], [8, 7], [-8, 7]]) {
       const p = b.world(lx, 3.4, lz);
       this.lamps.push({ x: p.x, y: p.y, z: p.z });
-      b.box(lx, 3.3, lz, 0.24, 0.36, 0.24, DUZ, { tint: [1.9, 1.3, 0.5], glow: 0.9 });
+      fener(b, lx, 3.3, lz, 1.35);
     }
     b.pop();
   }
@@ -797,23 +801,17 @@ export class Landmarks {
     this.col.box(x - 4.9, y, z - 3.4, 5.2, 3.2, 4.8);
     // büyük kafes güvercinlik
     b.push(4.9, 0, -4.3, 0);
-    b.box(0, 0.5, 0, 4.2, 2, 1.6, TEX.AHSAP, { tint: [0.95, 1.35, 1.42] });
-    b.quad([-2.4, 2.5, 1.15], [2.4, 2.5, 1.15], [2.4, 3.05, -1], [-2.4, 3.05, -1], TEX.AHSAP, { tint: [0.8, 0.76, 0.7] });
-    b.quad([2.4, 2.45, 1.15], [-2.4, 2.45, 1.15], [-2.4, 3.0, -1], [2.4, 3.0, -1], TEX.AHSAP, { tint: [0.6, 0.55, 0.5] });
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) b.box(-1.75 + i * 0.7, 0.66 + j * 0.62, 0.805, 0.42, 0.44, 0.03, DUZ, { tint: [0.1, 0.08, 0.07] }, 's');
-    for (let j = 0; j < 3; j++) b.box(0, 0.6 + j * 0.62, 1.0, 4.2, 0.05, 0.42, TEX.AHSAP);
-    for (const px of [-2, 2]) for (const pz of [-0.7, 0.7]) b.box(px, 0, pz, 0.12, 0.5, 0.12, TEX.AHSAP);
+    for (const p of kumes(b, this.susler)) this.tunek.push(b.world(p[0], p[1], p[2]));
     b.pop();
     this.col.box(x + 4.9, y, z - 4.3, 4.6, 3, 2.2);
     // taht, kilimler, minderler
     b.push(3.6, 0, 3.2, 0.12);
-    this.city.taht(b);
+    taht(b, this.city.rng, this.susler, true);
     b.pop();
-    b.quad([-3.6, 0.035, 4.6], [0.6, 0.035, 4.6], [0.6, 0.035, 0.9], [-3.6, 0.035, 0.9], TEX.KILIM, { scale: 1.6 });
+    kilim(b, -3.6, 0.9, 0.6, 4.6, 1.6, this.susler);
     for (const [mx, mz, ry] of [[-3.1, 1.6, 0], [-3.1, 2.8, 0.05], [-3.1, 4, -0.04]]) {
-      b.push(mx, 0.04, mz, ry);
-      b.box(0, 0, 0, 0.75, 0.16, 1.05, TEX.KILIM);
-      b.box(-0.42, 0, 0, 0.2, 0.55, 1.0, TEX.KILIM, { tint: [1.1, 0.9, 0.85] });
+      b.push(mx, 0.03, mz, ry);
+      minder(b);
       b.pop();
     }
     // sini, çaydanlık
@@ -823,11 +821,14 @@ export class Landmarks {
       b.lathe(px, pz, [[0.2 * s, 0], [0.32 * s, 0.42 * s], [0.36 * s, 0.46 * s], [0.3 * s, 0.46 * s]], 12, DUZ, { tint: [1.15, 0.62, 0.38] });
       this.trees.push({ x: x + px, y: y + 0.35 * s, z: z + pz, s: 0.16 * s, kind: 'cali' });
     }
-    this.city.laundry(b, [-2, 0, -6], [2.4, 0, -6], 2.2);
+    laundry(b, this.city.rng, this.susler, [-2, 0, -6], [2.4, 0, -6], 2.2, 2);
+    // köşkün saçağında kurutmalık
+    for (const [px, k, l] of [[-7.05, 0, 0.95], [-5.45, 1, 0.8], [-5.2, 0, 1.05], [-3.2, 2, 0.7], [-2.95, 0, 1.0], [-2.7, 1, 0.75]]) dizi(b, this.susler, px, 2.84, -0.99, l, k);
+    for (let k = 0; k < 6; k++) dizi(b, this.susler, -2.33, 2.84, -5.1 + k * 0.62, 0.7 + (k % 3) * 0.16, k % 2);
     // fener direği
     b.box(1.4, 0, 5.9, 0.1, 2.7, 0.1, TEX.AHSAP);
     b.box(1.4, 2.6, 5.62, 0.07, 0.07, 0.6, TEX.AHSAP);
-    b.box(1.4, 2.2, 5.4, 0.24, 0.34, 0.24, DUZ, { tint: [1.9, 1.3, 0.5], glow: 0.9 });
+    fener(b, 1.4, 2.12, 5.4, 1.2);
     this.lamps.push({ x: x + 1.4, y: y + 2.35, z: z + 5.4 });
     b.pop();
   }
