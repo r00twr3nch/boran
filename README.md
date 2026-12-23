@@ -1,13 +1,20 @@
 # BORAN
 
-![Şafakta Dört Ayaklı Minare ve Surp Giragos'un çan kulesi](docs/kapak.jpg)
+![Bekir Emmi ile Boran gün batımında Dicle kıyısında, arkada On Gözlü Köprü](docs/kapak.jpg)
 
 1960'ların bir sonbaharında, Diyarbakır'da bir dengbêj susar. Mirza Dede elli yıl önce, bir fırtına gecesi,
 Dicle'de bir salı evine sesiyle getirmişti; şimdi o türküyü bilen kimse kalmadı. Dostları birer kıtasını saklıyor.
 Sen de onun güvercinisin: **Boran**.
 
 Tarayıcıda çalışan, hikâyeli, üçüncü şahıs bir uçuş oyunu. Yedi bölüm, yaklaşık yarım saat. Ölüm ve savaş yok.
-Metinler Türkçe ve İngilizce.
+Metinler Türkçe ve İngilizce. Masaüstünde klavye, fare ve oyun koluyla, telefonda dokunarak oynanır.
+
+| | |
+|---|---|
+| ![Boran, Dicle'nin üstünden On Gözlü Köprü'ye uçuyor](docs/ekran/ucus.jpg) | ![Zelal, Boran'ı kucağında tutuyor; arkada damdaki kahvaltı sofrası](docs/ekran/dam.jpg) |
+| ![Çarşıda tezgâhlar ve yürüyen kalabalık](docs/ekran/carsi.jpg) | ![Boran, Hanna Usta'nın üstüne güvercin işlediği bazalt taşta](docs/ekran/tas.jpg) |
+| ![Damların üstünde akşam dumanı](docs/ekran/damlar.jpg) | ![Anızda koyun sürüsünün içinden alçak uçuş](docs/ekran/suru.jpg) |
+| ![Fırtına gecesi Boran, keleğin fener direğine konmuş](docs/ekran/fener.jpg) | ![Fırtına bulutlarının üstünde ay ışığı](docs/ekran/bulut.jpg) |
 
 ## Çalıştırma
 
@@ -31,6 +38,7 @@ Yayın için `npm run build`; `dist/` klasörü herhangi bir durağan sunucuya o
 | Dalış | `Shift` ya da sağ tık | B ya da LT | Dalış düğmesi |
 | Takla | `F` | Y | Takla düğmesi |
 | Kon / konuş | `E` | X | Kon düğmesi |
+| Fotoğraf modu | `C` | Select | Duraklat, sonra Fotoğraf |
 | Duraklat | `Esc` | Start | Sağ üstteki düğme |
 
 Menülerde ok tuşları ve oyun kolu da çalışır. Dikey ekseni ters çevirmek için Ayarlar'a bak.
@@ -41,11 +49,16 @@ Damlara, duvarlara ve suya yakın uçtukça hızın artar.
 ## İçinde ne var
 
 - **Şehir:** Surlar 82 burcuyla, dört kapı, Dört Ayaklı Minare, Surp Giragos, Ulu Cami, Hasan Paşa Hanı, avlulu evler,
-  Hevsel Bahçeleri, boranhaneler, Dicle, On Gözlü Köprü ve Kırklar Dağı. Plan gerçek coğrafyaya dayanır, ölçek küçültülmüştür.
+  çarşı, damlarda kuşluklar, çamaşır ipleri, kuruyan biberler. Plan gerçek coğrafyaya dayanır, ölçek küçültülmüştür.
+- **Sur dışı:** Hevsel Bahçeleri, boranhaneler, Dicle ve tulumlu keleği, On Gözlü Köprü, Kırklar Dağı; sürülmüş ve biçilmiş tarlalar, kerpiç köyler,
+  kıl çadır obası, bostan, otlayan sürüler, yolda kervanlar. Alçaktan geçersen koyunlar ürker, köylüler el sallar.
 - **Türkü:** Oyun için yazılmış beş kıtalık, on bir heceli bir türkü. Müzik tek bir ezginin eşzamanlı katmanlarından oluşur;
   her dost bir çalgıyı geri getirir.
 - **Uçuş:** Kaldırma, sürükleme, soluk, yüzeye yakın uçuş, dalış, takla ve sürüyle uçma.
-- **Serbest uçuş:** Hikâye bitince bütün şehir açılır; surların burçlarında yakılacak meşaleler vardır.
+- **Defter:** Şehrin 21 gerçek ve gündelik yeri, harita üstünde. Yakınından geçtiğin yer kısa bir notla deftere yazılır.
+- **Serbest uçuş:** Hikâye bitince bütün gün döngüsüyle açılır. 82 burçta yakılacak meşaleler ve üç yarış vardır:
+  Çarşı Yolu, Sur Turu, Dicle Akıntısı. Dereceler: Esinti, Rüzgâr, Boran.
+- **Fotoğraf modu:** Kamerayı serbestçe gezdir, odağı, günün saatini ve havayı değiştir, kareyi kaydet.
 
 Bütün modeller, dokular, müzik ve sesler bu depodaki kodla üretilir. Dışarıdan alınan tek şey iki açık lisanslı yazı tipi
 ve Three.js kütüphanesidir.
@@ -56,11 +69,11 @@ TypeScript, Three.js (WebGL2) ve Vite. Başlıca parçalar:
 
 | Klasör | İçerik |
 |---|---|
-| `src/render` | Atmosfer, hacimsel bulut, üç kademeli gölge, düzlemsel yansıma, ortam gölgesi, alan derinliği, renk işleme, doku pişirme |
-| `src/world` | Arazi, şehir planı, surlar, anıtlar, ağaçlar, su, çarpışma |
+| `src/render` | Atmosfer, hacimsel bulut, üç kademeli gölge, düzlemsel yansıma, ortam gölgesi, alan derinliği, göz uyumu, renk işleme, doku pişirme |
+| `src/world` | Arazi, tarlalar, şehir planı, surlar, anıtlar, damlar, tezgâhlar, köyler, ağaçlar, su, çarpışma |
 | `src/bird` | Uçuş modeli ve tüylü güvercin |
-| `src/people`, `src/life` | Mesafe alanından örülen insanlar, çarşı kalabalığı, kuş sürüleri |
-| `src/story` | Bölümler, sahneler, metin |
+| `src/people`, `src/life` | Mesafe alanından örülen insanlar, çarşı kalabalığı, kuş ve koyun sürüleri |
+| `src/story` | Bölümler, sahneler, metin, Defter, yarışlar |
 | `src/audio`, `tools/audio` | Oyun içi ses ve müziği sentezleyen betikler |
 | `dev` | Yalnız geliştirmede yüklenen kare alma ve otomatik pilot arayüzü (`?dev=1`) |
 
@@ -74,7 +87,7 @@ Tasarım kararları: [docs/TASARIM.md](docs/TASARIM.md)
 ```bash
 npm test                    # birim testleri
 npm run dev                 # aşağıdakiler çalışan sunucu ister
-node tools/e2e.mjs          # otomatik pilot yedi bölümü baştan sona oynar
+node tools/e2e.mjs          # otomatik pilot yedi bölümü baştan sona oynar; oynarken derlenen gölgelendiriciyi hata sayar
 node tools/play.mjs         # gerçek klavye, fare ve dokunma olaylarıyla dener
 node tools/stats.mjs        # kademe kademe üçgen ve çizim çağrısı dökümü
 ```
@@ -88,7 +101,11 @@ bard who has lost his voice. Fly over the basalt walls, the bazaar, the Hevsel G
 verses of his song from the friends who kept them, and carry it back through the storm. Seven chapters, about half an hour,
 no combat. The game is fully bilingual; pick the language on the first screen or in Settings.
 
-Run it with `npm install && npm run dev`. Every model, texture, sound and piece of music is generated by the code in this repository.
+After the story the whole region opens for free flight with a full day cycle: 82 towers to light, three races, a notebook of
+21 places to find, and a photo mode (`C`). It plays with mouse and keyboard, a gamepad, or touch.
+
+Run it with `npm install && npm run dev`. Every model, texture, sound and piece of music is generated by the code in this
+repository; the only outside pieces are two open-licensed typefaces and Three.js.
 
 ## Lisans
 

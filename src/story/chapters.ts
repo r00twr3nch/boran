@@ -994,7 +994,7 @@ const boran: Chapter = async (c) => {
     c.shot(salda([-0.5, 2.62, 0.75], [0.96, 2.42, -1.62], 34));
     await c.until(() => f.perched);
     c.every(() => f.perched && void f.pos.copy(seat()));
-    await c.wait(1.1);
+    await c.wait(2);
     await c.say('haydar', T('O kurdele… Zelal’in kuşu! Önüme düş aslanım, seni izliyorum!', 'That ribbon… Zelal’s bird! Fly ahead of me, brave one, I’ll follow!'), { shot: salda([-0.62, 2.28, -1.05], [0.2, 2.0, 0.9], 32) });
   }, { leave: true });
   c.sit(seat(), R.yaw);

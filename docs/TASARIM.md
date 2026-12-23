@@ -13,12 +13,16 @@ kaybolan bir salı eve getirirsin.
 - Uçuş, tarayıcıda elde edilebilecek en iyi "el hissi"ni verir; geniş manzara ve ışık oyunu öne çıkar.
 
 ## Tür
-Hikâyeli, üçüncü şahıs uçuş macerası. ~30-40 dakika. Ölüm yok, savaş yok; gerilim hız, hava ve zaman üzerinden.
+Hikâyeli, üçüncü şahıs uçuş macerası. Yaklaşık yarım saat; ardından serbest uçuş. Ölüm yok, savaş yok; gerilim hız, hava ve zaman üzerinden.
 
 ## Mekân (gerçek coğrafya, ~0.6 ölçek, 1960'ların sonbaharı)
 Surlar (82 burç, "kalkan balığı" planı) · Dağ/Urfa/Mardin/Yeni Kapı · Keçi Burcu · Ulu Beden · Yedi Kardeş ·
 İçkale · Ulu Cami ve El-Cezerî'nin güneş saati · Hasan Paşa Hanı · Dört Ayaklı Minare · Surp Giragos ·
 Hevsel Bahçeleri · boranhaneler · Dicle · On Gözlü Köprü · Kırklar Dağı · ufukta Karacadağ.
+
+Sur dışı gündelik hayattır: sürülmüş, biçilmiş ve nadasa bırakılmış tarlalar, taş duvarlar, üç kerpiç köy, kıl çadır obası,
+Dicle kumunda bostan, otlayan koyunlar ve keçiler, sığda mandalar, yolda heybeli eşekler. Hikâyenin salı, keçi tulumları üstüne
+sırık çatılarak kurulan gerçek Dicle *kelek*lerinden örneklenmiştir.
 
 ## Bölümler
 | # | Ad | Vakit | Mekanik | Kazanılan ses |
@@ -33,14 +37,52 @@ Hevsel Bahçeleri · boranhaneler · Dicle · On Gözlü Köprü · Kırklar Da�
 
 ## Müzik
 Hüseyni makamı, 10/8 curcuna. Tek bir ezginin altı ayrı kaydı (stem) eşzamanlı döner; hikâye ilerledikçe
-katman katman açılır. Tamamı `tools/audio` altındaki kodla sentezlenir.
+katman katman açılır. Kovalamaca ve fırtına için iki katman daha vardır. Tamamı `tools/audio` altındaki kodla sentezlenir.
 
 ## Görsel ilke
 Kara bazalt + kireç beyazı + bakır rengi ışık. Bütün doku, model ve sesler kodla üretilir; hazır asset yok.
 
+Doygun kırmızı yalnız Boran'ın kurdelesinindir; öteki kırmızılar soldurulur ki göz oyuncuyu her karede bulsun.
+
+## Hikâyenin yanında
+- **Defter:** 21 yer. Yakınından alçak geçilince yazılır; bulunmamış yer yalnız yönünü söyler. Harita kodla çizilir,
+  tarla sınırları oyundaki bölünmeyle aynı işlevden gelir.
+- **Serbest uçuş:** Yedi bölüm bitince açılır. Gün döner, 82 burcun mangalı yakılabilir, üç yarış uçulur.
+- **Fotoğraf modu:** Kare donar; kamera, açı, alan derinliği ve ışık değişir, yüksek çözünürlüklü kare kaydedilir.
+- **Yakından geçince:** Sürüler ürküp açılır ve toplanır, köpek kuşu izler, köylüler başını çevirir, çocuklar el sallar.
+  Gece ve fırtınada sokaklar tenhalaşır, sürü ağıla çekilir.
+
 ## Teknik
-TypeScript + Three.js (WebGL2) + Vite. Kendi render hattımız: fiziksel atmosfer, 3 kademeli gölge, hacimsel
-bulut ve ışık huzmeleri, düzlemsel su yansıması, SSAO, bloom, film tonlaması; dört kalite kademesi ve dinamik çözünürlük.
+TypeScript, Three.js (WebGL2) ve Vite. Gölge, gök, su ve son işleme hattı oyuna özeldir.
+
+**Işık.** Atmosfer saçılımı, zamansal birikimli hacimsel bulut, üç kademeli güneş gölgesi, düzlemsel su yansıması, ortam gölgesi,
+ışık huzmesi, alan derinliği. Pozlama sabit değildir: göz uyumu karenin ortalama parlaklığını izler, küçeden göğe çıkınca göz kısılır.
+
+**Su.** Dicle'nin kırışığı açılışta pişirilen tek bir döşemedir: eğim, eğimin karesi ve yükseklik. Karesi ayrı saklanınca uzakta
+kaybolan pürüz hesaba katılır; su, titreşen noktalar yerine doğru genişleyen bir parıltı verir. Köprü ayakları, kayalar ve kelek
+akıntıyı böler, köpük ve iz bırakır. Kameraya en yakın on iki engel her karede yeniden seçilir.
+
+**Doku.** On beş yüzey katmanı açılışta grafik kartında pişirilir. Kilim, ekose, basma ve yazma desenleri gölgelendiricide çizilir.
+
+**Örgü.** `MeshBuilder` tipli dizilere yazar; ince ayrıntı (`mb.detail`) yalnız yakında çizilir. Durağan örgüler karta yüklenince
+bellekteki kopyaları bırakılır, bu yüzden sonradan okunamazlar. Şehir ve sur dışı doksan kadar parçadır; görünmeyen parça çizilmez,
+uzaktakinin sade hâli çizilir.
+
+**Canlılar.** İnsan, hayvan ve kuş gövdeleri mesafe alanından örülür (`render/sdf.ts`); boynuz, kulak, göz ve değnek gibi ızgaradan ince
+parçalar boru olarak eklenir (`render/tube.ts`). Kalabalığın giysisi köşe rengiyle değil parça düzeyinde boyanır, sınırlar yakında da keskindir.
+
+**Tarlalar.** Ovanın bölünmesi (`world/parcel.ts`) hem gölgelendiricide hem yerleşimde aynı işlevdir: çizilen sınır, duvarın ve kavak
+dizisinin durduğu sınırdır. Yollar işaretli uzaklık olarak saklanır; 4 metrelik ızgarada bile teker izi pürüzsüz çıkar.
+
+**Zemin.** `Terrain.height` çıplak araziyi verir. Meydan ve avlu döşemeleri biraz yukarıdadır; yürüyen, konan ve üstüne bir şey koyan
+her kod `Terrain.floor` ya da `Collision.floorAt` kullanır.
+
+**Rastlantı.** Yerleşim tohumludur. `City.rng` çekiliş sırası değişirse evler, çarpışma ve hikâye konumları kayar; yeni süs kendi
+`Rng` dizisini kullanır.
+
+**Akıcılık.** Dört kalite kademesi vardır. Kare uzarsa yönetici (`core/governor.ts`) önce çözünürlüğü, sonra sahne yükünü kısar.
+Bütün gölgelendiriciler yükleme ekranında derlenir; ışık sayısı hiç değişmez, çünkü değişirse malzemeler oyun ortasında yeniden derlenir.
+`tools/e2e.mjs` bunu her bölümde sayar. Ekran kartı bağlamı kaybolursa oyun bunu söyler ve yeniden yüklemeyi önerir.
 
 ## Yapmayacaklarımız
 Siyaset, şiddet, gerçek kişiler, gerçek bir müzik eserinin kopyası. Dinî mekânlar saygıyla ve dekor olarak yer alır.

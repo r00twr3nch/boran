@@ -121,9 +121,14 @@ export function install(a: App) {
       return { ...draw(o.frames ?? 3), pos: f.pos.toArray().map((v) => +v.toFixed(1)), speed: +f.speed.toFixed(1), near: +f.near.toFixed(1) };
     },
     /** Hikâye sahnesini `at` saniyeye kadar çizmeden yürütür, sonra kareyi alır. */
-    async scene(o: { ch: number; at: number; frames?: number }) {
+    async scene(o: { ch: number; at: number; perch?: number; frames?: number }) {
       await api.play(o.ch);
       await api.run(o.at);
+      // perch: kuş konunca bu kadar saniye daha yürüt
+      if (o.perch !== undefined) {
+        await api.run(60, () => g.player.flight.perched);
+        await api.run(o.perch);
+      }
       return { ...draw(o.frames ?? 3), ...api.state() };
     },
     /** Süren sahneyi bozmadan kamerayı başka yere koyar (kadraj denemesi). */
