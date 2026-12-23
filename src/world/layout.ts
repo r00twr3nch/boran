@@ -39,6 +39,9 @@ export const PLACES = {
   boranhane: { x: 520, z: 330, tr: 'Boranhane', en: 'The Pigeon Tower' },
   kopru: { x: 338, z: 985, tr: 'On Gözlü Köprü', en: 'Ten-Eyed Bridge' },
   kirklar: { x: 96, z: 1236, tr: 'Kırklar Dağı', en: 'Kırklar Hill' },
+  bostan: { x: 636, z: 436, tr: 'Dicle Bostanı', en: 'The Tigris Melon Patch' },
+  oba: { x: -725, z: 252, tr: 'Kıl Çadır Obası', en: 'The Black-Tent Camp' },
+  koy: { x: -150, z: -640, tr: 'Kerpiç Köy', en: 'The Mudbrick Village' },
 } as const;
 export type PlaceId = keyof typeof PLACES;
 

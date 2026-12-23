@@ -15,6 +15,8 @@ const CELL = 380;
 const HASIR: RGB = [1.22, 1.08, 0.82];
 const KIL: RGB = [0.46, 0.38, 0.33];
 
+/** Köyler: yer, ev sayısı, sokağın yönü */
+export const KOYLER: [number, number, number, number][] = [[PLACES.koy.x, PLACES.koy.z, 13, 0.25], [600, 1128, 9, -0.2], [-760, -150, 7, 0.1]];
 export interface Kisi { x: number; z: number; yaw: number; woman: boolean; walk?: number; s?: number; /** keçe kepenekli çoban */ cloak?: boolean }
 export type SuruTur = 'koyun' | 'keci' | 'manda' | 'esek' | 'kopek';
 export interface Otlak { tur: SuruTur; x: number; z: number; r: number; n: number }
@@ -44,7 +46,7 @@ export class Kirsal {
     const open = F.fields.filter((f) => this.plain(f.c[0], f.c[1], 26));
     // konargöçerler biçilmiş tarlaya konar: sürü anızı yer, tarlayı gübreler
     const near = (x: number, z: number) => open.filter((f) => cropOf(f.id) !== 'surulu' && cropOf(f.id) !== 'ekin').sort((a, b) => Math.hypot(a.c[0] - x, a.c[1] - z) - Math.hypot(b.c[0] - x, b.c[1] - z))[0];
-    const oba = near(-640, 250);
+    const oba = near(PLACES.oba.x, PLACES.oba.z);
     this.cadirlar(oba);
     // sürüler obanın komşusu olan biçilmiş ya da nadas tarlalarda otlar
     const ot = open.filter((f) => f !== oba && ['aniz', 'nadas'].includes(cropOf(f.id)) && -edgeDist(f.c[0], f.c[1]) > 60);
@@ -62,9 +64,7 @@ export class Kirsal {
     };
     suru('koyun', oba.c[0] + 60, oba.c[1] + 40, 58, 2);
     suru('keci', oba.c[0] - 30, oba.c[1] + 90, 28, 0);
-    this.koy(-150, -640, 13, 0.25);
-    this.koy(600, 1128, 9, -0.2);
-    this.koy(-760, -150, 7, 0.1);
+    KOYLER.forEach(([x, z, n, yaw]) => this.koy(x, z, n, yaw));
     suru('koyun', -90, -520, 40);
     suru('keci', 560, 1190, 24, 0);
     suru('koyun', -330, 560, 34);
@@ -698,7 +698,7 @@ export class Kirsal {
           n++;
           sx += x;
           sz += z;
-          const d = Math.abs(z - 452) + q * 3;
+          const d = Math.abs(z - PLACES.bostan.z - 16) + q * 3;
           if (d < best) {
             best = d;
             cardak = [x - dz * 6, z + dx * 6];

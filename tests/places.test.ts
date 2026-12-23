@@ -4,7 +4,7 @@ import { RACES, clock, rankOf } from '../src/story/races';
 
 describe('defter', () => {
   it('her yerin iki dilde notu ve erişilir bir yarıçapı var', () => {
-    expect(PLACE_IDS).toHaveLength(18);
+    expect(PLACE_IDS).toHaveLength(21);
     for (const id of PLACE_IDS) {
       expect(NOTES[id].note.tr.length, id).toBeGreaterThan(30);
       expect(NOTES[id].note.en.length, id).toBeGreaterThan(30);
@@ -16,6 +16,8 @@ describe('defter', () => {
     expect(whereabouts('ickale').tr).toBe('Kuzeydoğuda');
     expect(whereabouts('ulubeden').tr).toBe('Güneybatıda');
     expect(whereabouts('kirklar').tr).toBe('Güneyde, surların dışında');
+    expect(whereabouts('oba').tr).toBe('Batıda, surların dışında');
+    expect(whereabouts('koy').tr).toBe('Kuzeyde, surların dışında');
     expect(whereabouts('han').tr).toBe('Şehrin tam ortasında');
   });
 });

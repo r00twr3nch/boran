@@ -5,6 +5,7 @@ import { ABLAK, KITABE, MeshBuilder, type FaceOpt } from './builder';
 import type { Collision } from './collision';
 import { GATES, WALL } from './layout';
 import type { Terrain } from './terrain';
+import { rope } from './dam';
 
 export interface Tower {
   i: number;
@@ -23,6 +24,8 @@ export interface WallPt { x: number; z: number; top: number; nx: number; nz: num
 const H = 11.5;
 const TH = 4.4;
 export const TOWER_COUNT = 82;
+/** Leylek yuvası olan burçlar */
+const YUVA = [6, 19, 33, 47, 58, 71];
 
 /** Surlar: 82 burç, mazgallar, dört kapı. Ayrı parçalara bölünür ki görünmeyenler elensin. */
 export class CityWalls {
@@ -247,6 +250,11 @@ export class CityWalls {
     const flat = kind === 'poly' || named?.[0] === 'Keçi Burcu';
     const hh = top - y0;
     const isK = named?.[0] === 'Keçi Burcu';
+    // şehre bakan en yakın mazgal dişi (leylek yuvası onun üstüne kurulur)
+    let dis: P2 = [0, 0];
+    const aday = (x: number, z: number) => {
+      if (z + Math.abs(x) * 0.6 < dis[1] + Math.abs(dis[0]) * 0.6) dis = [x, z];
+    };
     if (kind === 'square') {
       const s = r * 1.65;
       mb.push(cx, y0, cz, yaw);
@@ -265,6 +273,7 @@ export class CityWalls {
         for (const [ax, az, ry] of [[1, 0, 0], [-1, 0, 0], [0, 1, 1], [0, -1, 1]] as const) {
           const u = -e + (k + 0.5) * (s / 4);
           if (rng.chance(0.1)) continue;
+          aday(ax ? ax * (e - 0.4) : u, ax ? u : az * (e - 0.4));
           mb.box(ax ? ax * (e - 0.4) : u, hh, ax ? u : az * (e - 0.4), ry ? 1.35 : 0.8, 1.3, ry ? 0.8 : 1.35, TEX.BAZALT, { uv: [k, 0] });
         }
       this.slits(mb, 'square', e + 0.25, hh);
@@ -283,6 +292,7 @@ export class CityWalls {
       for (let k = 0; k < m; k++) {
         if (rng.chance(named ? 0.05 : 0.12)) continue;
         const a = ((k + 0.5) / m) * 6.2832;
+        aday(Math.cos(a) * (r - 0.42), Math.sin(a) * (r - 0.42));
         mb.push(Math.cos(a) * (r - 0.42), top, Math.sin(a) * (r - 0.42), -a);
         mb.box(0, 0, 0, 0.8, 1.35, 1.35, TEX.BAZALT, { uv: [k * 0.9, 0] });
         mb.pop();
@@ -314,6 +324,11 @@ export class CityWalls {
       mb.pop();
       this.col.rasterDisc(cx, cz, r + 0.2, top - 0.2);
     }
+    if (!named && YUVA.includes(i)) {
+      mb.push(cx, top + (kind === 'square' ? 1.3 : 1.35), cz, yaw);
+      this.yuva(mb, dis[0], dis[1], i);
+      mb.pop();
+    }
     // meşale mangalı
     const by = top - 1.3;
     mb.push(cx, by, cz);
@@ -323,6 +338,24 @@ export class CityWalls {
     this.towers.push({ i, x: cx, z: cz, top: top - 1.35, r, nx: n.nx, nz: n.nz, kind, name: named?.[0], beacon: new THREE.Vector3(cx, by + 2.3, cz) });
   }
 
+  /** Leylekler güzle göçmüş; mazgal dişinin üstünde yuvaları duruyor */
+  private yuva(mb: MeshBuilder, x: number, z: number, i: number) {
+    const R = new Rng(7000 + i);
+    mb.push(x, 0, z, R.range(0, 6));
+    mb.lathe(0, 0, [[0.42, -0.04], [0.8, 0.22], [0.88, 0.52], [0.66, 0.6], [0.4, 0.46], [0.02, 0.42]], 12, TEX.ANIZ, { tint: [0.4, 0.33, 0.28], scale: 0.22 });
+    mb.detail(() => {
+      for (let k = 0; k < 130; k++) {
+        const b = R.range(0, 6.283);
+        const h = R.range(0.02, 0.66);
+        const q = R.range(0.72, 0.94) - 0.28 * (0.62 - h) + R.range(-0.04, 0.08);
+        const l = R.range(0.25, 0.6);
+        const t = b + Math.PI / 2 + R.gauss() * 0.32;
+        const c = R.range(0.5, 1.05);
+        rope(mb, [Math.cos(b) * q - Math.cos(t) * l, h, Math.sin(b) * q - Math.sin(t) * l], [Math.cos(b) * q + Math.cos(t) * l, h + R.gauss() * 0.14, Math.sin(b) * q + Math.sin(t) * l], 0, R.range(0.01, 0.024), 1, [c, c * 0.88, c * 0.76], TEX.AHSAP);
+      }
+    });
+    mb.pop();
+  }
   private relief(mb: MeshBuilder, k: number) {
     // Çift başlı kartal / aslan soyutlaması: birkaç eğik levha
     const L = TEX.KALKER;

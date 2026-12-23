@@ -31,6 +31,9 @@ export const NOTES: Record<PlaceId, Note> = {
   boranhane: { r: 34, note: T('Güvercinler için yapılmış kule. İçi baştan aşağı yuva gözüdür. Gübresi Diyarbakır karpuzunu büyütür.', 'A tower built for pigeons, lined with nests from top to bottom. What they leave behind grows the famous Diyarbakır watermelon.') },
   kopru: { r: 60, note: T('Dicle’yi on kemerle geçen bazalt köprü. Taşındaki yazıya göre dokuz yüz yıldan yaşlı.', 'A basalt bridge that crosses the Tigris on ten arches. Its inscription makes it more than nine hundred years old.') },
   kirklar: { r: 60, note: T('Dileği olan Kırklar’a çıkar. Tepeden köprü, nehir ve şehir bir bakışta görünür.', 'People climb this hill to make a wish. From the top you can see the bridge, the river and the city at once.') },
+  bostan: { r: 60, note: T('Karpuz, Dicle’nin bıraktığı kuma kazılan çukurlarda büyür. Her çukura boranhaneden gübre konur. Bekçi geceyi çardakta geçirir.', 'Watermelons grow in pits dug into the sand the Tigris leaves behind, each one fed from the pigeon towers. The watchman spends the night on his platform.') },
+  oba: { r: 50, note: T('Kara çadır keçi kılından dokunur: yağmurda ilmekleri kapanır, güneşte açılır, içi hep serin kalır. Sürüler güzün yayladan buraya iner.', 'A black tent is woven from goat hair. Its weave closes in the rain and opens in the sun, so it stays cool inside. The flocks come down here from the summer pastures in autumn.') },
+  koy: { r: 60, note: T('Evleri samanlı çamurdan. Yağmurdan sonra damların toprağı taş silindirle yeniden sıkıştırılır; buna loğlamak denir.', 'Its houses are made of mud and straw. After rain, the earth on every roof is pressed down again with a stone roller called a loğ.') },
 };
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 export const placeName = (id: PlaceId): T => T(PLACES[id].tr, PLACES[id].en);

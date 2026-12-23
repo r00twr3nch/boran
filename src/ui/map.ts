@@ -1,11 +1,13 @@
 import { hash2 } from '../core/math';
-import { EDGE, GATES, PLACES, RIVER_F, ROADS, WALL, hevselMask, edgeDist, riverAt, type PlaceId } from '../world/layout';
+import { EDGE, GATES, cityDist, PLACES, RIVER_F, ROADS, WALL, hevselMask, edgeDist, riverAt, type PlaceId } from '../world/layout';
+import { KOYLER } from '../world/kirsal';
+import { fields } from '../world/parcel';
 import { i18n } from './i18n';
 
-const X0 = -600;
-const Y0 = -500;
-const W = 1500;
-const H = 1840;
+const X0 = -860;
+const Y0 = -740;
+const W = 1740;
+const H = 2060;
 const f = (n: number) => n.toFixed(0);
 const line = (p: readonly (readonly number[])[]) => 'M' + p.map((q) => `${f(q[0])} ${f(q[1])}`).join('L');
 
@@ -66,11 +68,23 @@ function ground() {
     const r = 58 + 8 * hash2(i, 5);
     hill += `M${f(k.x + Math.cos(a) * 30)} ${f(k.z + Math.sin(a) * 26)}L${f(k.x + Math.cos(a) * r)} ${f(k.z + Math.sin(a) * r * 0.86)}`;
   }
+  // tarla sınırları ve köy evleri
+  let ova = '';
+  for (const e of fields(150, { x0: X0, z0: Y0, x1: X0 + W, z1: Y0 + H }).edges) {
+    const pen = e.filter((p) => cityDist(p[0], p[1]) < -46 && edgeDist(p[0], p[1]) < -26 && Math.hypot(p[0] - k.x, p[1] - k.z) > 80);
+    if (pen.length > 1) ova += line(pen);
+  }
+  const ev = KOYLER.map(([x, z, n, a]) => Array.from({ length: n }, (_, i) => {
+    const t = i * 2.4;
+    const r = 13 * Math.sqrt(i + 0.6);
+    return `<rect x="-6" y="-5" width="12" height="10" transform="translate(${f(x + Math.cos(t) * r * 1.2)} ${f(z + Math.sin(t) * r)}) rotate(${f((a + (i % 2) * 1.57) * 57)})"/>`;
+  }).join('')).join('');
   const roads = ROADS.map((r) => `<path d="${line(r.p)}"/>`).join('');
   base = `<defs><pattern id="su" width="46" height="20" patternUnits="userSpaceOnUse"><path d="M0 10q11 -9 23 0t23 0" fill="none" stroke="#8fa3a6" stroke-width="3"/></pattern></defs>
 <path d="${river}" fill="#2c3a3f"/><path d="${river}" fill="url(#su)" stroke="#8fa3a6" stroke-width="4"/>
 <path d="${slope}" stroke="#8c8371" stroke-width="3"/><path d="${trees}" fill="none" stroke="#8f9c6a" stroke-width="3.4" stroke-linejoin="round"/>
 <path d="${hill}" stroke="#8c8371" stroke-width="3.4"/>
+<path d="${ova}" fill="none" stroke="#8c8371" stroke-width="2.4" opacity="0.55"/><g fill="#8c8371">${ev}</g>
 <g fill="none" stroke="#bfb298" stroke-width="4" stroke-dasharray="16 11">${roads}</g>
 <path d="M262 950L428 1018" stroke="#17181b" stroke-width="26"/><path d="M262 950L428 1018" stroke="#efe5d0" stroke-width="17"/><path d="M270 953L420 1015" stroke="#17181b" stroke-width="10" stroke-dasharray="9 6"/>
 <path d="${line(WALL)}Z" fill="rgb(239 229 208 / 0.08)"/>

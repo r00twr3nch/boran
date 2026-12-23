@@ -95,7 +95,7 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
 .yer-i.var.sec-i rect { fill: var(--kurdele); stroke: var(--kehribar); }
 .kus-i { fill: var(--kehribar); stroke: var(--bazalt); stroke-width: 6; }
 .yerler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.4em; }
-.yerler button { padding: 0.36em 0.7em; font-size: 1.06em; color: var(--kirec2); border-left: 3px solid rgb(239 229 208 / 0.16); }
+.yerler button { padding: 0.22em 0.7em; font-size: 1.06em; color: var(--kirec2); border-left: 3px solid rgb(239 229 208 / 0.16); }
 .yerler button.var { color: var(--kirec); border-color: var(--kurdele); }
 .yerler button[aria-current='true'] { background: var(--kirec); color: var(--bazalt); font-weight: 700; }
 .yernotu { min-height: 8.4em; margin-top: 1.3em; }
