@@ -92,6 +92,7 @@ export class Pipeline {
   private shRt!: THREE.WebGLRenderTarget;
   private shRt2!: THREE.WebGLRenderTarget;
   private dofRt!: THREE.WebGLRenderTarget;
+  private dofRt2!: THREE.WebGLRenderTarget;
   private mips: THREE.WebGLRenderTarget[] = [];
   private ups: THREE.WebGLRenderTarget[] = [];
   private pAO: Pass;
@@ -100,7 +101,9 @@ export class Pipeline {
   private pShb: Pass;
   private pComp: Pass;
   private pCopy = new Pass('uniform sampler2D tA; void main(){ outColor=texelFetch(tA,ivec2(gl_FragCoord.xy),0); }', { tA: { value: null } });
+  private pCoc: Pass;
   private pDof: Pass;
+  private pDofFill: Pass;
   private pDown: Pass;
   private pUp: Pass;
   private pFinal: Pass;
@@ -172,13 +175,31 @@ export class Pipeline {
          outColor=vec4(c,1.0); }`,
       { ...U, tCol: { value: null }, tDepth: { value: null }, tAO: { value: null }, tSh: { value: null }, tCloud: { value: null }, uInvVP: { value: this.ivp }, uCam: { value: new THREE.Vector3() }, uOn: { value: new THREE.Vector4() }, uSlab: { value: new THREE.Vector2() }, uAoPx: { value: new THREE.Vector2() }, uFlat: { value: new THREE.Vector4() }, uDrift: { value: this.drift }, ...nf },
     );
-    this.pDof = new Pass(
-      `${LIN} uniform sampler2D tCol,tDepth; uniform vec2 uPx; uniform vec2 uF; 
+    // Alan derinliği üç adım: yarı çözünürlükte süz ve bulanıklık yarıçapını yaz, seyrek diskle topla, küçük diskle doldur
+    const DISK = (n: number) => `float r=sqrt(float(i)/${n}.0); float t=float(i)*2.399963; vec2 o=vec2(cos(t),sin(t))*r*18.0*uPx;`;
+    this.pCoc = new Pass(
+      `${LIN} uniform sampler2D tCol,tDepth; uniform vec2 uPx; uniform vec2 uF;
        float coc(vec2 uv){ float z=lin(texture(tDepth,uv).r); return clamp((z-uF.x)/z*uF.y,-1.0,1.0); }
-       void main(){ float c0=coc(vUv); vec3 s=texture(tCol,vUv).rgb; float w=1.0; float nz=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))*6.283;
-         for(int i=1;i<36;i++){ float r=sqrt(float(i)/36.0); float a=float(i)*2.399963+nz; vec2 o=vec2(cos(a),sin(a))*r*18.0; vec2 uv=vUv+o*uPx; float c=coc(uv); float m=c<0.0?max(-c,max(-c0,0.0)):min(abs(c),max(abs(c0),0.0)+0.05); float g=smoothstep(r-0.12,r+0.05,m); vec3 q=min(texture(tCol,uv).rgb,vec3(60.0)); s+=q*g; w+=g; }
-         outColor=vec4(s/w,smoothstep(0.03,0.22,max(abs(c0),0.0))); }`,
+       void main(){ vec3 s=vec3(0); float w=0.0,m=0.0,n=1.0; for(int i=0;i<4;i++){ vec2 uv=vUv+vec2(float(i&1)-0.5,float(i>>1)-0.5)*uPx; vec3 c=min(texture(tCol,uv).rgb,vec3(60.0)); float k=1.0/(1.0+max(c.r,max(c.g,c.b))*0.04); s+=c*k; w+=k; float q=coc(uv); m+=q*0.25; n=min(n,q); }
+         outColor=vec4(s/w,n<-0.02?n:m); }`,
       { tCol: { value: null }, tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uF: { value: new THREE.Vector2() }, ...nf },
+    );
+    this.pDof = new Pass(
+      `uniform sampler2D tA; uniform vec2 uPx;
+       void main(){ vec4 a=texture(tA,vUv); float c0=a.a; float R=max(abs(c0),0.03); float w=mix(1.0,0.25,smoothstep(0.05,0.4,R)); vec3 s=a.rgb*w;
+         // disk pikselin kendi bulanıklığı kadar açılır: küçük yarıçapta da örnek yeter
+         for(int i=1;i<36;i++){ ${DISK(36)} vec4 q=texture(tA,vUv+o*R); float c=q.a; float m=c<0.0?-c:min(c,abs(c0)+0.05); float d=r*R; float g=smoothstep(d*0.75-0.01,d+0.015,m); s+=q.rgb*g; w+=g; }
+         // yakındaki bulanık nesne, ardındaki net yüzeye taşar
+         float sp=0.0; for(int i=1;i<14;i++){ ${DISK(14)} vec4 q=texture(tA,vUv+o); float g=smoothstep(r-0.12,r+0.04,-q.a)*smoothstep(0.0,0.1,max(c0,0.0)-q.a); s+=q.rgb*g*3.0; w+=g*3.0; sp+=g; }
+         outColor=vec4(s/w,max(abs(c0),min(1.0,sp/6.0)*0.3)); }`,
+      { tA: { value: null }, uPx: { value: new THREE.Vector2() } },
+    );
+    this.pDofFill = new Pass(
+      `uniform sampler2D tA; uniform vec2 uPx;
+       void main(){ vec4 a=texture(tA,vUv); float c0=abs(a.a); vec3 s=a.rgb; float w=1.0;
+         for(int i=1;i<17;i++){ ${DISK(17)} vec4 q=texture(tA,vUv+o*0.26*c0); float g=smoothstep(0.02,0.1,abs(q.a)); s+=q.rgb*g; w+=g; }
+         outColor=vec4(s/w,smoothstep(0.03,0.22,c0)); }`,
+      { tA: { value: null }, uPx: { value: new THREE.Vector2() } },
     );
     this.pDown = new Pass(
       `uniform sampler2D tA; uniform vec2 uPx; uniform float uFirst; vec3 S(vec2 o){ vec3 c=texture(tA,vUv+o*uPx).rgb; if(uFirst>0.5) c=min(c,vec3(120.0))/(1.0+dot(c,vec3(0.25))*0.18); return c; }
@@ -193,7 +214,7 @@ export class Pipeline {
     this.pFinal = new Pass(
       `${AGX} uniform sampler2D tCol,tBloom,tDof,tDepth,uNoise; uniform vec4 uA; uniform vec4 uB; uniform vec3 uTint,uGain,uFadeC,uWB; uniform vec4 uC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform float uT; uniform vec2 uRes; uniform float uDofOn;
        float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-       vec3 fetch(vec2 uv){ vec3 c=texture(tCol,uv).rgb; if(uDofOn>0.5){ vec2 o=1.7/uRes; vec4 d=0.25*(texture(tDof,uv+o)+texture(tDof,uv-o)+texture(tDof,uv+vec2(o.x,-o.y))+texture(tDof,uv+vec2(-o.x,o.y))); c=mix(c,d.rgb,d.a); } return c; }
+       vec3 fetch(vec2 uv){ vec3 c=texture(tCol,uv).rgb; if(uDofOn>0.5){ vec4 d=texture(tDof,uv); c=mix(c,d.rgb,d.a); } return c; }
        vec2 drops(vec2 uv,float t){ vec2 o=vec2(0); for(int k=0;k<2;k++){ float s=k==0?6.0:11.0; vec2 g=uv*vec2(uRes.x/uRes.y,1.0)*s; g.y+=t*(k==0?0.35:0.12)*(1.0+0.0); vec2 id=floor(g); vec2 f=fract(g)-0.5; float n=h21(id+float(k)*31.0); float life=fract(n*7.0+t*(0.25+n*0.3)); vec2 c=(vec2(h21(id+3.1),h21(id+7.7))-0.5)*0.6; c.y+=(life-0.5)*0.15; float r=0.05+0.16*h21(id+1.9); float d=length((f-c)*vec2(1.0,0.85)); float m=smoothstep(r,r*0.2,d)*step(0.62,n)*smoothstep(1.0,0.6,life)*smoothstep(0.0,0.06,life); o+=(f-c)*m*1.6; } return o; }
        void main(){
          vec2 uv=vUv; vec2 cc=uv-0.5; float asp=uRes.x/uRes.y; float r2=dot(cc*vec2(asp*0.72,1.0),cc*vec2(asp*0.72,1.0));
@@ -229,12 +250,15 @@ export class Pipeline {
     const k = Math.min(1, Math.sqrt(this.q.maxPixels / full)) * this.scale;
     const w = Math.max(320, Math.round((cssW * dpr * k) / 8) * 8);
     const h = Math.max(180, Math.round((cssH * dpr * k) / 8) * 8);
-    if (w === this.width && h === this.height) return;
+    if (w !== this.width || h !== this.height) this.allocate(w, h);
+  }
+  /** Hedef dokuları tam bu boyda kurar (fotoğraf modu ekrandan büyük çizebilir). */
+  allocate(w: number, h: number) {
     this.width = w;
     this.height = h;
     this.r.setPixelRatio(1);
     this.r.setSize(w, h, false);
-    for (const t of [this.main, this.comp, this.full, this.aoRt, this.aoRt2, this.shRt, this.shRt2, this.dofRt, ...this.mips, ...this.ups]) t?.dispose();
+    for (const t of [this.main, this.comp, this.full, this.aoRt, this.aoRt2, this.shRt, this.shRt2, this.dofRt, this.dofRt2, ...this.mips, ...this.ups]) t?.dispose();
     const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.main = hdrTarget(w, h, { samples: this.q.msaa, depthBuffer: true, depthTexture: dt });
     this.comp = hdrTarget(w, h);
@@ -244,6 +268,7 @@ export class Pipeline {
     this.shRt = hdrTarget(w / 4, h / 4);
     this.shRt2 = hdrTarget(w / 4, h / 4);
     this.dofRt = hdrTarget(w / 2, h / 2);
+    this.dofRt2 = hdrTarget(w / 2, h / 2);
     this.mips = [];
     this.ups = [];
     let mw = w;
@@ -364,13 +389,18 @@ export class Pipeline {
     cam.layers.mask = mask;
     const dof = this.q.dof && this.post.focus > 0 && this.post.aperture > 0.001;
     if (dof) {
-      const u = this.pDof.u;
+      const u = this.pCoc.u;
       u.tCol.value = this.full.texture;
       u.tDepth.value = depth;
       u.uNF.value.set(...nf);
-      u.uPx.value.set(1 / this.dofRt.width, 1 / this.dofRt.height).multiplyScalar(this.height / 1080);
+      u.uPx.value.set(1 / this.width, 1 / this.height);
       u.uF.value.set(this.post.focus, this.post.aperture);
-      this.pDof.render(r, this.dofRt);
+      this.pCoc.render(r, this.dofRt);
+      for (const [p, a, b] of [[this.pDof, this.dofRt, this.dofRt2], [this.pDofFill, this.dofRt2, this.dofRt]] as const) {
+        p.u.tA.value = a.texture;
+        p.u.uPx.value.set(1 / a.width, 1 / a.height).multiplyScalar(this.height / 1080);
+        p.render(r, b);
+      }
     }
     // Bloom zinciri
     let src: THREE.WebGLRenderTarget = this.full;
