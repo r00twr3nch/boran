@@ -268,10 +268,10 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture) {
         vec2 ruv=mat2(pc.x,-pc.y,pc.y,pc.x)*xz; vec2 rdx=mat2(pc.x,-pc.y,pc.y,pc.x)*ddx, rdy=mat2(pc.x,-pc.y,pc.y,pc.x)*ddy;
         float edge=smoothstep(3.5,1.2,pc.w+(nz.b-0.5)*2.5);
         float wild=smoothstep(0.50,0.62,nz2.r+(nz.r-0.5)*0.4);
-        vec3 stub=mix(vec3(2.05,1.30,0.72),vec3(2.5,1.72,1.0),fract(pc.z*7.0));
+        vec3 stub=mix(vec3(1.86,1.30,0.84),vec3(2.35,1.70,1.12),fract(pc.z*7.0));
         lay(${TEX.TARLA}.0,ruv*${s(TEX.TARLA)},mix(vec3(1.05,1.05,1.0),vec3(1.4,1.36,1.22),fract(pc.z*13.0)),dry*(1.0-wheat)*(1.0-edge)*(1.0-wild),rdx*${s(TEX.TARLA)},rdy*${s(TEX.TARLA)},1.0);
         lay(${TEX.CIM}.0,ruv*${s(TEX.CIM)},mix(stub,vec3(0.85,1.0,0.75),green*0.75),dry*wheat*(1.0-edge)*(1.0-wild),rdx*${s(TEX.CIM)},rdy*${s(TEX.CIM)},0.8);
-        lay(${TEX.CIM}.0,xz*${s(TEX.CIM)},mix(vec3(2.0,1.32,0.80),vec3(1.45,1.12,0.78),nz.r),dry*max(edge,wild)*(0.4+0.6*nz.g),ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0);
+        lay(${TEX.CIM}.0,xz*${s(TEX.CIM)},mix(vec3(1.84,1.32,0.90),vec3(1.40,1.12,0.84),nz.r),dry*max(edge,wild)*(0.4+0.6*nz.g),ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0);
         lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.12,1.0,0.86),dry*max(edge*0.3,wild*0.75)*(1.2-nz.g),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
         // Hevsel parselleri
         vec2 huv=mat2(pg.x,-pg.y,pg.y,pg.x)*xz; vec2 hdx=mat2(pg.x,-pg.y,pg.y,pg.x)*ddx, hdy=mat2(pg.x,-pg.y,pg.y,pg.x)*ddy; float he=smoothstep(1.7,0.5,pg.w+(nz.b-0.5)*1.4);
@@ -286,7 +286,9 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture) {
         lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.15,1.05,0.92),road*(1.0-city)*(1.0-rock),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
         lay(${TEX.KALDIRIM}.0,xz*${s(TEX.KALDIRIM)},vec3(1.12,1.06,0.98),city*(0.35+0.65*smoothstep(0.35,0.6,nz.r)),ddx*${s(TEX.KALDIRIM)},ddy*${s(TEX.KALDIRIM)},1.0);
         lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.05,1.0,0.94),city*(1.0-smoothstep(0.35,0.6,nz.r))*0.8,ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
-        if(rock>0.012){ bool ax=abs(gn.x)>abs(gn.z); vec2 q=ax?wp.zy:wp.xy; lay(${TEX.KAYA}.0,q*${s(TEX.KAYA)},vec3(1.15,1.08,1.0),rock*(1.0-city),dFdx(q)*${s(TEX.KAYA)},dFdy(q)*${s(TEX.KAYA)},1.0); }
+        { float scr=(1.0-rock)*(1.0-city)*(1.0-road)*smoothstep(0.07,0.20,slope+(nz.r-0.5)*0.10); lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(0.92,0.84,0.74),scr*0.85,ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0); } // yamaç döküntüsü
+        if(rock>0.012){ bool ax=abs(gn.x)>abs(gn.z); vec2 q=ax?wp.zy:wp.xy; vec4 rn=texture(uNoise,q*vec2(0.0075,0.013)); float bg=smoothstep(0.36,0.64,rn.r); float rw=rock*(1.0-city); vec3 rt=mix(vec3(0.92,0.92,0.98),vec3(1.24,1.10,0.94),rn.g);
+          vec2 k1=q*${s(TEX.KAYA)}, k2=q*${s(TEX.KAYA)}*0.34+0.37; lay(${TEX.KAYA}.0,k1,rt,rw*mix(0.45,1.0,bg),dFdx(k1),dFdy(k1),1.0); lay(${TEX.KAYA}.0,k2,rt*0.96,rw*mix(1.0,0.40,bg),dFdx(k2),dFdy(k2),1.5); }
         gW=max(gW,1e-4); gA/=gW; gN/=gW;
         float macro=0.80+0.42*nz2.g*0.9+0.20*(nz.r-0.5); diffuseColor.rgb=gA*macro; roughnessFactor=clamp(gN.z,0.3,1.0); boranAO=mix(1.0,gN.w,0.8);
         float nf=1.0/(1.0+dist*0.006); vec3 wn=normalize(gn+vec3(gN.x,0.0,gN.y)*nf*0.85); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);

@@ -157,11 +157,14 @@ void kursun(vec2 uv, out float h, out vec3 a, out float r){
   h=0.5+seam*0.4+0.12*f; a=mix(vec3(0.40,0.43,0.455),vec3(0.55,0.575,0.585),f); a=mix(a,vec3(0.68,0.69,0.67),smoothstep(0.55,0.8,st)*0.45); a*=1.0-seam*0.18; r=0.48+0.25*f;
 }
 void kaya(vec2 uv, out float h, out vec3 a, out float r){
-  vec2 q = vec2(uv.x*13.0, uv.y*2.0); q.x += (fbm(uv*4.0,4.0,4)-0.5)*1.4;
-  vec3 v=voro(vec2(q.x,q.y),0.0 + 13.0*1.0,0.9);
-  vec3 v2=voro(uv*vec2(26.0,10.0),26.0,1.0);
-  float f=fbm(uv*9.0,9.0,6); float col=smoothstep(0.0,0.14,v.y-v.x);
-  h=col*(0.45+0.3*v.z)+0.22*f+0.1*v2.z*col; a=mix(vec3(0.235,0.228,0.225),vec3(0.41,0.375,0.335),v.z*0.6+f*0.4); a*=0.55+0.5*col; a*=0.8+0.4*f; a=mix(a,vec3(0.50,0.45,0.33),smoothstep(0.6,0.8,fbm(uv*7.0+2.0,7.0,4))*0.4); r=0.9;
+  // kırık bazalt: iri bloklar, yatay basamaklar, ince çatlaklar, liken
+  vec2 w=uv+(vec2(fbm(uv*5.0,5.0,4),fbm(uv*5.0+9.0,5.0,4))-0.5)*0.17;
+  vec3 v=voro(w*6.0,6.0,1.0), v2=voro(w*17.0+0.5,17.0,1.0); float f=fbm(uv*11.0,11.0,6), g=fbm(uv*48.0,48.0,3);
+  float c1=mix(1.0,smoothstep(0.0,0.10,v.y-v.x),0.12+0.88*smoothstep(0.38,0.60,fbm(uv*8.0+4.0,8.0,3))), c2=smoothstep(0.0,0.17,v2.y-v2.x);
+  float led=0.5+0.5*sin((uv.y*7.0+(fbm(uv*4.0,4.0,4)-0.5)*2.2)*6.2831853); led=smoothstep(0.25,0.85,led);
+  h=c1*(0.26+0.34*v.z)+0.13*c2*(0.4+v2.z)+0.20*f+0.20*led+0.05*g;
+  a=mix(vec3(0.225,0.222,0.232),vec3(0.42,0.395,0.37),v.z*0.42+f*0.42+led*0.16); a*=0.46+0.54*c1; a*=0.80+0.20*c2; a*=0.74+0.40*f+0.14*g;
+  a=mix(a,vec3(0.52,0.44,0.29),smoothstep(0.56,0.78,fbm(uv*6.0+2.0,6.0,5))*0.42); a=mix(a,vec3(0.45,0.47,0.38),smoothstep(0.60,0.80,fbm(uv*14.0+5.0,14.0,4))*0.34*c1); r=0.92;
 }
 void kilim(vec2 uv, out float h, out vec3 a, out float r){
   vec2 g = floor(uv*vec2(96.0,96.0)); vec2 c=(g+0.5)/96.0;
@@ -206,7 +209,7 @@ export interface SurfaceTextures {
   normal: THREE.DataArrayTexture; // xy: normal, z: pürüz, w: oyuk gölgesi
 }
 
-const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 7.5, 1.6, 4.0, 4.2, 4.6];
+const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 9.0, 1.6, 4.0, 4.2, 4.6];
 
 export async function bakeSurfaces(r: THREE.WebGLRenderer, size: number, tick: (f: number) => Promise<void>): Promise<SurfaceTextures> {
   const uL = { value: 0 };
