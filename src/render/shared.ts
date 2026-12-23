@@ -18,6 +18,7 @@ export const U = {
   uSunColor: { value: new THREE.Color(1, 1, 1) },
   uSkyLUT: { value: null as THREE.Texture | null },
   uNoise: { value: null as THREE.Texture | null },
+  uDetail: { value: null as THREE.Texture | null },
   uShadow0: { value: null as THREE.Texture | null },
   uShadow1: { value: null as THREE.Texture | null },
   uShadow2: { value: null as THREE.Texture | null },

@@ -263,6 +263,72 @@ export async function bakeSurfaces(r: THREE.WebGLRenderer, size: number, tick: (
   return { albedo: mk(A, true), normal: mk(N, false) };
 }
 
+/**
+ * Yakın plan dokusu: birkaç metreden yakına gelince ana dokunun üstüne biner.
+ * Katmanlar: 0 bazalt (gaz gözenekleri), 1 kalker/sıva (tarak izi, kum tanesi), 2 toprak (çakıl, saman), 3 ahşap/kumaş (lif).
+ * xy: eğim, z: renk çarpanı (0,5 = değişmez), w: açık renkli tane
+ */
+export const DETAIL_SIZE = [0.52, 0.46, 0.62, 0.4];
+export function bakeDetail(r: THREE.WebGLRenderer, size = 512): THREE.DataArrayTexture {
+  const uL = { value: 0 };
+  const uS = { value: size };
+  const lib = /* glsl */ `${NOISE_LIB}
+    uniform int uL; uniform float uS;
+    // x: yükseklik, y: renk, z: tane
+    vec3 D(vec2 uv){
+      if(uL==0){
+        vec2 w=uv+(vec2(vn(uv*40.0,40.0),vn(uv*40.0+9.0,40.0))-0.5)*0.016;
+        vec3 a=voro(w*19.0,19.0,1.0), b=voro(w*47.0+0.5,47.0,1.0); float sel=smoothstep(0.30,0.62,fbm(uv*5.0,5.0,3));
+        float p1=smoothstep(0.36,0.20,a.x)*step(0.50,a.z)*(0.35+0.65*sel), p2=smoothstep(0.40,0.20,b.x)*step(0.38,b.z)*(0.25+0.75*sel); float g=fbm(uv*64.0,64.0,3), s=fbm(uv*11.0,11.0,4);
+        float cry=smoothstep(0.80,0.92,vn(uv*190.0,190.0));
+        return vec3(0.34*g+0.40*s-p1*0.60-p2*0.32, (0.86+0.26*g+0.12*(s-0.5))*(1.0-0.42*p1-0.26*p2), cry*(1.0-p1));
+      }
+      if(uL==1){
+        float t=0.0; for(int i=0;i<2;i++){ float fi=float(i); vec2 q=i==0?vec2(uv.x*1.0+uv.y*1.0,uv.y-uv.x):vec2(uv.x-uv.y*2.0,uv.y+uv.x*2.0); float n=vn(vec2(q.x*46.0,q.y*5.0)+fi*13.0,460.0); t+=smoothstep(0.50,0.86,n)*(0.65-0.25*fi); }
+        float g=fbm(uv*70.0,70.0,3), s=fbm(uv*9.0,9.0,4); vec3 b=voro(uv*36.0,36.0,1.0); float p=smoothstep(0.30,0.14,b.x)*step(0.74,b.z);
+        return vec3(0.30*g+0.34*s-0.26*t-0.42*p, (0.88+0.20*g+0.10*(s-0.5))*(1.0-0.10*t-0.30*p), smoothstep(0.78,0.9,vn(uv*170.0,170.0)));
+      }
+      if(uL==2){
+        vec3 a=voro(uv*24.0,24.0,1.0), b=voro(uv*61.0+0.5,61.0,1.0); float p1=smoothstep(0.42,0.16,a.x)*step(0.70,a.z), p2=smoothstep(0.44,0.14,b.x)*step(0.35,b.z); float g=fbm(uv*58.0,58.0,3), s=fbm(uv*8.0,8.0,4);
+        float st=0.0; for(int i=0;i<34;i++){ float fi=float(i); vec2 c=vec2(h11(fi+1.0),h11(fi+40.0)); float an=h11(fi+80.0)*3.14159; vec2 d=abs(fract(uv-c+0.5)-0.5)*sign(fract(uv-c+0.5)-0.5); vec2 q=vec2(cos(an)*d.x+sin(an)*d.y,-sin(an)*d.x+cos(an)*d.y); float L=0.016+0.03*h11(fi+7.0); st=max(st,smoothstep(0.0026,0.0012,abs(q.y+q.x*q.x*4.0*(h11(fi+3.0)-0.5)))*step(abs(q.x),L)); }
+        return vec3(0.34*g+0.30*s+0.46*p1+0.24*p2+0.22*st, (0.84+0.24*g+0.10*(s-0.5))*mix(1.0,0.72+0.55*a.z*a.z,p1)*mix(1.0,0.86+0.30*b.z,p2), st);
+      }
+      float f=fbm(vec2(uv.x*120.0,uv.y*9.0),360.0,3), g=fbm(uv*60.0,60.0,2), k=smoothstep(0.70,0.82,vn(vec2(uv.x*64.0,uv.y*6.0),192.0));
+      return vec3(0.55*f+0.12*g-0.42*k, (0.80+0.40*f)*(1.0-0.30*k), 0.0);
+    }`;
+  const p = new Pass(
+    `${lib} void main(){ float e=1.0/uS; vec3 c=D(vUv); float hx=D(vUv+vec2(e,0.0)).x-D(vUv-vec2(e,0.0)).x, hy=D(vUv+vec2(0.0,e)).x-D(vUv-vec2(0.0,e)).x;
+      vec3 n=normalize(vec3(-hx*3.4,-hy*3.4,1.0)); outColor=vec4(n.xy*0.5+0.5,clamp(c.y*0.5,0.0,1.0),clamp(c.z,0.0,1.0)); }`,
+    { uL, uS },
+  );
+  const out = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, type: THREE.UnsignedByteType });
+  const bytes = size * size * 4;
+  const D = new Uint8Array(bytes * 4);
+  for (let i = 0; i < 4; i++) {
+    uL.value = i;
+    p.render(r, out);
+    r.readRenderTargetPixels(out, 0, 0, size, size, D.subarray(i * bytes, (i + 1) * bytes));
+  }
+  r.setRenderTarget(null);
+  out.dispose();
+  const t = new THREE.DataArrayTexture(D as Uint8Array<ArrayBuffer>, size, size, 4);
+  t.format = THREE.RGBAFormat;
+  t.type = THREE.UnsignedByteType;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = Math.min(4, r.capabilities.getMaxAnisotropy());
+  t.needsUpdate = true;
+  return t;
+}
+/** Yakın plan dokusunu okur; `yk`: yakınlık ağırlığı */
+export const GLSL_DETAIL = /* glsl */ `
+uniform highp sampler2DArray uDetail;
+float yakinlik(float d){ return 1.0-smoothstep(2.6,11.0,d); }
+vec4 yakinDoku(float k, vec2 m, vec2 gx, vec2 gy){ vec4 d=textureGrad(uDetail,vec3(m,k),gx,gy); return vec4(d.xy*2.0-1.0,d.z*2.0,d.w); }
+`;
+
 /** Her yerde kullanılan 256² döşenebilir gürültü: r,g,b,a = farklı ölçek/tohumlarda fbm. */
 export function bakeNoise(r: THREE.WebGLRenderer): THREE.Texture {
   const rt = new THREE.WebGLRenderTarget(256, 256, {

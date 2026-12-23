@@ -4,7 +4,7 @@ import { RESERVED, RIVER_F, WATER_Y, cityDist, edgeDist, hevselMask, riverAt, ro
 import { applyWorld } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { SurfaceTextures } from '../render/textures';
-import { TEX, TEX_SIZE } from '../render/textures';
+import { DETAIL_SIZE, GLSL_DETAIL, TEX, TEX_SIZE } from '../render/textures';
 
 export const REGION = { x0: -1000, z0: -1100, x1: 1300, z1: 1900, step: 4 };
 const NX = (REGION.x1 - REGION.x0) / REGION.step + 1;
@@ -248,6 +248,7 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture) {
     uniforms: { tA: { value: tex.albedo }, tN: { value: tex.normal }, tMask: { value: mask } },
     fragPars: /* glsl */ `
       uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; uniform sampler2D tMask;
+      ${GLSL_DETAIL}
       ${GLSL_PARCEL}
       vec3 gA; vec4 gN; float gW; float gH;
       void lay(float id, vec2 uv, vec3 tint, float w, vec2 dx, vec2 dy, float k){
@@ -293,6 +294,8 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture) {
         if(rock>0.012){ bool ax=abs(gn.x)>abs(gn.z); vec2 q=ax?wp.zy:wp.xy; vec4 rn=texture(uNoise,q*vec2(0.0075,0.013)); float bg=smoothstep(0.36,0.64,rn.r); float rw=rock*(1.0-city); vec3 rt=mix(vec3(0.92,0.92,0.98),vec3(1.24,1.10,0.94),rn.g);
           vec2 k1=q*${s(TEX.KAYA)}, k2=q*${s(TEX.KAYA)}*0.34+0.37; lay(${TEX.KAYA}.0,k1,rt,rw*mix(0.45,1.0,bg),dFdx(k1),dFdy(k1),1.0); lay(${TEX.KAYA}.0,k2,rt*0.96,rw*mix(1.0,0.40,bg),dFdx(k2),dFdy(k2),1.5); }
         gW=max(gW,1e-4); gA/=gW; gN/=gW;
+        float yk=yakinlik(dist); if(yk>0.004){ bool tas=city*smoothstep(0.35,0.6,nz.r)>0.5||rock>0.5; float ds=tas?${(1 / DETAIL_SIZE[0]).toFixed(4)}:${(1 / DETAIL_SIZE[2]).toFixed(4)}; bool ax=abs(gn.x)>abs(gn.z); vec2 mq=rock>0.5?(ax?wp.zy:wp.xy):xz;
+          vec4 dt=yakinDoku(tas?0.0:2.0,mq*ds,dFdx(mq)*ds,dFdy(mq)*ds); gA*=mix(1.0,dt.z,yk); gA=mix(gA,tas?gA*1.8+0.02:vec3(0.58,0.46,0.28),dt.w*yk*(tas?0.3:0.45)); gN.xy+=dt.xy*yk; }
         float macro=0.80+0.42*nz2.g*0.9+0.20*(nz.r-0.5); diffuseColor.rgb=gA*macro; roughnessFactor=clamp(gN.z,0.3,1.0); boranAO=mix(1.0,gN.w,0.8);
         float nf=1.0/(1.0+dist*0.006); vec3 wn=normalize(gn+vec3(gN.x,0.0,gN.y)*nf*0.85); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);
         // nehir kıyısı ıslak çamur

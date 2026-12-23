@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { applyWorld } from '../render/materials';
-import { TEX, TEX_SIZE, type SurfaceTextures } from '../render/textures';
+import { DETAIL_SIZE, GLSL_DETAIL, TEX, TEX_SIZE, type SurfaceTextures } from '../render/textures';
 import type { P2 } from '../core/math';
 
 /** Dokusuz özel katman kodları (gölgelendiricide çözülür). */
@@ -376,6 +376,8 @@ export function stoneMaterial(tex: SurfaceTextures) {
     vertexPars: 'attribute vec4 aCol; attribute vec4 aDat; varying vec4 vCol; varying vec4 vDat; varying vec2 vTuv;',
     vertex: 'vCol = aCol; vDat = aDat; vTuv = uv;',
     fragPars: /* glsl */ `
+      ${GLSL_DETAIL}
+      const float SZ[14]=float[14](${TEX_SIZE.map((v) => v.toFixed(2)).join(',')}); const float DZ[4]=float[4](${DETAIL_SIZE.map((v) => (1 / v).toFixed(4)).join(',')});
       uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; varying vec4 vCol; varying vec4 vDat; varying vec2 vTuv;
       float gl(vec2 p){ // yazı kuşağı: köşeli kufi benzeri desen
         vec2 c=floor(p*vec2(5.0,7.0)); float v=step(0.42,fract(sin(dot(floor(c/vec2(1.0,3.0)),vec2(12.98,78.2)))*43758.5)); float b=step(c.y,1.5)*step(0.5,c.y); float st=step(0.5,mod(c.x,2.0))*v; return max(b,st)*step(0.5,c.y)*step(c.y,5.5); }
@@ -391,6 +393,10 @@ export function stoneMaterial(tex: SurfaceTextures) {
           vec3 alb=a.rgb*tint;
           vec2 nxy=n.xy*2.0-1.0;
           if(id==23.0){ float e=0.03; float g0=gl(vTuv*4.0); alb*=mix(0.58,1.05,g0); nxy+=vec2(gl(vTuv*4.0-vec2(e,0.0))-gl(vTuv*4.0+vec2(e,0.0)),gl(vTuv*4.0-vec2(0.0,e))-gl(vTuv*4.0+vec2(0.0,e)))*0.8*exp(-dist*0.02); }
+          { // yakın plan: gözenek, yonu izi, çakıl, lif
+            float yk=yakinlik(dist); vec2 mq=tuv*SZ[int(L)]; vec2 gx=dFdx(mq), gy=dFdy(mq);
+            if(yk>0.004&&L!=10.0){ int k=L<1.5||L==6.0||L==9.0?0:L<3.5||L==8.0?1:L==5.0?3:2; float on=k==0?smoothstep(0.26,0.50,a.a):1.0; vec4 dt=yakinDoku(float(k),mq*DZ[k],gx*DZ[k],gy*DZ[k]);
+              nxy+=dt.xy*yk*mix(0.3,1.0,on)*(L==8.0?0.25:k==1?0.8:1.0); alb*=mix(1.0,dt.z,yk*mix(0.35,1.0,on)*(L==8.0?0.5:1.0)); alb=mix(alb,k==2?vec3(0.60,0.48,0.29)*tint:alb*1.8+0.02,dt.w*yk*(k==2?0.55:0.35)*on); } }
           vec3 dpx=dFdx(vWPos), dpy=dFdy(vWPos); vec2 dux=dFdx(tuv), duy=dFdy(tuv); vec3 N=boranN; vec3 r1=cross(dpy,N), r2=cross(N,dpx);
           vec3 TT=r1*dux.x+r2*duy.x, BB=r1*dux.y+r2*duy.y; float im=inversesqrt(max(max(dot(TT,TT),dot(BB,BB)),1e-20));
           float nf=1.0/(1.0+dist*0.0045); vec3 wn=normalize(N+(TT*nxy.x+BB*nxy.y)*im*nf*(L==4.0?0.7:1.15)); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);
