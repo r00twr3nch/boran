@@ -1,0 +1,73 @@
+import type { Tier } from './quality';
+import type { Lang } from '../ui/i18n';
+
+export interface Settings {
+  tier: Tier | 'auto';
+  sens: number;
+  invertY: boolean;
+  volume: number;
+  music: number;
+  sfx: number;
+  shake: boolean;
+  lang: Lang | null;
+}
+export interface SaveData {
+  v: 1;
+  /** açılmış en ileri bölüm */
+  reached: number;
+  /** kalınan bölüm */
+  chapter: number;
+  done: boolean;
+  towers: number[];
+  settings: Settings;
+}
+const KEY = 'boran.kayit';
+export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, lang: null } });
+
+const num = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
+/** Bozuk ya da eski kayıt oyunu kilitlememeli: her alan ayrı ayrı doğrulanır. */
+export function parseSave(raw: string | null, chapters = 7): SaveData {
+  const d = fresh();
+  if (!raw) return d;
+  let o: Partial<SaveData>;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return d;
+  }
+  if (!o || typeof o !== 'object' || o.v !== 1) return d;
+  d.reached = Math.floor(num(o.reached, 0, chapters - 1, 0));
+  d.chapter = Math.min(d.reached, Math.floor(num(o.chapter, 0, chapters - 1, 0)));
+  d.done = o.done === true;
+  if (Array.isArray(o.towers)) d.towers = [...new Set(o.towers.filter((n) => Number.isInteger(n) && n >= 0 && n < 200))];
+  const s = (o.settings ?? {}) as Partial<Settings>;
+  const t = d.settings;
+  if (['auto', 'low', 'medium', 'high', 'ultra'].includes(s.tier as string)) t.tier = s.tier!;
+  t.sens = num(s.sens, 0.2, 3, 1);
+  t.volume = num(s.volume, 0, 1, 0.9);
+  t.music = num(s.music, 0, 1, 0.85);
+  t.sfx = num(s.sfx, 0, 1, 1);
+  t.invertY = s.invertY === true;
+  t.shake = s.shake !== false;
+  t.lang = s.lang === 'tr' || s.lang === 'en' ? s.lang : null;
+  return d;
+}
+export class Save {
+  data: SaveData;
+  constructor() {
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(KEY);
+    } catch {
+      /* depolama kapalı: oyun kayıtsız sürer */
+    }
+    this.data = parseSave(raw);
+  }
+  write() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.data));
+    } catch {
+      /* depolama kapalı */
+    }
+  }
+}
