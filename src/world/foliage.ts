@@ -237,6 +237,7 @@ export class Foliage {
           im.layers.set(LAYER.MAIN);
           if (!lod) im.layers.enable(LAYER.SHADOW_NEAR);
           else if (!tiny) {
+            im.layers.enable(LAYER.SHADOW_MID);
             im.layers.enable(LAYER.SHADOW_FAR);
             im.layers.enable(LAYER.REFLECT);
           }
@@ -247,7 +248,11 @@ export class Foliage {
         }
       }
     });
-    U.uLodR.value = this.q.tier === 'ultra' ? 230 : this.q.tier === 'high' ? 150 : 90;
+    this.reach(1);
+  }
+  /** Yakın ağaç örgüsünün mesafesi (1 = kademenin tam değeri) */
+  reach(k: number) {
+    U.uLodR.value = (this.q.tier === 'ultra' ? 230 : this.q.tier === 'high' ? 150 : 90) * k;
   }
   update(cam: THREE.Vector3) {
     const R = U.uLodR.value;
@@ -317,6 +322,7 @@ export class Grass {
       // örnek matrisi yalnız veri taşır; konum köşe programında hesaplanır
       sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', 'vec4 mvPosition=viewMatrix*vec4(transformed,1.0); gl_Position=projectionMatrix*mvPosition;').replace('#include <worldpos_vertex>', 'vec4 worldPosition=vec4(transformed,1.0);').replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal=normalMatrix*objectNormal;');
     };
+    this.full = count;
     this.mesh = new THREE.InstancedMesh(g, m, count);
     const M = new THREE.Matrix4();
     for (let i = 0; i < count; i++) {
@@ -326,7 +332,13 @@ export class Grass {
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
   }
+  private full: number;
+  /** Otun ne kadarı çizilsin (0..1) */
+  keep(k: number) {
+    this.mesh.count = Math.round(this.full * k);
+  }
   update(f: THREE.Vector3, t: Terrain) {
-    this.mesh.visible = f.y - t.height(f.x, f.z) < 26;
+    // sur içinde ot bitmez; yüksekten de görünmez
+    this.mesh.visible = f.y - t.height(f.x, f.z) < 26 && cityDist(f.x, f.z) < 30;
   }
 }

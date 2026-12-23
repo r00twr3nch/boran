@@ -7,16 +7,18 @@ import type { Air } from '../bird/flight';
 /** Tür/renk: gölgelendiricideki palet sırası. */
 export const TONE = { boz: 0, beyaz: 1, kahve: 2, saksagan: 3, sahin: 4, siyah: 5 } as const;
 
-function birdGeometry() {
+/** `far` uzaktaki kuşlar için: aynı veriler, dörtte bir üçgen */
+function birdGeometry(far = false) {
   const pos: number[] = [];
   const nor: number[] = [];
   const dat: number[] = []; // x: bölüm (0 gövde 1 kanat 2 kuyruk), y: açıklık 0..1, z: veter 0..1, w: yan
   const idx: number[] = [];
-  const sides = 8;
-  const prof: [number, number, number, number][] = [
+  const sides = far ? 4 : 8;
+  const full: [number, number, number, number][] = [
     [-0.185, 0.038, 0.002, 0.002], [-0.165, 0.042, 0.007, 0.007], [-0.15, 0.046, 0.019, 0.019], [-0.13, 0.044, 0.021, 0.021], [-0.11, 0.032, 0.0215, 0.023], [-0.08, 0.012, 0.034, 0.036],
     [-0.035, 0, 0.046, 0.048], [0.01, 0.001, 0.044, 0.044], [0.06, 0.006, 0.032, 0.029], [0.105, 0.01, 0.018, 0.013], [0.13, 0.011, 0.012, 0.005],
   ];
+  const prof = far ? [0, 3, 6, 10].map((i) => full[i]) : full;
   prof.forEach(([z, y, rx, ry], i) => {
     for (let s = 0; s <= sides; s++) {
       const a = (s / sides) * Math.PI * 2;
@@ -24,7 +26,7 @@ function birdGeometry() {
       const nz = i === 0 ? -1 : i === prof.length - 1 ? 0.6 : ((prof[i - 1][2] - prof[i + 1][2]) / (prof[i + 1][0] - prof[i - 1][0])) * 0.8;
       const n = new THREE.Vector3(Math.sin(a), Math.cos(a), nz).normalize();
       nor.push(n.x, n.y, n.z);
-      dat.push(0, s / sides, i / (prof.length - 1), 0);
+      dat.push(0, s / sides, far ? [0, 0.3, 0.6, 1][i] : i / (prof.length - 1), 0);
       if (i && s) {
         const k = i * (sides + 1) + s;
         const j = k - sides - 1;
@@ -33,19 +35,22 @@ function birdGeometry() {
     }
   });
   // kanat: açıklık boyunca 5 dilim, veter boyunca 2
-  const chord: [number, number, number][] = [[0.03, -0.062, 0.075], [0.1, -0.078, 0.062], [0.175, -0.088, 0.052], [0.25, -0.066, 0.066], [0.33, -0.02, 0.075], [0.4, 0.05, 0.085]];
+  const span: [number, number, number][] = [[0.03, -0.062, 0.075], [0.1, -0.078, 0.062], [0.175, -0.088, 0.052], [0.25, -0.066, 0.066], [0.33, -0.02, 0.075], [0.4, 0.05, 0.085]];
+  const chord = far ? [0, 2, 3, 5].map((i) => span[i]) : span;
+  const cuts = far ? 1 : 2;
   for (const side of [1, -1]) {
     const b = pos.length / 3;
     chord.forEach(([x, z0, z1], i) => {
-      for (let c = 0; c <= 2; c++) {
-        const t = c / 2;
+      for (let c = 0; c <= cuts; c++) {
+        const t = c / cuts;
         pos.push(side * x, 0.02 + (c === 0 ? 0 : 0.004 * (1 - t)), lerp(z0, z1, t));
         nor.push(0, 1, 0);
-        dat.push(1, i / (chord.length - 1), t, side);
+        dat.push(1, far ? [0, 0.4, 0.6, 1][i] : i / (chord.length - 1), t, side);
         if (i && c) {
-          const k = b + i * 3 + c;
-          if (side > 0) idx.push(k - 4, k - 3, k - 1, k - 3, k, k - 1);
-          else idx.push(k - 4, k - 1, k - 3, k - 3, k - 1, k);
+          const w = cuts + 1;
+          const k = b + i * w + c;
+          if (side > 0) idx.push(k - w - 1, k - w, k - 1, k - w, k, k - 1);
+          else idx.push(k - w - 1, k - 1, k - w, k - w, k - 1, k);
         }
       }
     });
@@ -105,10 +110,13 @@ export interface Group {
 
 /** Sürüler: güvercin, kırlangıç gibi uzak kuşlar, şahin ve saksağan tek bir örneklemeli çizimde. */
 export class Flock {
+  /** Yakındakiler ayrıntılı ve gölgeli, uzaktakiler seyrek örgülü */
   readonly mesh: THREE.InstancedMesh;
+  readonly far: THREE.InstancedMesh;
   readonly birds: Boid[] = [];
   readonly groups: Group[] = [];
   private s: THREE.InstancedBufferAttribute;
+  private sFar: THREE.InstancedBufferAttribute;
   private rng = new Rng(808);
   leader = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, active: false };
   /** Tünekteki kuşlar ürkünce çağrılır (ses için) */
@@ -118,10 +126,17 @@ export class Flock {
   swirl = 0;
 
   constructor(readonly max: number, private air: Air) {
+    const NEAR_MAX = Math.min(max, 900);
+    const attr = (geo: THREE.BufferGeometry, n: number) => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+      a.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aS', a);
+      return a;
+    };
     const g = birdGeometry();
-    this.s = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
-    this.s.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aS', this.s);
+    const gf = birdGeometry(true);
+    this.s = attr(g, NEAR_MAX);
+    this.sFar = attr(gf, max);
     const m = applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide }), {
       key: 'flock',
       vertexPars: VPARS,
@@ -142,13 +157,19 @@ export class Flock {
         diffuseColor.rgb=c;`,
       translucency: 0.25,
     });
-    this.mesh = new THREE.InstancedMesh(g, m, max);
+    const mk = (geo: THREE.BufferGeometry, n: number) => {
+      const im = new THREE.InstancedMesh(geo, m, n);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.frustumCulled = false;
+      im.layers.enable(LAYER.REFLECT);
+      im.count = 0;
+      return im;
+    };
+    this.mesh = mk(g, NEAR_MAX);
+    this.far = mk(gf, max);
     this.mesh.userData.depth = depthMaterial({ side: THREE.DoubleSide, vertexPars: VPARS, vertex: VERT, key: 'flock' });
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
     this.mesh.layers.enable(LAYER.SHADOW_NEAR);
-    this.mesh.layers.enable(LAYER.REFLECT);
-    this.mesh.count = 0;
+    this.mesh.layers.enable(LAYER.SHADOW_MID);
   }
 
   add(p: THREE.Vector3, o: Partial<Boid> = {}): Boid {
@@ -298,17 +319,24 @@ export class Flock {
   private Q = new THREE.Quaternion();
   private E = new THREE.Euler(0, 0, 0, 'YXZ');
   private S = new THREE.Vector3();
+  /** Ayrıntı bu noktaya göre seçilir (kamera) */
+  readonly eye = new THREE.Vector3();
   private write() {
     let n = 0;
+    let f = 0;
+    const cap = this.mesh.instanceMatrix.count;
     for (const b of this.birds) {
-      if (b.hidden || n >= this.max) continue;
+      if (b.hidden || n + f >= this.max) continue;
+      const near = n < cap && b.p.distanceToSquared(this.eye) < 2700;
+      const i = near ? n++ : f++;
       this.E.set(b.pitch, -b.yaw, -b.roll);
       this.M.compose(b.p, this.Q.setFromEuler(this.E), this.S.setScalar(b.scale));
-      this.mesh.setMatrixAt(n, this.M);
-      this.s.setXYZW(n, b.phase % 1, b.flap, b.fold, b.tone + 0.05 + b.seed * 0.9);
-      n++;
+      (near ? this.mesh : this.far).setMatrixAt(i, this.M);
+      (near ? this.s : this.sFar).setXYZW(i, b.phase % 1, b.flap, b.fold, b.tone + 0.05 + b.seed * 0.9);
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = this.s.needsUpdate = true;
+    this.far.count = f;
+    this.mesh.instanceMatrix.needsUpdate = this.s.needsUpdate = n > 0;
+    this.far.instanceMatrix.needsUpdate = this.sFar.needsUpdate = f > 0;
   }
 }

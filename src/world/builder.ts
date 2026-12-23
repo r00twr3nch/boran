@@ -29,6 +29,8 @@ export class MeshBuilder {
   col: number[] = [];
   dat: number[] = [];
   idx: number[] = [];
+  /** Cephe süsleri: yakında çizilir, orta gölge kademesine girmez */
+  fine: number[] = [];
   private m = new THREE.Matrix4();
   private stack: THREE.Matrix4[] = [];
   private nm = new THREE.Matrix3();
@@ -56,6 +58,14 @@ export class MeshBuilder {
     this.nm.getNormalMatrix(this.m);
     this.flip = this.m.determinant() < 0;
   }
+  /** f içinde eklenen yüzleri ince ayrıntı sayar */
+  detail(f: () => void) {
+    const s = this.idx.length;
+    f();
+    for (let i = s; i < this.idx.length; i++) this.fine.push(this.idx[i]);
+    this.idx.length = s;
+  }
+
   /** Yerel → dünya */
   world(x: number, y: number, z: number) {
     return new THREE.Vector3(x, y, z).applyMatrix4(this.m);
@@ -337,11 +347,23 @@ export class MeshBuilder {
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
     g.setAttribute('aCol', new THREE.BufferAttribute(Uint8Array.from(this.col, (v) => Math.min(255, Math.max(0, v))), 4, true));
     g.setAttribute('aDat', new THREE.BufferAttribute(Uint8Array.from(this.dat, (v) => Math.min(255, Math.max(0, v))), 4, true));
-    g.setIndex(this.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.idx), 1) : new THREE.BufferAttribute(new Uint16Array(this.idx), 1));
+    const all = this.fine.length ? this.idx.concat(this.fine) : this.idx;
+    g.setIndex(this.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(all), 1) : new THREE.BufferAttribute(new Uint16Array(all), 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
   }
+}
+
+/** Aynı köşe belleğinden yalnız ana gövdeyi çizen örgü */
+export function coreOf(g: THREE.BufferGeometry, count: number) {
+  const q = new THREE.BufferGeometry();
+  for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
+  q.setIndex(g.index);
+  q.setDrawRange(0, count);
+  q.boundingSphere = g.boundingSphere;
+  q.boundingBox = g.boundingBox;
+  return q;
 }
 
 /** Yapı malzemesi: katman kimliğini köşe verisinden okur. */

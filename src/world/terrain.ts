@@ -189,6 +189,9 @@ export class Terrain {
     m.layers.enable(LAYER.REFLECT);
     if (cast) {
       m.userData.cast = true;
+      // sur eteğinin ve tepelerin gölgesi her kademede olmalı; yoksa kuşun çevresinde aydınlık bir halka gezer
+      m.layers.enable(LAYER.SHADOW_NEAR);
+      m.layers.enable(LAYER.SHADOW_MID);
       m.layers.enable(LAYER.SHADOW_FAR);
     }
     m.matrixAutoUpdate = false;

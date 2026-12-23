@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Kamera katmanları: görünür, yakın gölge, uzak gölge, yansıma. */
-export const LAYER = { MAIN: 0, SHADOW_NEAR: 1, SHADOW_FAR: 2, REFLECT: 3, FX: 4 } as const;
+export const LAYER = { MAIN: 0, SHADOW_NEAR: 1, SHADOW_FAR: 2, REFLECT: 3, FX: 4, SHADOW_MID: 5 } as const;
 /** Saydam efektler bulut ve ışık huzmelerinden sonra çizilir; yoksa gökyüzünün önündeyken silinirler. */
 export const asFx = <T extends THREE.Object3D>(o: T, reflect = false): T => {
   o.layers.set(LAYER.FX);

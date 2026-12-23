@@ -16,11 +16,13 @@ export class SunShadows {
   private lastFar = new THREE.Vector3(1e9, 0, 0);
   private frame = 0;
   farDirty = true;
+  /** Orta kademe kaç karede bir çizilir */
+  every = 2;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, sizes: [number, number, number]) {
     this.half.forEach((h, i) => {
       const c = new THREE.OrthographicCamera(-h, h, h, -h, 0, i === 2 ? 2600 : 900);
-      c.layers.set(i === 2 ? LAYER.SHADOW_FAR : LAYER.SHADOW_NEAR);
+      c.layers.set([LAYER.SHADOW_NEAR, LAYER.SHADOW_MID, LAYER.SHADOW_FAR][i]);
       this.cams.push(c);
       const s = sizes[i];
       const dt = new THREE.DepthTexture(s, s, THREE.UnsignedIntType);
@@ -78,7 +80,7 @@ export class SunShadows {
     this.place(0, f0, sun);
     this.draw(0, casters);
     const sunMoved = this.lastSun.distanceToSquared(sun) > 1e-7;
-    if (this.frame % 2 === 0 || sunMoved || this.frame < 4) {
+    if (this.frame % this.every === 0 || sunMoved || this.frame < 4) {
       this.place(1, f1, sun);
       this.draw(1, casters);
     }

@@ -231,11 +231,14 @@ export class Stage {
     return V(k.x, y, k.z);
   }
 
+  private wp = new THREE.Vector3();
   update(dt: number, t: number) {
     const cam = this.g.cam.position;
     for (const p of Object.values(this.cast)) {
-      if (p.id === 'haydar' || !p.root.visible) continue;
-      const d = p.root.position.distanceTo(cam);
+      if (!p.root.visible || (p.id === 'haydar' && !this.raft.root.visible)) continue;
+      const d = p.root.getWorldPosition(this.wp).distanceTo(cam);
+      p.lod(d);
+      if (p.id === 'haydar') continue; // salla birlikte güncellenir
       if (d < 90) p.update(dt, t);
     }
     this.raft.update(dt, t);

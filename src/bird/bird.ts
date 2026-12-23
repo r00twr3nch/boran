@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, lerp, sat, smooth } from '../core/math';
 import { applyWorld, depthMaterial } from '../render/materials';
 import { ellipsoid, limb, sdfMesh, smin } from '../render/sdf';
+import { thin } from '../render/simplify';
 import { LAYER } from '../render/shared';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -96,11 +97,19 @@ export class Bird {
     const S = Bird.SCALE;
     this.root.scale.setScalar(S);
     this.root.rotation.order = 'YXZ';
-    const layers = (o: THREE.Object3D) => {
-      o.layers.enable(LAYER.SHADOW_NEAR);
-      o.layers.enable(LAYER.REFLECT);
+    // gölge ve yansıma seyrek kopyayla çizilir; orta kademe, yüksekten uçarken yere düşen küçük gölge içindir
+    const layers = (o: THREE.Mesh) => {
       o.frustumCulled = false;
-      this.casters.push(o);
+      let s = o;
+      if (!(o instanceof THREE.InstancedMesh)) {
+        s = new THREE.Mesh(thin(o.geometry, 0.0075), o.material);
+        s.userData.depth = o.userData.depth;
+        s.frustumCulled = false;
+        s.layers.disableAll();
+        o.add(s);
+      }
+      for (const l of [LAYER.SHADOW_NEAR, LAYER.SHADOW_MID, LAYER.REFLECT]) s.layers.enable(l);
+      this.casters.push(s);
     };
 
     // --- gövde

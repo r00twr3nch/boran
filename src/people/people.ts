@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, lerp, smooth, wrapPi } from '../core/math';
 import { applyWorld, depthMaterial } from '../render/materials';
 import { boxSdf, ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
+import { thin } from '../render/simplify';
 import { LAYER } from '../render/shared';
 
 type C3 = [number, number, number];
@@ -83,7 +84,6 @@ export function clothMesh(g: THREE.BufferGeometry) {
   const m = new THREE.Mesh(g, clothMaterial());
   m.userData.depth = clothDepth!;
   m.layers.enable(LAYER.SHADOW_NEAR);
-  m.layers.enable(LAYER.REFLECT);
   return m;
 }
 /** Tek renkli SDF parçası */
@@ -473,6 +473,33 @@ export class Person {
   /** Dünya uzayında baş konumu (kamera ve altyazı işareti için). */
   headPos(out = V()) {
     return this.neck.localToWorld(out.set(0, 0.11, 0.03));
+  }
+
+  private tier = -1;
+  private lods: { m: THREE.Mesh; g: THREE.BufferGeometry[] }[] | null = null;
+  /** Kameraya uzaklığa göre örgü ve gölge kademesi; yakın plan hep özgün örgüdür. */
+  lod(d: number) {
+    const k = d < 13 ? 0 : d < 42 ? 1 : d < 240 ? 2 : 3;
+    if (k === this.tier) return;
+    this.tier = k;
+    if (!this.lods) {
+      this.lods = [];
+      this.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.userData.depth !== clothDepth) return;
+        const big = m.geometry.index!.count > 1500;
+        this.lods!.push({ m, g: [m.geometry, big ? thin(m.geometry, 0.024) : m.geometry, big ? thin(m.geometry, 0.062) : m.geometry] });
+      });
+    }
+    for (const { m, g } of this.lods) {
+      m.geometry = g[Math.min(k, 2)];
+      if (k < 3) m.layers.enable(LAYER.MAIN);
+      else m.layers.disable(LAYER.MAIN);
+      if (k < 2) m.layers.enable(LAYER.SHADOW_NEAR);
+      else m.layers.disable(LAYER.SHADOW_NEAR);
+      if (k === 1 || k === 2) m.layers.enable(LAYER.SHADOW_MID);
+      else m.layers.disable(LAYER.SHADOW_MID);
+    }
   }
 
   update(dt: number, t: number) {

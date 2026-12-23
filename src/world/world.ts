@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import { LAYER } from '../render/shared';
 import type { SurfaceTextures } from '../render/textures';
-import { MeshBuilder, stoneMaterial } from './builder';
+import { MeshBuilder, coreOf, stoneMaterial } from './builder';
 import { City } from './city';
 import { Collision } from './collision';
 import { Landmarks } from './landmarks';
@@ -71,6 +71,7 @@ export class World {
     const m = new THREE.Mesh(b.geometry(), mat);
     m.matrixAutoUpdate = false;
     m.layers.enable(LAYER.SHADOW_NEAR);
+    m.layers.enable(LAYER.SHADOW_MID);
     m.layers.enable(LAYER.SHADOW_FAR);
     m.layers.enable(LAYER.REFLECT);
     this.casters.push(m);
@@ -81,20 +82,29 @@ export class World {
     if (!hi.idx.length || !lo.idx.length) return;
     const H = new THREE.Mesh(hi.geometry(), this.stone);
     const L = new THREE.Mesh(lo.geometry(), this.stone);
-    H.matrixAutoUpdate = L.matrixAutoUpdate = false;
+    const C = new THREE.Mesh(coreOf(H.geometry, hi.idx.length), this.stone);
+    H.matrixAutoUpdate = L.matrixAutoUpdate = C.matrixAutoUpdate = false;
     H.layers.set(LAYER.MAIN);
-    H.layers.enable(LAYER.SHADOW_NEAR);
+    // ince ayrıntının gölgesi yalnız üst kademelerde ve yalnız yakında
+    if (this.q.tier === 'low' || this.q.tier === 'medium') C.layers.set(LAYER.SHADOW_NEAR);
+    else {
+      H.layers.enable(LAYER.SHADOW_NEAR);
+      C.layers.set(LAYER.SHADOW_MID);
+    }
+    C.layers.enable(LAYER.SHADOW_MID);
     L.layers.set(LAYER.SHADOW_FAR);
     L.layers.enable(LAYER.REFLECT);
-    this.casters.push(H, L);
-    this.root.add(H, L);
+    this.casters.push(H, L, C);
+    this.root.add(H, L, C);
     this.lods.push({ hi: H, lo: L, x, z });
   }
+  /** Başarım ayarı yakın ayrıntı mesafesini kısabilir (1 = tam) */
+  reach = 1;
   update(cam: THREE.Vector3, focus: THREE.Vector3) {
     this.foliage.update(cam);
     this.grass?.update(focus, this.terrain);
     for (const l of this.lods) {
-      const near = Math.hypot(cam.x - l.x, cam.y * 0.8, cam.z - l.z) < this.q.cityLod;
+      const near = Math.hypot(cam.x - l.x, cam.y * 0.8, cam.z - l.z) < this.q.cityLod * this.reach;
       if (near) {
         l.hi.layers.enable(LAYER.MAIN);
         l.lo.layers.disable(LAYER.MAIN);
