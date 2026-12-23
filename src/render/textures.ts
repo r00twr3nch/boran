@@ -300,10 +300,11 @@ export function bakeLeaves(r: THREE.WebGLRenderer): THREE.Texture {
          for(int i=0;i<46;i++){ float fi=float(i); float x=(h11(fi+1.0)*1.7-0.85); float ht=0.7+h11(fi+9.0)*1.1; float ben=(h11(fi+5.0)-0.5)*0.7;
            float y=(p.y+1.0)/ht; float cx=x+ben*y*y; float w=0.030*(1.0-y); float a=step(abs(p.x-cx),w)*step(y,1.0); o=over(o,vec4(mix(vec3(0.22,0.28,0.10),vec3(0.62,0.62,0.30),y)*(0.8+0.4*h11(fi)),a)); }
        } else {
-         int n = k==0? 90 : k==1? 120 : 110;
-         for(int i=0;i<n;i++){ float fi=float(i)+float(k)*200.0; float an=h11(fi)*6.2831; float rad=sqrt(h11(fi+31.0))*(k==2?0.72:0.80);
+         int n = k==0? 190 : k==1? 210 : 170;
+         for(int i=0;i<9;i++){ float fi=float(i)+float(k)*50.0; float an=h11(fi+400.0)*6.2831; vec2 dr=vec2(cos(an),sin(an)); float al=dot(p,dr), ac=dot(p,vec2(-dr.y,dr.x))+0.06*sin(al*7.0+fi); float a=step(0.0,al)*step(al,0.82)*step(abs(ac),0.013*(1.1-al)); if(k!=2) o=over(o,vec4(vec3(0.15,0.11,0.07),a)); }
+         for(int i=0;i<n;i++){ float fi=float(i)+float(k)*200.0; float an=h11(fi)*6.2831; float rad=pow(h11(fi+31.0),0.62)*(k==2?0.80:0.90); an+=sin(floor(h11(fi+51.0)*9.0)*2.4)*0.35;
            vec2 c=vec2(cos(an),sin(an))*rad; vec3 col=mix(vec3(0.20,0.27,0.085),vec3(0.44,0.49,0.17),h11(fi+77.0));
-           vec2 sz= k==0? vec2(0.12,0.17) : k==1? vec2(0.095,0.105) : vec2(0.045,0.26);
+           vec2 sz= k==0? vec2(0.060,0.088) : k==1? vec2(0.056,0.062) : vec2(0.021,0.150);
            float rot= k==2? (h11(fi+3.0)-0.5)*0.9+3.14159 : an+1.57+(h11(fi+3.0)-0.5)*2.4;
            o=over(o,leaf(p,c,rot,sz*(0.75+0.5*h11(fi+13.0)),col*(0.6+0.4*float(i)/float(n)), k==1?0.62:0.8)); }
        }

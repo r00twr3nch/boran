@@ -252,7 +252,7 @@ export class MeshBuilder {
    * Kemerli panel: yerel XY düzleminde, +z'ye bakar, merkez x=0.
    * k: 0.5 yuvarlak kemer, >0.5 sivri kemer.
    */
-  arch(o: { w: number; h: number; ow: number; spring: number; k?: number; depth: number; layer: number; inner?: number; back?: boolean; sill?: number; vous?: number; fill?: number; opt?: FaceOpt; seg?: number }) {
+  arch(o: { w: number; h: number; ow: number; spring: number; k?: number; depth: number; layer: number; inner?: number; back?: boolean; sill?: number; vous?: number; vn?: number; vlay?: [number, number]; fill?: number; opt?: FaceOpt; seg?: number }) {
     const { w, h, ow, spring, depth, layer } = o;
     const k = o.k ?? 0.62;
     const n = o.seg ?? 10;
@@ -302,7 +302,7 @@ export class MeshBuilder {
     }
     // Almaşık kemer taşları
     if (o.vous) {
-      const m = 13;
+      const m = o.vn ?? 13;
       const t = o.vous;
       const pt = (i: number): [number, number, number, number] => {
         // sivri kemerin iki kolunda eşit açı
@@ -323,8 +323,8 @@ export class MeshBuilder {
         if (i < m / 2 && i + 1 > m / 2) {
           b[2] = b[2];
         }
-        this.quad([a[0], a[1], 0.05], [b[0], b[1], 0.05], [b[2], b[3], 0.05], [a[2], a[3], 0.05], i % 2 ? TEX.BAZALT : TEX.KALKER, { ...opt, uv: [i * 1.7, i] });
-        this.quad([a[2], a[3], 0.05], [b[2], b[3], 0.05], [b[2], b[3], 0], [a[2], a[3], 0], TEX.KALKER, opt);
+        this.quad([a[0], a[1], 0.05], [b[0], b[1], 0.05], [b[2], b[3], 0.05], [a[2], a[3], 0.05], (o.vlay ?? [TEX.KALKER, TEX.BAZALT])[i % 2], { ...opt, uv: [i * 1.7, i], tint: o.vlay ? [0.82 + ((i * 7) % 5) * 0.09, 0.82 + ((i * 7) % 5) * 0.09, 0.84 + ((i * 7) % 5) * 0.09] : opt.tint });
+        this.quad([a[2], a[3], 0.05], [b[2], b[3], 0.05], [b[2], b[3], 0], [a[2], a[3], 0], (o.vlay ?? [TEX.KALKER])[0], opt);
       }
     }
     return cy;

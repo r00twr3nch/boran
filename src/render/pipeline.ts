@@ -61,10 +61,13 @@ export class Reflection {
     e[14] = cp.w;
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     void M;
+    const lod = U.uLodR.value;
+    U.uLodR.value = 0;
     r.setRenderTarget(this.rt);
     r.clear(true, true, false);
     r.render(scene, c);
     r.setRenderTarget(null);
+    U.uLodR.value = lod;
   }
 }
 
@@ -173,7 +176,7 @@ export class Pipeline {
       { tA: { value: null }, tB: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 0.6 } },
     );
     this.pFinal = new Pass(
-      `${AGX} uniform sampler2D tCol,tBloom,tDof,tDepth,uNoise; uniform vec4 uA; uniform vec4 uB; uniform vec3 uTint,uGain,uFadeC; uniform vec4 uC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform float uT; uniform vec2 uRes; uniform float uDofOn;
+      `${AGX} uniform sampler2D tCol,tBloom,tDof,tDepth,uNoise; uniform vec4 uA; uniform vec4 uB; uniform vec3 uTint,uGain,uFadeC,uWB; uniform vec4 uC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform float uT; uniform vec2 uRes; uniform float uDofOn;
        float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
        vec3 fetch(vec2 uv){ vec3 c=texture(tCol,uv).rgb; if(uDofOn>0.5){ vec4 d=texture(tDof,uv); c=mix(c,d.rgb,d.a); } return c; }
        vec2 drops(vec2 uv,float t){ vec2 o=vec2(0); for(int k=0;k<2;k++){ float s=k==0?6.0:11.0; vec2 g=uv*vec2(uRes.x/uRes.y,1.0)*s; g.y+=t*(k==0?0.35:0.12)*(1.0+0.0); vec2 id=floor(g); vec2 f=fract(g)-0.5; float n=h21(id+float(k)*31.0); float life=fract(n*7.0+t*(0.25+n*0.3)); vec2 c=(vec2(h21(id+3.1),h21(id+7.7))-0.5)*0.6; c.y+=(life-0.5)*0.15; float r=0.05+0.16*h21(id+1.9); float d=length((f-c)*vec2(1.0,0.85)); float m=smoothstep(r,r*0.2,d)*step(0.62,n)*smoothstep(1.0,0.6,life)*smoothstep(0.0,0.06,life); o+=(f-c)*m*1.6; } return o; }
@@ -188,7 +191,7 @@ export class Pipeline {
          // Güneş parlaması
          if(uSunS.z>0.001){ vec2 q=(vUv-uSunS.xy)*vec2(asp,1.0); float d=length(q); vec3 sc=uSunCol*uSunS.z; col+=sc*(0.020/(1.0+d*d*60.0)+0.012*exp(-d*5.0)); float an=atan(q.y,q.x); col+=sc*0.010*exp(-d*7.0)*pow(abs(sin(an*3.0+0.6)),24.0);
            vec2 gd=vec2(0.5)-uSunS.xy; for(int i=0;i<4;i++){ float k=0.55+float(i)*0.42; vec2 gp=uSunS.xy+gd*k*1.0; float gr=0.035+0.03*float(i); float gl=length((vUv-gp)*vec2(asp,1.0)); vec3 gc=i==0?vec3(1.0,0.6,0.3):i==1?vec3(0.5,0.9,0.7):i==2?vec3(0.6,0.6,1.0):vec3(1.0,0.8,0.5); col+=sc*gc*0.0018*smoothstep(gr,gr*0.72,gl); } }
-         col*=uA.x;
+         col*=uA.x*uWB;
          col=agx(col);
          // Görünüm: gölge tonu, ışık tonu, kontrast, doygunluk
          col=col*uGain+uTint*(1.0-col); float L=dot(col,vec3(0.2126,0.7152,0.0722)); col=pow(max(col,0.0),vec3(uB.y*1.10)); L=dot(col,vec3(0.2126,0.7152,0.0722)); col=mix(vec3(L),col,uB.x*1.24);
@@ -199,7 +202,7 @@ export class Pipeline {
          outColor=vec4(col+(h21(gl_FragCoord.xy*1.3+7.0)-0.5)/255.0,1.0); }`,
       {
         tCol: { value: null }, tBloom: { value: null }, tDof: { value: null }, tDepth: { value: null }, uNoise: U.uNoise, uA: { value: new THREE.Vector4(1, 1, 0, 0) }, uB: { value: new THREE.Vector4(1, 1, 0, 0) },
-        uTint: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uFadeC: { value: this.post.fadeColor }, uC: { value: new THREE.Vector4() }, uSunS: { value: new THREE.Vector3() }, uSunCol: U.uSunColor, uT: U.uTime,
+        uTint: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uFadeC: { value: this.post.fadeColor }, uC: { value: new THREE.Vector4() }, uSunS: { value: new THREE.Vector3() }, uSunCol: U.uSunColor, uT: U.uTime,
         uRes: { value: new THREE.Vector2() }, uDofOn: { value: 0 },
       },
     );
@@ -249,6 +252,7 @@ export class Pipeline {
     const { r, scene, cam } = this;
     this.frame = (this.frame + 1) % 1024;
     cam.updateMatrixWorld();
+    U.uEye.value.copy(cam.position);
     cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     this.ivp.copy(this.vp).invert();
@@ -348,6 +352,12 @@ export class Pipeline {
     u.uB.value.set(m.sat, m.contrast, 0, 0);
     u.uTint.value.set(...m.tint);
     u.uGain.value.set(...m.gain);
+    // Göz uyumu: güneşin rengine kısmi beyaz dengesi (sıcaklık kalır, sepya olmaz)
+    const sc = U.uSunColor.value;
+    const lum = sc.r * 0.2126 + sc.g * 0.7152 + sc.b * 0.0722;
+    const k = m.moon > 0.5 ? 0 : 0.2 + 0.2 * Math.min(1, m.sunEl / 20);
+    const wb = [sc.r, sc.g, sc.b].map((v) => Math.min(1.7, Math.pow(lum / Math.max(v, lum * 0.04), k)));
+    u.uWB.value.set(wb[0], wb[1], wb[2]);
     u.uC.value.set(this.post.speed, this.post.rain, this.post.fade, 0);
     u.uRes.value.set(this.width, this.height);
     // Güneşin ekran konumu ve (yaklaşık) görünürlüğü

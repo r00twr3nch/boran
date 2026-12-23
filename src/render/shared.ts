@@ -26,6 +26,9 @@ export const U = {
   uFlashDir: { value: new THREE.Vector3(0, 1, 0) },
   uNight: { value: 0 }, // pencere ışıkları
   uFocus: { value: new THREE.Vector3() }, // kuşun yeri (ot, su izi)
+  uEye: { value: new THREE.Vector3() }, // ana kamera (yansıma/gölge geçişlerinde de)
+  uLodR: { value: 170 }, // bitki LOD yarıçapı; yansıma geçişinde 0
+
 };
 
 export const GLSL_COMMON = /* glsl */ `

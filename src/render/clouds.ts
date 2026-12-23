@@ -85,7 +85,7 @@ export class Clouds {
          float mu=dot(rd,uSunDir); float ph=mix(hg(mu,0.72),hg(mu,-0.22),0.38)*1.15+0.032;
          vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0);
          vec3 ambT=mix(up,hor,0.35)*1.25, ambB=mix(hor,up,0.4)*0.55*(1.0-uC2.x*0.72);
-         float n=float(STEPS); float len=t1-t0; float jit=fract(ign(gl_FragCoord.xy)+uFrame*0.61803399);
+         float n=float(STEPS); float len=t1-t0; float jit=ign(gl_FragCoord.xy+5.588238*uFrame);
          float T=1.0; vec3 S=vec3(0.0); float tm=0.0,wm=0.0; float t=t0; 
          float ds0=len/n; bool inside=t0<1.0; 
          for(int i=0;i<STEPS;i++){
@@ -120,7 +120,7 @@ export class Clouds {
          vec4 q=uPrevVP*vec4(uCam+rd*t,1.0); vec2 uv=q.xy/q.w*0.5+0.5;
          float k=(uReset>0.5||q.w<0.0||any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))?0.0:0.90;
          vec4 ex=(mx-mn)*0.35; vec4 h=clamp(texture(tHist,uv),mn-ex,mx+ex);
-         outColor=mix(mix(c,av,0.35),h,k); }`,
+         outColor=mix(mix(c,av,0.6),h,k); }`,
       { tCur: { value: null }, tHist: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uCam: { value: new THREE.Vector3() }, uSlab: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uReset: { value: 1 } },
     );
   }

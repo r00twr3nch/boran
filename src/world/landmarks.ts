@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Rng, type P2 } from '../core/math';
+import { Rng, type P2, lerp, smooth } from '../core/math';
 import { TEX } from '../render/textures';
 import { ABLAK, CAM, DUZ, KITABE, MeshBuilder, type RGB } from './builder';
 import type { City, TreeSpot } from './city';
@@ -639,10 +639,10 @@ export class Landmarks {
       const top = deck(cx);
       b.push(cx, -5, W / 2);
       const k = 0.54;
-      b.arch({ w: s, h: 5 + top, ow: s - 0.02, spring: 5 + spring, k, depth: W, layer: TEX.BAZALT, inner: TEX.BAZALT, back: true, vous: 0.95, seg: 18 });
+      b.arch({ w: s, h: 5 + top, ow: s - 0.02, spring: 5 + spring, k, depth: W, layer: TEX.BAZALT, inner: TEX.BAZALT, back: true, vous: 0.72, vn: Math.round(s * 2.3) | 1, vlay: [TEX.BAZALT, TEX.BAZALT], seg: 22 });
       b.pop();
       b.push(cx, -5, -W / 2, Math.PI);
-      b.arch({ w: s, h: 5 + top, ow: s - 0.02, spring: 5 + spring, k, depth: 0.02, layer: TEX.BAZALT, vous: 0.95, seg: 18 });
+      b.arch({ w: s, h: 5 + top, ow: s - 0.02, spring: 5 + spring, k, depth: 0.02, layer: TEX.BAZALT, vous: 0.72, vn: Math.round(s * 2.3) | 1, vlay: [TEX.BAZALT, TEX.BAZALT], seg: 22 });
       b.pop();
       // çarpışma: kemer üstünü dilimle
       const R = s * k;
@@ -685,22 +685,34 @@ export class Landmarks {
     b.box(0, 0, 0, 0.01, 0.01, 0.01, TEX.BAZALT);
     const p = b.world(0, deck(0) - 0.2, 0);
     this.col.box(p.x, p.y, p.z, total, 1.2, W, yaw);
-    // yaklaşım rampaları
+    // yaklaşım rampaları: tabliyeden kıyı yoluna inen dolgu
     for (const s of [-1, 1]) {
-      const L = 34;
+      const L = 46;
+      const n = 12;
       const y0 = deck((s * total) / 2);
-      for (let i = 0; i < 6; i++) {
-        const u = (s * total) / 2 + s * ((i + 0.5) * L) / 6;
-        const w = b.world(u, 0, 0);
-        const g = this.t.height(w.x, w.z) - Y;
-        const h = y0 + (g - y0) * ((i + 0.5) / 6);
-        if (h < g - 0.5) continue;
-        b.box(u, -5, 0, L / 6 + 0.05, h + 5, W + 1.2, TEX.BAZALT, {}, 'nsew');
-        b.box(u, h, 0, L / 6 + 0.05, 0.12, W + 1.2, TEX.KALDIRIM, {}, 'tns');
-        this.col.box(w.x, Y - 5, w.z, L / 6, h + 5, W + 1.2, yaw);
+      const e = b.world((s * total) / 2 + s * L, 0, 0);
+      const gE = this.t.height(e.x, e.z) - Y + 0.1;
+      const hh = (i: number) => lerp(y0, gE, smooth(0, 1, i / n));
+      const w2 = W / 2;
+      for (let i = 0; i < n; i++) {
+        const ua = (s * total) / 2 + (s * i * L) / n;
+        const ub = (s * total) / 2 + (s * (i + 1) * L) / n;
+        const [l, r, yl, yr] = s > 0 ? [ua, ub, hh(i), hh(i + 1)] : [ub, ua, hh(i + 1), hh(i)];
+        b.quad([l, yl, w2], [r, yr, w2], [r, yr, -w2], [l, yl, -w2], TEX.KALDIRIM, { ao: 0.9 });
+        b.quad([l, -5, w2], [r, -5, w2], [r, yr + 1, w2], [l, yl + 1, w2], TEX.BAZALT);
+        b.quad([r, -5, -w2], [l, -5, -w2], [l, yl + 1, -w2], [r, yr + 1, -w2], TEX.BAZALT);
+        for (const q of [-1, 1]) {
+          const zi = q * (w2 - 0.6);
+          if (q > 0) b.quad([r, yr - 0.1, zi], [l, yl - 0.1, zi], [l, yl + 1, zi], [r, yr + 1, zi], TEX.BAZALT);
+          else b.quad([l, yl - 0.1, zi], [r, yr - 0.1, zi], [r, yr + 1, zi], [l, yl + 1, zi], TEX.BAZALT);
+          const [z0, z1] = q > 0 ? [w2, zi] : [zi, -w2];
+          b.quad([l, yl + 1, z0], [r, yr + 1, z0], [r, yr + 1, z1], [l, yl + 1, z1], TEX.KALKER);
+        }
+        const w = b.world((ua + ub) / 2, 0, 0);
+        const top = (yl + yr) / 2;
+        this.col.box(w.x, Y - 5, w.z, L / n, top + 5, W, yaw);
       }
     }
-    b.pop();
   }
 
   /** Hevsel'in kerpiç güvercin kuleleri */

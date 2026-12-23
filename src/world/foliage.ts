@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
-import { Rng, clamp, noise2, smooth } from '../core/math';
+import { Rng, clamp, noise2, segDist, smooth } from '../core/math';
 import { applyWorld, depthMaterial } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { TreeSpot } from './city';
@@ -13,7 +13,7 @@ interface Spec { h: number; trunk: number; blobs: [number, number, number, numbe
 /** Tür tarifleri: taç, [x,y,z,yarıçap,dikeyÖlçek] kürecikleriyle kurulur. */
 const SPEC: Record<Kind, Spec> = {
   dut: { h: 7, trunk: 0.24, tile: 0, cards: 150, size: 1.75, tint: [1, 1, 1], blobs: [[0, 5.2, 0, 2.5, 0.8], [1.6, 4.5, 0.5, 1.7, 0.8], [-1.5, 4.7, -0.6, 1.8, 0.8], [0.2, 4.4, 1.7, 1.6, 0.8], [-0.3, 4.6, -1.7, 1.6, 0.8]] },
-  kavak: { h: 17, trunk: 0.24, tile: 1, cards: 170, size: 1.5, tint: [1.12, 1.1, 0.8], blobs: [[0, 4.6, 0, 1.0, 1.6], [0, 7.4, 0, 1.35, 1.7], [0.1, 10.4, 0, 1.25, 1.7], [0, 13.2, 0.1, 0.95, 1.8], [0, 15.6, 0, 0.5, 2]] },
+  kavak: { h: 17, trunk: 0.24, tile: 1, cards: 170, size: 1.5, tint: [1.12, 1.1, 0.8], blobs: [[0, 3.6, 0, 0.8, 1.6], [0.05, 5.2, 0, 1.15, 1.5], [0, 6.8, 0.05, 1.35, 1.5], [-0.05, 8.4, 0, 1.4, 1.5], [0.05, 10, 0, 1.3, 1.5], [0, 11.6, -0.05, 1.12, 1.6], [0, 13.2, 0.05, 0.86, 1.7], [0, 14.8, 0, 0.58, 1.9], [0, 16.2, 0, 0.3, 2.4]] },
   sogut: { h: 8, trunk: 0.32, tile: 2, cards: 150, size: 2.3, tint: [0.95, 1.05, 0.8], blobs: [[0, 5.6, 0, 2.5, 0.65], [1.9, 4.2, 0.4, 1.6, 1.1], [-1.8, 4.3, 0.6, 1.6, 1.1], [0.3, 4.1, -1.9, 1.6, 1.1], [0, 4.0, 1.9, 1.5, 1.1]] },
   cali: { h: 1.6, trunk: 0, tile: 0, cards: 26, size: 1.05, tint: [0.95, 0.98, 0.85], blobs: [[0, 0.65, 0, 0.75, 0.75], [0.5, 0.5, 0.3, 0.5, 0.7]] },
   kamis: { h: 2.6, trunk: 0, tile: 3, cards: 9, size: 2.4, tint: [1.05, 0.98, 0.72], blobs: [] },
@@ -123,7 +123,7 @@ export class Foliage {
   readonly root = new THREE.Group();
   casters: THREE.Object3D[] = [];
   spots: TreeSpot[] = [];
-  private cells: { x: number; z: number; hi: THREE.InstancedMesh[]; lo: THREE.InstancedMesh[]; r: number }[] = [];
+  private near: { m: THREE.InstancedMesh; x: number; z: number; r: number }[] = [];
 
   constructor(private t: Terrain, private leaf: THREE.Texture, private q: Quality) {}
 
@@ -164,7 +164,7 @@ export class Foliage {
       const e = v.d - v.w;
       const h = t.height(x, z);
       if (e > -8 && e < 9 && h > WATER_Y - 0.35 && h < WATER_Y + 1.2 && noise2(x * 0.04, z * 0.04) > 0.42) put(x, z, r.range(0.7, 1.3), 'kamis');
-      else if (e > 7 && e < 34 && r.chance(0.28) && h > WATER_Y + 0.5 && Math.hypot(x - 338, z - 985) > 40) put(x, z, r.range(0.7, 1.25), r.chance(0.7) ? 'sogut' : 'kavak');
+      else if (e > 7 && e < 34 && r.chance(0.28) && h > WATER_Y + 0.5 && segDist(x, z, 250, 940, 430, 1032) > 17) put(x, z, r.range(0.7, 1.25), r.chance(0.7) ? 'sogut' : 'kavak');
     }
     // Bozkır: seyrek çalı ve tek ağaçlar, yamaç bitkisi
     for (let i = 0; i < 2600 * D; i++) {
@@ -185,85 +185,75 @@ export class Foliage {
   }
 
   build() {
-    const mk = (kind: Kind) => {
+    const mk = (kind: Kind, lod: 0 | 1) => {
       const s = SPEC[kind];
       const trans = kind === 'kamis' ? 0.7 : 0.62;
-      const m = new THREE.MeshStandardMaterial({ map: this.leaf, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: new THREE.Color(...s.tint) });
+      const m = new THREE.MeshStandardMaterial({ map: this.leaf, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: new THREE.Color(...s.tint) });
       if (this.q.msaa > 2) m.alphaToCoverage = true;
       applyWorld(m, {
-        key: `leaf${kind === 'kamis'}`,
-        vertexPars: VPARS + 'varying float vTone;',
-        vertex: VERT + 'vTone=fract(sin(dot(iM[3].xz,vec2(12.98,78.23)))*43758.5);',
+        key: `leaf${kind === 'kamis'}${lod}`,
+        vertexPars: VPARS + 'varying float vTone; uniform vec3 uEye; uniform float uLodR;',
+        vertex: `${VERT} vTone=fract(sin(dot(iM[3].xz,vec2(12.98,78.23)))*43758.5); { float de=distance(iM[3].xyz,uEye); if(${lod ? 'de<uLodR' : 'de>=uLodR'}) transformed*=0.0; }`,
         fragPars: 'varying vec4 vDat; varying float vTone;',
         surface: `
-          if(vDat.z>0.5){ float bk=texture(uNoise,vec2(vDat.w*0.6,vWPos.y*0.22)).b; diffuseColor=vec4(mix(vec3(0.085,0.062,0.045),vec3(0.21,0.17,0.13),bk),1.0); roughnessFactor=0.95; }
-          else { vec3 au=mix(vec3(1.0),mix(vec3(1.55,1.12,0.42),vec3(1.75,0.78,0.30),fract(vTone*7.0)),smoothstep(0.62,1.0,vTone)*0.8); diffuseColor.rgb*=mix(0.72,1.25,vDat.w)*mix(0.82,1.18,vTone)*au*1.25; }
+          if(vDat.z>0.5){ float bk=texture(uNoise,vec2(vDat.w*0.6,vWPos.y*0.22)).b; diffuseColor=vec4(mix(vec3(0.085,0.066,0.052),vec3(0.22,0.185,0.15),bk),1.0); roughnessFactor=0.95; }
+          else { vec3 au=mix(vec3(1.0),mix(vec3(1.55,1.12,0.42),vec3(1.7,0.80,0.34),fract(vTone*7.0)),smoothstep(0.66,1.0,vTone)*0.75); diffuseColor.rgb*=mix(0.70,1.25,vDat.w)*mix(0.82,1.18,vTone)*au*1.2; }
           boranAO=vDat.y; if(!gl_FrontFacing&&vDat.z<0.5){ normal=-normal; }`,
         translucency: trans,
       });
       // three'nin çift yüz normal çevirmesi yaprak küresi normalini bozmasın
-      const d = depthMaterial({ map: this.leaf, alphaTest: 0.5, side: THREE.DoubleSide, vertexPars: VPARS, vertex: VERT, fragPars: 'varying vec4 vDat;', surface: 'if(vDat.z>0.5) diffuseColor.a=1.0;', key: 'leaf' });
+      const d = depthMaterial({ map: this.leaf, alphaTest: 0.45, side: THREE.DoubleSide, vertexPars: VPARS, vertex: VERT, fragPars: 'varying vec4 vDat;', surface: 'if(vDat.z>0.5) diffuseColor.a=1.0;', key: 'leaf' });
       return { m, d };
     };
     const kinds = Object.keys(SPEC) as Kind[];
-    const mats = Object.fromEntries(kinds.map((k) => [k, mk(k)])) as Record<Kind, ReturnType<typeof mk>>;
-    const geos = Object.fromEntries(kinds.map((k, i) => [k, [treeGeometry(k, 0, 11 + i), treeGeometry(k, 1, 31 + i)]])) as Record<Kind, THREE.BufferGeometry[]>;
-    const C = 130;
-    const map = new Map<string, TreeSpot[]>();
-    for (const s of this.spots) {
-      const k = `${Math.floor(s.x / C)},${Math.floor(s.z / C)}`;
-      (map.get(k) ?? map.set(k, []).get(k)!).push(s);
-    }
     const M = new THREE.Matrix4();
     const Q = new THREE.Quaternion();
     const Y = new THREE.Vector3(0, 1, 0);
     const r = new Rng(9);
-    for (const [k, list] of map) {
-      const [cx, cz] = k.split(',').map((v) => (+v + 0.5) * C);
-      const cell = { x: cx, z: cz, hi: [] as THREE.InstancedMesh[], lo: [] as THREE.InstancedMesh[], r: C * 0.72 };
-      for (const kind of kinds) {
-        const sub = list.filter((s) => s.kind === kind);
-        if (!sub.length) continue;
-        const mats2 = mats[kind];
-        const mk2 = (lod: 0 | 1) => {
-          const im = new THREE.InstancedMesh(geos[kind][lod], mats2.m, sub.length);
-          im.userData.depth = mats2.d;
-          im.matrixAutoUpdate = false;
-          return im;
-        };
-        const hi = mk2(0);
-        const lo = mk2(1);
-        sub.forEach((s, i) => {
-          Q.setFromAxisAngle(Y, r.range(0, 6.28));
-          M.compose(new THREE.Vector3(s.x, s.y, s.z), Q, new THREE.Vector3(s.s * r.range(0.9, 1.1), s.s, s.s * r.range(0.9, 1.1)));
-          hi.setMatrixAt(i, M);
-          lo.setMatrixAt(i, M);
+    // Yakın LOD küçük hücrelerde, uzak LOD büyük hücrelerde: az çizim çağrısı, tek tek geçiş
+    const mats4 = this.spots.map((s) => {
+      Q.setFromAxisAngle(Y, r.range(0, 6.28));
+      return new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), Q, new THREE.Vector3(s.s * r.range(0.9, 1.1), s.s, s.s * r.range(0.9, 1.1)));
+    });
+    void M;
+    kinds.forEach((kind, ki) => {
+      const tiny = kind === 'cali' || kind === 'kamis';
+      for (const lod of [0, 1] as const) {
+        const { m, d } = mk(kind, lod);
+        const geo = treeGeometry(kind, lod, 11 + ki + lod * 20);
+        const C = lod ? 480 : 150;
+        const map = new Map<string, number[]>();
+        this.spots.forEach((s, i) => {
+          if (s.kind !== kind) return;
+          const k = `${Math.floor(s.x / C)},${Math.floor(s.z / C)}`;
+          (map.get(k) ?? map.set(k, []).get(k)!).push(i);
         });
-        hi.computeBoundingSphere();
-        lo.computeBoundingSphere();
-        const tiny = kind === 'cali' || kind === 'kamis';
-        hi.layers.set(LAYER.MAIN);
-        hi.layers.enable(LAYER.SHADOW_NEAR);
-        lo.layers.set(LAYER.MAIN);
-        if (!tiny) {
-          lo.layers.enable(LAYER.SHADOW_FAR);
-          lo.layers.enable(LAYER.REFLECT);
+        for (const [k, list] of map) {
+          const im = new THREE.InstancedMesh(geo, m, list.length);
+          list.forEach((i, j) => im.setMatrixAt(j, mats4[i]));
+          im.computeBoundingSphere();
+          im.userData.depth = d;
+          im.matrixAutoUpdate = false;
+          im.layers.set(LAYER.MAIN);
+          if (!lod) im.layers.enable(LAYER.SHADOW_NEAR);
+          else if (!tiny) {
+            im.layers.enable(LAYER.SHADOW_FAR);
+            im.layers.enable(LAYER.REFLECT);
+          }
+          this.root.add(im);
+          this.casters.push(im);
+          const [cx, cz] = k.split(',').map((v) => (+v + 0.5) * C);
+          if (!lod) this.near.push({ m: im, x: cx, z: cz, r: C * 0.72 });
         }
-        this.root.add(hi, lo);
-        this.casters.push(hi, lo);
-        cell.hi.push(hi);
-        cell.lo.push(lo);
       }
-      this.cells.push(cell);
-    }
+    });
+    U.uLodR.value = this.q.tier === 'ultra' ? 230 : this.q.tier === 'high' ? 150 : 90;
   }
   update(cam: THREE.Vector3) {
-    const R = this.q.tier === 'ultra' ? 260 : this.q.tier === 'high' ? 170 : 110;
-    for (const c of this.cells) {
-      const d = Math.hypot(cam.x - c.x, cam.y * 0.6, cam.z - c.z);
-      const near = d < R;
-      for (const m of c.hi) near ? m.layers.enable(LAYER.MAIN) : m.layers.disable(LAYER.MAIN);
-      for (const m of c.lo) near ? m.layers.disable(LAYER.MAIN) : m.layers.enable(LAYER.MAIN);
+    const R = U.uLodR.value;
+    for (const c of this.near) {
+      if (Math.hypot(cam.x - c.x, cam.z - c.z) < R + c.r) c.m.layers.enable(LAYER.MAIN);
+      else c.m.layers.disable(LAYER.MAIN);
     }
   }
 }
@@ -281,7 +271,7 @@ export class Grass {
       const a = r.range(0, 6.28);
       const ox = r.gauss() * 0.16;
       const oz = r.gauss() * 0.16;
-      const w = r.range(0.018, 0.032);
+      const w = r.range(0.011, 0.022);
       const h = r.range(0.55, 1);
       const ln = r.range(0.1, 0.34);
       const k = pos.length / 3;
@@ -300,7 +290,7 @@ export class Grass {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setIndex(idx);
-    const R = 34;
+    const R = 28;
     const m = applyWorld(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9 }), {
       key: 'grass',
       uniforms: { tH: { value: t.heightTex }, tM: { value: t.maskTex } },
@@ -318,7 +308,7 @@ export class Grass {
         transformed=s<0.03?vec3(0.0,-999.0,0.0):w+wo; vG=vec3(transformed.y<-900.0?0.0:position.y,n,mk.r+rnd*0.001);
         mat4 I=mat4(1.0); }`,
       fragPars: 'varying vec3 vG;',
-      surface: `float hv=vG.z; vec3 dry=mix(vec3(0.42,0.32,0.15),vec3(0.62,0.50,0.27),vG.x), wet=mix(vec3(0.075,0.125,0.028),vec3(0.27,0.36,0.10),vG.x); diffuseColor.rgb=mix(dry,wet,hv)*(0.8+0.5*vG.y); boranAO=0.35+0.65*vG.x; normal=normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz);`,
+      surface: `float hv=vG.z; vec3 dry=mix(vec3(0.30,0.24,0.125),vec3(0.55,0.46,0.27),vG.x), wet=mix(vec3(0.075,0.125,0.028),vec3(0.27,0.36,0.10),vG.x); diffuseColor.rgb=mix(dry,wet,hv)*(0.8+0.5*vG.y); boranAO=0.35+0.65*vG.x; normal=normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz);`,
       translucency: 0.55,
     });
     const obc = m.onBeforeCompile;
@@ -340,4 +330,3 @@ export class Grass {
     this.mesh.visible = f.y - t.height(f.x, f.z) < 26;
   }
 }
-void U;
