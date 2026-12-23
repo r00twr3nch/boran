@@ -19,7 +19,7 @@ export interface Quality {
 }
 
 const T: Record<Tier, Omit<Quality, 'tier'>> = {
-  low: { maxPixels: 1.0e6, msaa: 0, shadow: [1024, 1024, 2048], ao: false, clouds: 0, shafts: 0, reflection: 0, grass: 0, foliage: 0.5, texture: 512, cityLod: 160, flock: 500, dof: false },
+  low: { maxPixels: 1.0e6, msaa: 0, shadow: [1024, 1024, 2048], ao: false, clouds: 0, shafts: 0, reflection: 0.25, grass: 0, foliage: 0.5, texture: 512, cityLod: 160, flock: 500, dof: false },
   medium: { maxPixels: 1.6e6, msaa: 2, shadow: [1536, 1536, 2048], ao: true, clouds: 1, shafts: 12, reflection: 0.35, grass: 14000, foliage: 0.75, texture: 512, cityLod: 240, flock: 1200, dof: true },
   high: { maxPixels: 2.6e6, msaa: 4, shadow: [2048, 2048, 4096], ao: true, clouds: 1, shafts: 18, reflection: 0.5, grass: 36000, foliage: 1, texture: 1024, cityLod: 340, flock: 2400, dof: true },
   ultra: { maxPixels: 5.6e6, msaa: 4, shadow: [3072, 3072, 4096], ao: true, clouds: 2, shafts: 28, reflection: 0.65, grass: 70000, foliage: 1.15, texture: 1024, cityLod: 520, flock: 4000, dof: true },

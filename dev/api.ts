@@ -86,8 +86,9 @@ export function install(a: App) {
 
   const api = {
     a, g, THREE, U, MOODS,
-    shot(o: { p: number[]; t: number[]; mood?: string; fov?: number; frames?: number; time?: number }) {
+    shot(o: { p: number[]; t: number[]; mood?: string; fov?: number; frames?: number; time?: number; shed?: number }) {
       clean();
+      if (o.shed !== undefined) g.lighten(o.shed);
       if (o.mood) g.setMood(MOODS[o.mood]);
       g.rig.play((_t, c) => {
         c.p.copy(V(o.p));

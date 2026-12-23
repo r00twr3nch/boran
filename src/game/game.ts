@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { clamp, damp, sat, smooth } from '../core/math';
 import { Input } from '../core/input';
+import { Governor } from '../core/governor';
 import { makeQuality, type Quality, type Tier } from '../core/quality';
 import { Pipeline } from '../render/pipeline';
 import { U } from '../render/shared';
 import { MOODS, Sky, lerpMood, type Mood, type MoodName } from '../render/sky';
 import { bakeLeaves, bakeNoise, bakeSurfaces } from '../render/textures';
 import { World } from '../world/world';
-import { RIVER_F, WATER_Y } from '../world/layout';
+import { RIVER_F, WATER_Y, cityDist } from '../world/layout';
 import { Particles } from '../fx/particles';
 import { Ambient } from '../fx/ambient';
 import { Fires, Lamps } from '../fx/fire';
@@ -61,9 +62,7 @@ export class Game {
   private moodDur = 1;
   private skyAge = 0;
   private last = 0;
-  private avg = 16;
-  private slow = 0;
-  private fast = 0;
+  readonly gov = new Governor();
   autoScale = true;
   onFrame: (dt: number) => void = () => {};
   readonly focus = new THREE.Vector3();
@@ -168,21 +167,20 @@ export class Game {
     requestAnimationFrame(loop);
   }
 
-  /** Kare süresi uzarsa iç çözünürlüğü düşürür; uzun süre rahat kalırsa geri açar. */
   private tune(ms: number) {
-    if (!this.autoScale || ms > 250) return;
-    this.avg = this.avg * 0.95 + ms * 0.05;
-    this.slow = this.avg > 21 ? this.slow + ms : 0;
-    this.fast = this.avg < 17.2 ? this.fast + ms : 0;
-    if (this.slow > 1600 && this.pipe.scale > 0.5) {
-      this.pipe.scale = Math.max(0.5, this.pipe.scale * (this.avg > 33 ? 0.78 : 0.88));
-      this.slow = -1500;
-      this.resize();
-    } else if (this.fast > 25000 && this.pipe.scale < 1) {
-      this.pipe.scale = Math.min(1, this.pipe.scale * 1.1);
-      this.fast = 0;
-      this.resize();
-    }
+    if (!this.autoScale || !this.gov.step(ms)) return;
+    this.pipe.scale = this.gov.scale;
+    this.lighten(this.gov.shed);
+    this.resize();
+  }
+  /** Sahne yükünü kısar: 1 gölge ve ayrıntı mesafesi, 2 yansıma ve ot, 3 ekran efektleri ve hacimsel bulut. */
+  lighten(k: number) {
+    const w = this.world;
+    this.pipe.shed(k);
+    // kuşun üstünden geçtiği mahalle her kademede ayrıntılı kalır (parça 118 m)
+    w.reach = Math.max([1, 0.7, 0.55, 0.5][k], Math.min(1, 125 / this.q.cityLod));
+    w.foliage.reach([1, 0.62, 0.42, 0.32][k]);
+    if (w.grass) w.grass.keep([1, 0.6, 0.25, 0][k]);
   }
 
   frame(dtReal: number) {
@@ -215,10 +213,8 @@ export class Game {
     const m = this.sky.mood;
     U.uCloudSh.value.z += dt * 0.0035 * m.wind;
     U.uCloudSh.value.w += dt * 0.0012 * m.wind;
-    if (this.pipe.clouds) {
-      this.pipe.clouds.drift.x += dt * 9 * m.wind;
-      this.pipe.clouds.drift.y += dt * 3 * m.wind;
-    }
+    this.pipe.drift.x += dt * 9 * m.wind;
+    this.pipe.drift.y += dt * 3 * m.wind;
     // fırtına rüzgârı kuşu savurur
     const f = this.player.flight;
     const g = m.storm;
@@ -258,13 +254,15 @@ export class Game {
 
   private waterSeen() {
     const c = this.cam;
-    if (this.q.reflection <= 0 || c.position.y > 420) return false;
+    if (!this.pipe.reflects || c.position.y > 420) return false;
     this.frustum.setFromProjectionMatrix(this.vm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     const s = new THREE.Sphere(new THREE.Vector3(), 60);
+    const inside = cityDist(c.position.x, c.position.z);
     for (const p of RIVER_F) {
       if (Math.abs(p[1] - c.position.z) > 1300) continue;
       s.center.set(p[0], WATER_Y, p[1]);
       s.radius = p[2] + 40;
+      if (inside > 0 && c.position.y < 10 + (58 * inside) / Math.max(1, Math.hypot(p[0] - c.position.x, p[1] - c.position.z) + s.radius - inside)) continue; // surun arkasında
       if (this.frustum.intersectsSphere(s)) return true;
     }
     return false;
