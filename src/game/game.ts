@@ -11,6 +11,7 @@ import { World } from '../world/world';
 import { RIVER_F, WATER_Y, cityDist } from '../world/layout';
 import { Particles } from '../fx/particles';
 import { Ambient } from '../fx/ambient';
+import { Smoke } from '../fx/smoke';
 import { Fires, Lamps } from '../fx/fire';
 import { Storm } from '../fx/storm';
 import { Gate, Thread } from '../fx/gates';
@@ -37,6 +38,7 @@ export class Game {
   life!: Life;
   fx = new Particles();
   ambient!: Ambient;
+  smoke!: Smoke;
   fires!: Fires;
   storm = new Storm();
   thread = new Thread();
@@ -98,7 +100,8 @@ export class Game {
     this.fires = new Fires(140, q.tier === 'low' ? 1 : q.tier === 'ultra' ? 4 : 3);
     scene.add(this.player.bird.root, this.player.bird.ribbonMesh, ...this.player.trails.map((t) => t.strip.mesh), this.fx.mesh, this.ambient.root, this.fires.root, this.storm.root, this.thread.strip.mesh);
     const lamps = [...this.world.city.lamps, ...this.world.marks.lamps].map((p) => new THREE.Vector3(p.x, p.y, p.z));
-    scene.add(new Lamps(lamps, this.fires.uE).mesh);
+    this.smoke = new Smoke(this.world.city.smokes);
+    scene.add(new Lamps(lamps, this.fires.uE).mesh, this.smoke.mesh);
     await progress(0.86, 'kuslar');
     this.life = new Life(this);
     this.systems.push(this.life);
@@ -270,6 +273,8 @@ export class Game {
     const rain = sat((m.storm - 0.35) / 0.65) * (1 - aboveClouds);
     const lens = rain * (this.rig.cinematic ? 0.4 : 1);
     this.rainLens = dt > 0 ? damp(this.rainLens, lens, 1.5, dt) : lens * 0.5;
+    // tandır ve soba sabah akşam yanar; öğlen seyrelir, sağanakta dağılır
+    this.smoke.amount.value = (1 - 0.6 * smooth(18, 46, m.sunEl) * (1 - sat(m.night))) * (1 - 0.65 * rain);
     this.ambient.update(this.cam.position, dt, rain, (1 - rain) * (m.night > 0.5 ? 0.35 : 1));
     this.occlT -= dt;
     if (this.occlT <= 0) {

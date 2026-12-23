@@ -6,12 +6,16 @@ import type { Collision } from './collision';
 import { PLACES, RESERVED, WALL } from './layout';
 import type { Terrain } from './terrain';
 
-export interface TreeSpot { x: number; y: number; z: number; s: number; kind: 'dut' | 'kavak' | 'sogut' | 'cali' | 'kamis' }
+export interface TreeSpot { x: number; y: number; z: number; s: number; kind: 'dut' | 'kavak' | 'sogut' | 'cali' | 'kamis' | 'asma'; yaw?: number }
 export interface Chunk { hi: MeshBuilder; lo: MeshBuilder; x: number; z: number }
 export interface Roof { x: number; y: number; z: number; yaw: number; w: number; d: number }
 
 const KUMAS: RGB[] = [
   [0.62, 0.22, 0.17], [0.74, 0.56, 0.28], [0.27, 0.33, 0.47], [0.84, 0.80, 0.72], [0.33, 0.50, 0.50], [0.46, 0.18, 0.21], [0.42, 0.31, 0.40], [0.80, 0.73, 0.60], [0.38, 0.45, 0.30],
+];
+/** Çamaşır: çoğu ak, gerisi yıkana yıkana solmuş. Doygun kırmızı yalnız Boran'ın kurdelesinindir. */
+const CAMASIR: RGB[] = [
+  [0.86, 0.84, 0.79], [0.88, 0.85, 0.77], [0.82, 0.82, 0.8], [0.8, 0.74, 0.62], [0.52, 0.6, 0.68], [0.34, 0.42, 0.54], [0.68, 0.5, 0.46], [0.72, 0.62, 0.4], [0.5, 0.56, 0.48], [0.56, 0.38, 0.36],
 ];
 const c2 = (c: RGB, k = 1): RGB => [c[0] * 2 * k, c[1] * 2 * k, c[2] * 2 * k];
 
@@ -27,9 +31,13 @@ export class City {
   roofs: Roof[] = [];
   lots: P2[][] = [];
   courts: { x: number; y: number; z: number; r: number }[] = [];
+  /** Tüten bacalar; s dumanın boyu */
+  smokes: { x: number; y: number; z: number; s: number }[] = [];
   private map = new Map<string, Chunk>();
   private lotGrid = new Int16Array(1010 * 860);
   rng = new Rng(82);
+  /** Süsler ayrı diziden seçilir: eklenip çıkmaları evlerin yerini ve boyunu değiştirmez */
+  private deco = new Rng(1907);
 
   constructor(private t: Terrain, private col: Collision) {}
 
@@ -231,7 +239,10 @@ export class City {
       hi.poly(P, y, TEX.DAM, { tint: roofT, ao: 0.95 });
       lo.poly(P, y + 0.4, TEX.DAM, { tint: roofT, ao: 0.95 });
       this.col.raster(P, y + 0.25);
-      if (!fixed?.plain) this.roofLife(hi, P, y, 1);
+      if (!fixed?.plain) {
+        this.roofLife(hi, P, y, 1);
+        this.roofEdge(hi, P, y);
+      }
       return { base, y };
     }
 
@@ -279,6 +290,7 @@ export class City {
         const sh = insetPoly(W, 0.7);
         if (sh) this.roofLife(hi, sh, y, 0.6);
       }
+      if (l > 4.5) this.roofEdge(hi, W, y);
     }
     // Avlu
     const cy = base + 0.42;
@@ -300,7 +312,133 @@ export class City {
     }
     if (rng.chance(0.35)) this.lamps.push({ x: cc[0] + 1, y: cy + 2.4, z: cc[1] + 1 });
     if (rng.chance(0.22) && cr > 2.6) this.laundry(hi, [cc[0] - cr * 0.8, cy, cc[1] - cr * 0.5], [cc[0] + cr * 0.8, cy, cc[1] - cr * 0.4], 3.2);
+    this.garden(hi, court, cc, cr, cy);
     return { base, y: hs[main] };
+  }
+
+  /** Avlunun yeşili: asma çardağı ve duvar dibinde teneke saksılar. */
+  private garden(mb: MeshBuilder, court: P2[], cc: P2, cr: number, y: number) {
+    const r = this.deco;
+    const n = court.length;
+    const edge = (i: number) => {
+      const a = court[i % n];
+      const b = court[(i + 1) % n];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      let nx = -(b[1] - a[1]) / l;
+      let nz = (b[0] - a[0]) / l;
+      if ((cc[0] - a[0]) * nx + (cc[1] - a[1]) * nz < 0) (nx = -nx), (nz = -nz);
+      return { a, l, ux: (b[0] - a[0]) / l, uz: (b[1] - a[1]) / l, nx, nz };
+    };
+    if (cr > 2.9 && r.chance(0.46)) {
+      let k = 0;
+      for (let i = 1; i < n; i++) if (edge(i).l > edge(k).l) k = i;
+      const e = edge(k);
+      const u = e.l * r.range(0.36, 0.64);
+      const x = e.a[0] + e.ux * u + e.nx * 1.75;
+      const z = e.a[1] + e.uz * u + e.nz * 1.75;
+      if (e.l > 4.6 && polyDist(x, z, court) > 1.1) {
+        const yaw = Math.atan2(-e.uz, e.ux);
+        mb.push(x, y, z, yaw);
+        for (const px of [-1.8, 1.8]) for (const pz of [-1.45, 1.45]) mb.box(px, 0, pz, 0.1, 2.5, 0.1, TEX.AHSAP);
+        mb.detail(() => {
+          for (const pz of [-1.45, 1.45]) mb.box(0, 2.42, pz, 4, 0.09, 0.09, TEX.AHSAP);
+          for (let i = 0; i < 5; i++) mb.box(-1.8 + i * 0.9, 2.51, 0, 0.06, 0.06, 3.3, TEX.AHSAP);
+        });
+        mb.pop();
+        this.trees.push({ x, y, z, s: 1, kind: 'asma', yaw: yaw + (r.chance(0.5) ? Math.PI : 0) });
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const e = edge(i);
+      if (e.l < 3 || r.chance(0.45)) continue;
+      const m = r.int(1, 3);
+      const u0 = r.range(0.7, Math.max(0.8, e.l - m * 0.55 - 0.7));
+      for (let k = 0; k < m; k++) this.pot(mb, e.a[0] + e.ux * (u0 + k * 0.55) + e.nx * 0.38, y, e.a[1] + e.uz * (u0 + k * 0.55) + e.nz * 0.38);
+    }
+  }
+  /** Yağ tenekesinden ya da topraktan saksı; bazısı sardunya. */
+  private pot(mb: MeshBuilder, x: number, y: number, z: number) {
+    const r = this.deco;
+    const s = r.range(0.85, 1.2);
+    if (r.chance(0.6)) {
+      const t = r.pick([[0.52, 0.43, 0.16], [0.42, 0.16, 0.13], [0.22, 0.32, 0.3], [0.5, 0.5, 0.47], [0.2, 0.26, 0.38]] as RGB[]);
+      mb.push(x, y, z, r.range(0, 1.5));
+      mb.box(0, 0, 0, 0.26 * s, 0.34 * s, 0.26 * s, DUZ, { tint: c2(t) });
+      mb.pop();
+    } else mb.detail(() => mb.lathe(x, z, [[0.1 * s, y], [0.17 * s, y + 0.3 * s], [0.19 * s, y + 0.34 * s], [0.14 * s, y + 0.3 * s]], 8, DUZ, { tint: [1.12, 0.62, 0.42] }));
+    const h = 0.3 * s;
+    this.trees.push({ x, y: y + h - 0.06, z, s: r.range(0.26, 0.46), kind: 'cali' });
+    if (!r.chance(0.45)) return;
+    const c = r.pick([[0.66, 0.1, 0.09], [0.7, 0.24, 0.33], [0.74, 0.36, 0.3]] as RGB[]);
+    mb.detail(() => {
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4 + r.next();
+        const d = r.range(0.05, 0.25);
+        const q = 0.017 + r.next() * 0.012;
+        const px = x + Math.cos(a) * d;
+        const pz = z + Math.sin(a) * d;
+        const py = y + h + r.range(0.22, 0.42);
+        mb.box(px, py, pz, q * 2, q * 1.4, q * 2, DUZ, { tint: c2(c) }, 'tnsew');
+      }
+    });
+  }
+  /** Damın kenarı: baca, saksı sırası, ipe dizili biber ve patlıcan. */
+  private roofEdge(mb: MeshBuilder, P: P2[], y: number) {
+    const r = this.deco;
+    const n = P.length;
+    const c = polyCentroid(P);
+    const i = r.int(0, n - 1);
+    const at = (k: number, inset: number): P2 => {
+      const q = P[k % n];
+      const l = Math.hypot(c[0] - q[0], c[1] - q[1]) || 1;
+      return [q[0] + ((c[0] - q[0]) / l) * inset, q[1] + ((c[1] - q[1]) / l) * inset];
+    };
+    if (r.chance(0.4)) {
+      const p = at(i, 1.25);
+      if (polyDist(p[0], p[1], P) > 0.55) {
+        const h = r.range(1.15, 1.7);
+        const a = P[i];
+        const b = P[(i + 1) % n];
+        mb.push(p[0], y, p[1], Math.atan2(-(b[1] - a[1]), b[0] - a[0]));
+        mb.box(0, 0, 0, 0.72, h, 0.58, r.chance(0.6) ? TEX.SIVA : TEX.KALKER, { tint: [0.96, 0.92, 0.86] });
+        for (const s of [-1, 1]) mb.box(s * 0.28, h, 0, 0.12, 0.26, 0.5, TEX.KALKER);
+        mb.box(0, h + 0.26, 0, 0.9, 0.1, 0.76, TEX.KALKER);
+        mb.detail(() => mb.box(0, h, 0, 0.42, 0.24, 0.44, DUZ, { tint: [0.1, 0.09, 0.08] }, 'ns'));
+        mb.pop();
+        if (r.chance(0.42)) this.smokes.push({ x: p[0], y: y + h + 0.3, z: p[1], s: r.range(0.7, 1.25) });
+      }
+    }
+    if (r.chance(0.3)) {
+      const a = at(i + 1, 1.05);
+      const b = at(i + 2, 1.05);
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > 1.6) for (let k = 0, m = r.int(2, 4); k < m; k++) this.pot(mb, a[0] + ((b[0] - a[0]) / l) * (0.3 + k * 0.5), y, a[1] + ((b[1] - a[1]) / l) * (0.3 + k * 0.5));
+    }
+    if (r.chance(0.17)) {
+      const a = at(i + 2, 1.5);
+      const b = at(i + 3, 1.5);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 2.6) this.strings(mb, [a[0], y, a[1]], [b[0], y, b[1]]);
+    }
+  }
+  /** Güzün kışlığa kurutulan biber ve oyulmuş patlıcan dizileri. */
+  private strings(mb: MeshBuilder, a: [number, number, number], b: [number, number, number]) {
+    const r = this.deco;
+    const L = Math.min(4.4, Math.hypot(b[0] - a[0], b[2] - a[2]));
+    mb.push(a[0], a[1], a[2], Math.atan2(-(b[2] - a[2]), b[0] - a[0]));
+    mb.box(0, 0, 0, 0.08, 1.85, 0.08, TEX.AHSAP);
+    mb.box(L, 0, 0, 0.08, 1.85, 0.08, TEX.AHSAP);
+    mb.box(L / 2, 1.74, 0, L + 0.3, 0.06, 0.06, TEX.AHSAP);
+    mb.detail(() => {
+      for (let x = 0.24; x < L - 0.15; x += r.range(0.15, 0.23)) {
+        const t: RGB = r.chance(0.58) ? [0.62, 0.07, 0.05] : r.chance(0.6) ? [0.2, 0.09, 0.17] : [0.55, 0.3, 0.08];
+        const m = r.int(5, 8);
+        for (let k = 0; k < m; k++) {
+          const w = r.range(0.045, 0.07);
+          mb.box(x + r.gauss() * 0.012, 1.6 - k * 0.135, r.gauss() * 0.02, w, 0.12, w, DUZ, { tint: c2(t, r.range(0.75, 1.15)) }, 'nsew');
+        }
+      }
+    });
+    mb.pop();
   }
 
   /** Sokak cephesi: kapı, üst kat pencereleri, bazen cumba. a→b alan>0 yönünde; dış yüz sağda. */
@@ -441,9 +579,14 @@ export class City {
       else if (r < 0.34) mb.detail(() => mb.quad([-1.1, 0.03, 0.75], [1.1, 0.03, 0.75], [1.1, 0.03, -0.75], [-1.1, 0.03, -0.75], TEX.KILIM, { tint: rng.pick([[1, 1, 1], [1.2, 0.9, 0.8], [0.8, 0.9, 1.2]] as RGB[]) }));
       else if (r < 0.46) {
         // kurutulan biber/salça/bulgur
-        const t: RGB = rng.pick([[1.35, 0.22, 0.12], [1.3, 0.3, 0.12], [1.5, 1.05, 0.5], [0.75, 0.2, 0.28]] as RGB[]);
+        const t: RGB = rng.pick([[1.15, 0.22, 0.16], [0.95, 0.2, 0.16], [1.5, 1.28, 0.86], [1.3, 0.62, 0.24]] as RGB[]);
         mb.detail(() => {
-          for (let k = 0; k < 3; k++) mb.quad([-1.2 + k * 0.85, 0.04, 0.8], [-0.5 + k * 0.85, 0.04, 0.8], [-0.5 + k * 0.85, 0.04, -0.8], [-1.2 + k * 0.85, 0.04, -0.8], DUZ, { tint: t });
+          for (let k = 0; k < 3; k++) {
+            // ak bezin üstünde ince serilmiş
+            const x = -0.85 + k * 0.85;
+            mb.quad([x - 0.38, 0.03, 0.86], [x + 0.38, 0.03, 0.86], [x + 0.38, 0.03, -0.86], [x - 0.38, 0.03, -0.86], DUZ, { tint: [1.62, 1.56, 1.42] });
+            mb.quad([x - 0.3, 0.05, 0.74], [x + 0.29, 0.05, 0.77], [x + 0.31, 0.05, -0.75], [x - 0.29, 0.05, -0.72], TEX.KUM, { tint: t });
+          }
         });
       } else if (r < 0.58) {
         // loğ taşı
@@ -498,7 +641,7 @@ export class City {
     while (x < L - 0.8) {
       const w = rng.range(0.5, 1.15);
       const d = rng.range(0.6, 1.35);
-      const c = c2(rng.pick(KUMAS), 0.95);
+      const c = c2(rng.pick(CAMASIR), 0.95);
       if (x + w > L - 0.2) break;
       const s = rng.gauss() * 0.08;
       mb.quad([x, h - 0.08 - d, s], [x + w, h - 0.08 - d, s * 0.6], [x + w, h - 0.07, 0.015], [x, h - 0.07, 0.015], DUZ, { tint: c, ao: [0.9, 0.9, 1, 1] });

@@ -16,6 +16,7 @@ const SPEC: Record<Kind, Spec> = {
   kavak: { h: 17, trunk: 0.24, tile: 1, cards: 170, size: 1.5, tint: [1.12, 1.1, 0.8], blobs: [[0, 3.6, 0, 0.8, 1.6], [0.05, 5.2, 0, 1.15, 1.5], [0, 6.8, 0.05, 1.35, 1.5], [-0.05, 8.4, 0, 1.4, 1.5], [0.05, 10, 0, 1.3, 1.5], [0, 11.6, -0.05, 1.12, 1.6], [0, 13.2, 0.05, 0.86, 1.7], [0, 14.8, 0, 0.58, 1.9], [0, 16.2, 0, 0.3, 2.4]] },
   sogut: { h: 8, trunk: 0.32, tile: 2, cards: 150, size: 2.3, tint: [0.95, 1.05, 0.8], blobs: [[0, 5.6, 0, 2.5, 0.65], [1.9, 4.2, 0.4, 1.6, 1.1], [-1.8, 4.3, 0.6, 1.6, 1.1], [0.3, 4.1, -1.9, 1.6, 1.1], [0, 4.0, 1.9, 1.5, 1.1]] },
   cali: { h: 1.6, trunk: 0, tile: 0, cards: 26, size: 1.05, tint: [0.95, 0.98, 0.85], blobs: [[0, 0.65, 0, 0.75, 0.75], [0.5, 0.5, 0.3, 0.5, 0.7]] },
+  asma: { h: 2.8, trunk: 0.05, tile: 0, cards: 96, size: 0.95, tint: [1.12, 1.12, 0.7], blobs: [] },
   kamis: { h: 2.6, trunk: 0, tile: 3, cards: 9, size: 2.4, tint: [1.05, 0.98, 0.72], blobs: [] },
 };
 
@@ -54,6 +55,20 @@ function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
       const a = (i / n) * Math.PI * 2 + rng.next();
       const w = s.size * rng.range(0.7, 1.1);
       card(new THREE.Vector3(Math.cos(a * 2.3) * 0.5, w / 2 - 0.1, Math.sin(a * 2.3) * 0.5), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize(), w, 0, 0.5, 0.9, true);
+    }
+  } else if (kind === 'asma') {
+    // çardağın üstüne yayılan yaprak örtüsü, kenarlardan sarkan sürgünler
+    const n = lod ? 16 : s.cards;
+    for (let i = 0; i < n; i++) {
+      const hang = i % 4 === 3;
+      const x = rng.range(-2, 2);
+      const z = rng.range(-1.65, 1.65);
+      const side = rng.chance(0.55);
+      const c = hang
+        ? new THREE.Vector3(side ? x : Math.sign(x) * 2, rng.range(2.05, 2.5), side ? Math.sign(z) * 1.62 : z)
+        : new THREE.Vector3(x, 2.62 + rng.range(0, 0.22) * (1 - (x * x) / 6), z);
+      const d = hang ? new THREE.Vector3(side ? 0 : Math.sign(x), 0.35, side ? Math.sign(z) : 0) : new THREE.Vector3(rng.gauss() * 0.4, 1, rng.gauss() * 0.4);
+      card(c, d.normalize(), s.size * rng.range(0.75, 1.2) * (lod ? 2 : 1), rng.range(0, 6.28), hang ? 0.3 : 0.14, hang ? 0.75 : 0.92);
     }
   } else {
     const n = lod ? Math.round(s.cards * 0.2) : s.cards;
@@ -99,7 +114,11 @@ function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
       }
     };
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-    if (kind === 'kavak') limb(V(0, -0.5, 0), V(0, 14, 0), s.trunk, 0.05);
+    if (kind === 'asma') {
+      limb(V(1.72, 0, 1.3), V(1.58, 1.4, 1.36), 0.075, 0.06);
+      limb(V(1.58, 1.4, 1.36), V(1.7, 2.56, 1.25), 0.06, 0.045);
+      if (!lod) for (const [x, z] of [[-1.2, 0.9], [0.2, -1.2], [-1.6, -0.8]]) limb(V(1.7, 2.56, 1.25), V(x, 2.62, z), 0.04, 0.015);
+    } else if (kind === 'kavak') limb(V(0, -0.5, 0), V(0, 14, 0), s.trunk, 0.05);
     else {
       limb(V(0, -0.5, 0), V(0.12, 2.6, 0.05), s.trunk * 1.35, s.trunk);
       if (!lod) for (const b of s.blobs) limb(V(0.12, 2.5, 0.05), V(b[0] * 0.75, b[1], b[2] * 0.75), s.trunk * 0.62, 0.05);
@@ -212,7 +231,8 @@ export class Foliage {
     const r = new Rng(9);
     // Yakın LOD küçük hücrelerde, uzak LOD büyük hücrelerde: az çizim çağrısı, tek tek geçiş
     const mats4 = this.spots.map((s) => {
-      Q.setFromAxisAngle(Y, r.range(0, 6.28));
+      const turn = r.range(0, 6.28);
+      Q.setFromAxisAngle(Y, s.yaw ?? turn);
       return new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), Q, new THREE.Vector3(s.s * r.range(0.9, 1.1), s.s, s.s * r.range(0.9, 1.1)));
     });
     void M;
