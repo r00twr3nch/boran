@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLSL_COMMON, U } from '../render/shared';
+import { GLSL_COMMON, U, asFx } from '../render/shared';
 import { Rng } from '../core/math';
 
 export type PKind = 'dot' | 'feather' | 'spark' | 'leaf' | 'drop' | 'smoke';
@@ -67,7 +67,7 @@ export class Particles {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
     });
-    this.mesh = new THREE.Mesh(g, m);
+    this.mesh = asFx(new THREE.Mesh(g, m));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 22;
   }

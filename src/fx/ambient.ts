@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLSL_COMMON, U } from '../render/shared';
+import { GLSL_COMMON, U, asFx } from '../render/shared';
 import { Rng } from '../core/math';
 
 function cloud(count: number, box: number, vert: string, frag: string, uniforms: Record<string, THREE.IUniform>) {
@@ -21,7 +21,7 @@ function cloud(count: number, box: number, vert: string, frag: string, uniforms:
     blendSrc: THREE.OneFactor,
     blendDst: THREE.OneMinusSrcAlphaFactor,
   });
-  const mesh = new THREE.Mesh(g, m);
+  const mesh = asFx(new THREE.Mesh(g, m));
   mesh.frustumCulled = false;
   mesh.renderOrder = 21;
   return { mesh, m };

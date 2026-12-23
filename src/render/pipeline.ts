@@ -86,6 +86,7 @@ vec3 agxEotf(vec3 v){
 export class Pipeline {
   main!: THREE.WebGLRenderTarget;
   private comp!: THREE.WebGLRenderTarget;
+  private full!: THREE.WebGLRenderTarget;
   private aoRt!: THREE.WebGLRenderTarget;
   private aoRt2!: THREE.WebGLRenderTarget;
   private shRt!: THREE.WebGLRenderTarget;
@@ -98,6 +99,7 @@ export class Pipeline {
   private pSh: Pass;
   private pShb: Pass;
   private pComp: Pass;
+  private pCopy = new Pass('uniform sampler2D tA; void main(){ outColor=texelFetch(tA,ivec2(gl_FragCoord.xy),0); }', { tA: { value: null } });
   private pDof: Pass;
   private pDown: Pass;
   private pUp: Pass;
@@ -219,10 +221,11 @@ export class Pipeline {
     this.height = h;
     this.r.setPixelRatio(1);
     this.r.setSize(w, h, false);
-    for (const t of [this.main, this.comp, this.aoRt, this.aoRt2, this.shRt, this.shRt2, this.dofRt, ...this.mips, ...this.ups]) t?.dispose();
+    for (const t of [this.main, this.comp, this.full, this.aoRt, this.aoRt2, this.shRt, this.shRt2, this.dofRt, ...this.mips, ...this.ups]) t?.dispose();
     const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.main = hdrTarget(w, h, { samples: this.q.msaa, depthBuffer: true, depthTexture: dt });
     this.comp = hdrTarget(w, h);
+    this.full = hdrTarget(w, h, { depthBuffer: true, depthTexture: dt });
     this.aoRt = hdrTarget(w / 2, h / 2);
     this.aoRt2 = hdrTarget(w / 2, h / 2);
     this.shRt = hdrTarget(w / 4, h / 4);
@@ -316,10 +319,22 @@ export class Pipeline {
       u.uAoPx.value.set(1 / this.aoRt.width, 1 / this.aoRt.height);
       this.pComp.render(r, this.comp);
     }
+    // Saydam efektler: derinlik ana geçişten ödünç alınır, bulutların üstüne eklenir
+    this.pCopy.u.tA.value = this.comp.texture;
+    this.pCopy.render(r, this.full);
+    const mask = cam.layers.mask;
+    cam.layers.set(LAYER.FX);
+    scene.matrixWorldAutoUpdate = false;
+    const clear = r.autoClear;
+    r.autoClear = false;
+    r.render(scene, cam);
+    r.autoClear = clear;
+    scene.matrixWorldAutoUpdate = auto;
+    cam.layers.mask = mask;
     const dof = this.q.dof && this.post.focus > 0 && this.post.aperture > 0.001;
     if (dof) {
       const u = this.pDof.u;
-      u.tCol.value = this.comp.texture;
+      u.tCol.value = this.full.texture;
       u.tDepth.value = depth;
       u.uNF.value.set(...nf);
       u.uPx.value.set(1 / this.dofRt.width, 1 / this.dofRt.height).multiplyScalar(this.height / 1080);
@@ -327,7 +342,7 @@ export class Pipeline {
       this.pDof.render(r, this.dofRt);
     }
     // Bloom zinciri
-    let src: THREE.WebGLRenderTarget = this.comp;
+    let src: THREE.WebGLRenderTarget = this.full;
     for (let i = 0; i < this.mips.length; i++) {
       this.pDown.u.tA.value = src.texture;
       this.pDown.u.uPx.value.set(1 / src.width, 1 / src.height);
@@ -344,7 +359,7 @@ export class Pipeline {
       src = this.ups[i];
     }
     const u = this.pFinal.u;
-    u.tCol.value = this.comp.texture;
+    u.tCol.value = this.full.texture;
     u.tBloom.value = this.ups[0].texture;
     u.tDof.value = this.dofRt.texture;
     u.uDofOn.value = dof ? 1 : 0;

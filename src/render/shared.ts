@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 
 /** Kamera katmanları: görünür, yakın gölge, uzak gölge, yansıma. */
-export const LAYER = { MAIN: 0, SHADOW_NEAR: 1, SHADOW_FAR: 2, REFLECT: 3 } as const;
+export const LAYER = { MAIN: 0, SHADOW_NEAR: 1, SHADOW_FAR: 2, REFLECT: 3, FX: 4 } as const;
+/** Saydam efektler bulut ve ışık huzmelerinden sonra çizilir; yoksa gökyüzünün önündeyken silinirler. */
+export const asFx = <T extends THREE.Object3D>(o: T, reflect = false): T => {
+  o.layers.set(LAYER.FX);
+  if (reflect) o.layers.enable(LAYER.REFLECT);
+  return o;
+};
 
 const v4 = (x = 0, y = 0, z = 0, w = 0) => new THREE.Vector4(x, y, z, w);
 
@@ -25,6 +31,7 @@ export const U = {
   uFlash: { value: 0 },
   uFlashDir: { value: new THREE.Vector3(0, 1, 0) },
   uNight: { value: 0 }, // pencere ışıkları
+  uFill: { value: new THREE.Vector3() }, // yakın planda yüzlere vuran yumuşak dolgu ışığı
   uFocus: { value: new THREE.Vector3() }, // kuşun yeri (ot, su izi)
   uEye: { value: new THREE.Vector3() }, // ana kamera (yansıma/gölge geçişlerinde de)
   uLodR: { value: 170 }, // bitki LOD yarıçapı; yansıma geçişinde 0
@@ -50,6 +57,7 @@ uniform float uWet;
 uniform float uFlash;
 uniform vec3 uFlashDir;
 uniform float uNight;
+uniform vec3 uFill;
 uniform vec3 uFocus;
 
 vec3 toWorld(vec3 v) { return normalize((vec4(v, 0.0) * viewMatrix).xyz); }

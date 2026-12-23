@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLSL_COMMON, U } from '../render/shared';
+import { GLSL_COMMON, U, asFx } from '../render/shared';
 
 const VERT = /* glsl */ `
 attribute vec3 aPrev; attribute vec3 aNext; attribute vec4 aD; // yan, u, alfa, genişlik
@@ -39,7 +39,7 @@ export class Strip {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
     });
-    this.mesh = new THREE.Mesh(g, this.mat);
+    this.mesh = asFx(new THREE.Mesh(g, this.mat));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 20;
     this.mesh.matrixAutoUpdate = false;
@@ -76,7 +76,7 @@ export class Trail {
   private pts: THREE.Vector3[] = [];
   private al: number[] = [];
   constructor(private n = 40, width = 0.0042) {
-    this.strip = new Strip(n, `void main(){ float e=1.0-abs(vU.x); float a=vA*smoothstep(0.0,0.7,e)*pow(1.0-vU.y,1.4); vec3 c=(uSunColor*0.10+skyRadiance(vec3(0.0,1.0,0.0),4.0)*1.6); a*=0.6; gl_FragColor=vec4(c*a,a*0.5); }`, {}, width);
+    this.strip = new Strip(n, `void main(){ float e=1.0-abs(vU.x); float a=vA*smoothstep(0.0,0.7,e)*pow(1.0-vU.y,1.4); vec3 c=(uSunColor*0.10+skyRadiance(vec3(0.0,1.0,0.0),4.0)*1.6); a*=0.5*smoothstep(1.1,3.4,length(vW-cameraPosition)); gl_FragColor=vec4(c*a,a*0.5); }`, {}, width);
   }
   push(p: THREE.Vector3, a: number) {
     if (this.pts.length && this.pts[0].distanceToSquared(p) > 400) this.reset();

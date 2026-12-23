@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLSL_COMMON, U } from '../render/shared';
+import { GLSL_COMMON, U, asFx } from '../render/shared';
 import { Strip } from './ribbon';
 import type { Particles } from './particles';
 
@@ -31,7 +31,7 @@ export class Gate {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
     });
-    const m = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), this.mat);
+    const m = asFx(new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), this.mat));
     m.renderOrder = 18;
     this.root.add(m);
     this.root.position.copy(p);
