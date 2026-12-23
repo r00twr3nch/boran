@@ -6,6 +6,7 @@ import type { TreeSpot } from './city';
 import type { Collision } from './collision';
 import { c2, dizi, fener, kilim, laundry, minder, rope } from './dam';
 import { kaya } from './kelek';
+import { OTURAN, TUNEK, UST, kiyi } from './kiyi';
 import { PLACES, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
 import { type Field, cropOf, fields, parcel } from './parcel';
 import type { Terrain } from './terrain';
@@ -77,7 +78,40 @@ export class Kirsal {
 
   /** Kıyıda, sığda yatan bazalt öbekleri: su onların ardında köpürür. Kendi rastgele dizisi vardır. */
   readonly kayalar: { x: number; z: number; r: number }[] = [];
+  /** Bekir Emmi'nin oturduğu kaya: oturduğu yer, kuşun konduğu taş, yüzünün yönü */
+  readonly kiyi = { yer: new THREE.Vector3(), tunek: new THREE.Vector3(), yaw: 0 };
+  private bekir() {
+    const [x, z, yaw] = [449.4, 933.4, 2.003];
+    const mb = this.at(x, z);
+    mb.push(x, WATER_Y, z, yaw);
+    kiyi(mb, 6007);
+    this.kiyi.yer.copy(mb.world(...OTURAN));
+    this.kiyi.tunek.copy(mb.world(...TUNEK));
+    this.kiyi.yaw = -3.02;
+    this.col.box(x, WATER_Y - 1, z, 3.7, 1 + UST, 2.3, yaw);
+    const t = this.kiyi.tunek;
+    this.col.cyl(t.x, t.z, 0.26, WATER_Y, t.y - 0.01);
+    const o = mb.world(-1.42, UST + 0.2, 0.42);
+    this.smokes.push({ x: o.x, y: o.y, z: o.z, s: 0.34 });
+    this.lamps.push({ x: o.x, y: o.y, z: o.z });
+    const f = mb.world(-0.66, UST + 0.17, -0.78);
+    this.lamps.push({ x: f.x, y: f.y, z: f.z });
+    mb.pop();
+    this.kayalar.push({ x, z, r: 1.7 });
+    // suya serpilmiş küçük kayalar, iki yanda sazlık, sırtta söğüt
+    for (const [dx, dz, q, s] of [[-2.3, 1.9, 0.62, 5], [-3.4, -1.1, 0.42, 6], [2.4, -2.6, 0.7, 7], [-5.8, 4.2, 0.95, 8], [3.6, 3.8, 0.5, 9]]) {
+      const y = Math.max(WATER_Y, this.t.height(x + dx, z + dz) - 0.1);
+      kaya(this.at(x + dx, z + dz), 800 + s, x + dx, z + dz, q, y, 7);
+      this.col.sphere(x + dx, y - q * 0.16, z + dz, q);
+      if (y < WATER_Y + 0.1) this.kayalar.push({ x: x + dx, z: z + dz, r: q * 1.1 });
+    }
+    for (const [dx, dz, s] of [[-5.2, 8.4, 0.9], [-6.6, 9.6, 1.05], [-4.4, 10.2, 0.8], [5.2, -6.6, 0.95], [6.4, -8.2, 1.1], [7.6, -9.4, 0.85], [4.6, -8.4, 0.7]]) this.tree(x + dx, z + dz, s, 'kamis');
+    this.tree(x + 1.5, z + 14.5, 0.98, 'sogut');
+    this.tree(x + 15, z - 5, 1.1, 'sogut');
+    this.busy.push({ x: x + 2, z: z + 1, r: 11 });
+  }
   private nehir() {
+    this.bekir();
     const r = new Rng(9091);
     let side = 1;
     let acc = 0;
@@ -97,8 +131,8 @@ export class Kirsal {
       const R = r.range(0.85, 2.3);
       const n = r.int(1, 3);
       const turn = r.range(0, 6.28);
-      // köprünün gözleri, mandaların sığı ve Bekir Emmi'nin kıyısı boş kalır
-      if ([[PLACES.kopru.x, PLACES.kopru.z, 75], [605, 562, 48], [266, 914, 30]].some(([px, pz, d]) => Math.hypot(px - x, pz - z) < d)) continue;
+      // köprünün gözleri, mandaların sığı ve Bekir Emmi'nin kayası boş kalır
+      if ([[PLACES.kopru.x, PLACES.kopru.z, 75], [605, 562, 48], [449, 933, 24]].some(([px, pz, d]) => Math.hypot(px - x, pz - z) < d)) continue;
       const koy = (px: number, pz: number, q: number, seed: number, m: number) => {
         const y = Math.max(WATER_Y, this.t.height(px, pz) - 0.12);
         kaya(this.at(px, pz), seed, px, pz, q, y, m);

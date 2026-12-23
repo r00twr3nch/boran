@@ -18,7 +18,7 @@ const roofPerch = (c: Ctx) => {
   const R = c.g.world.marks.roof;
   return V(R.x + 7.6, R.y + 0.75, R.z - 1.2);
 };
-const hannaSeat = (c: Ctx) => c.st.cast.hanna.root.localToWorld(V(0.12, 0.47, 0.66));
+const hannaSeat = (c: Ctx) => c.st.cast.hanna.root.localToWorld(V(0.12, 0.53, 0.66));
 const hanSeat = () => V(PLACES.han.x - 3.85, 0, PLACES.han.z + 4.2);
 const melonSeat = () => V(PLACES.boranhane.x + 12.6, 0, PLACES.boranhane.z - 2.6);
 
@@ -249,9 +249,14 @@ const tas: Chapter = async (c) => {
   c.prompt('flap', T('Havalan', 'Take off'));
   void c.until(() => !f.perched).then(() => c.prompt(null)).catch(() => {});
   await c.visit('hanna', hannaSeat(c));
+  // yakın plan: ustanın eli, Boran ve taştan çıkan güvercin
+  const tas = () => {
+    const L = (x: number, y: number, z: number): V3 => st.cast.hanna.root.localToWorld(V(x, y, z)).toArray();
+    return glide(L(-0.8, 0.52, 2.0), L(-0.42, 0.58, 1.95), L(0.02, 0.43, 0.72), L(0.05, 0.47, 0.7), 6, 38, 34);
+  };
   await c.scene(async () => {
     await c.say('hanna', T('Dur hele. Kırmızı kurdele… Mirza’nın torununun kuşusun sen.', 'Hold on. A red ribbon… You’re the bird of Mirza’s granddaughter.'), { cam: 'iki' });
-    await c.say('hanna', T('Türküyü mü istiyorsun? Benimki bu taşın içinde. Ben yalnız kabuğunu soydum.', 'You’ve come for the song? Mine is inside this stone. I only peeled the shell off it.'), { cam: 'yuz' });
+    await c.say('hanna', T('Türküyü mü istiyorsun? Benimki bu taşın içinde. Ben yalnız kabuğunu soydum.', 'You’ve come for the song? Mine is inside this stone. I only peeled the shell off it.'), { shot: tas(), hold: 0.4 });
     await c.say('hanna', T('Şu minareye bak. Dört ayak üstünde beş yüz yıl. Altından yedi kez geçenin dileği olurmuş.', 'Look at that minaret. Five hundred years on four legs. Pass beneath it seven times, they say, and your wish is granted.'), { shot: glide([m.x - 13, 1.1, m.z + 12], [m.x - 11, 1.3, m.z + 10.5], [m.x, 5, m.z], [m.x, 13, m.z], 7, 56, 52) });
     await c.say('hanna', T('Geç bakalım. Her geçişte taş bir nota verir. Yedincide sana güvenir.', 'So pass. The stone gives one note each time. By the seventh it will trust you.'), { cam: 'yuz', side: -1 });
   });
@@ -793,15 +798,11 @@ const su: Chapter = async (c) => {
   c.ui.objective(T('Dicle boyunca On Gözlü Köprü’ye uç', 'Follow the Tigris to the Ten-Eyed Bridge'));
   void c.wait(2).then(() => c.call('zelal', T('Bekir Emmi köprünün başında mey üfler. Karşısı Kırklar Dağı.', 'Uncle Bekir plays the mey by the bridge. Kırklar Hill stands across from it.'))).catch(() => {});
   const bekir = st.cast.bekir;
-  const seat = (() => {
-    const p = bekir.root.localToWorld(V(0.5, 0, 1.15));
-    p.y = st.ground(p.x, p.z, WATER_Y + 6);
-    return p;
-  })();
+  const seat = g.world.kirsal.kiyi.tunek.clone();
   await c.visit('bekir', seat, NAMES.bekir, 15);
   bekir.act = 'idle';
   await c.scene(async () => {
-    await c.say('bekir', T('Gel otur. Mirza seni yolladıysa vakit daralmış demektir.', 'Come, sit. If Mirza has sent you, then time is short.'), { cam: 'iki' });
+    await c.say('bekir', T('Gel otur. Mirza seni yolladıysa vakit daralmış demektir.', 'Come, sit. If Mirza has sent you, then time is short.'), { cam: 'iki', side: -1 });
     await c.say('bekir', T('Şu köprüye on gözlü derler. Dokuzu suya bakar, biri geçmişe.', 'They call this the ten-eyed bridge. Nine eyes watch the water, one watches the past.'), { shot: look.su() });
     await c.say('bekir', T('Karşıda Kırklar Dağı. Suzan’ın türküsü bu suda kaldı. Su hiçbir sesi yitirmez, saklar.', 'Across from us, Kırklar Hill. Suzan’s song was left in this water. The river loses no voice. It keeps them.'), { shot: look.kirklar(), hold: 0.5 });
     await c.say('bekir', T('On gözden de geç, bir bir uyansınlar. Sonra kanadınla suya yaz; benim kıtam orada yüzer.', 'Fly through all ten, wake them one by one. Then write on the water with your wing. My verse floats there.'), { cam: 'yuz', side: -1 });
@@ -892,7 +893,7 @@ const su: Chapter = async (c) => {
   c.shot(glide([k.x - 60, -38, k.z + 40], [k.x - 60, -36, k.z + 44], [k.x + 120, 10, k.z - 300], [k.x + 120, 40, k.z - 300], 6, 56));
   await c.wait(3);
   await c.say('bekir', T('Duydun mu? Bu ses gökten değil, elli yıl öteden geliyor.', 'Did you hear? That sound isn’t from the sky. It comes from fifty years ago.'), { cam: 'yuz', side: -1 });
-  await c.say('bekir', T('Haydar’ın keleği bu gece suda. Uç Boran! Burçlarda ateş yansın, Mirza’ya haber ver!', 'Haydar’s raft is on the river tonight. Fly, Boran! Tell Mirza. Get the fires lit on the towers!'), { cam: 'iki' });
+  await c.say('bekir', T('Haydar’ın keleği bu gece suda. Uç Boran! Burçlarda ateş yansın, Mirza’ya haber ver!', 'Haydar’s raft is on the river tonight. Fly, Boran! Tell Mirza. Get the fires lit on the towers!'), { cam: 'iki', side: -1 });
   c.ui.canSkip(false);
   await c.fade(1, 1);
 };

@@ -17,9 +17,9 @@ const KAVAK: RGB = [1.5, 1.42, 1.3];
 const SICIM: RGB = [1.02, 0.92, 0.74];
 const TULUM: RGB = [0.78, 0.56, 0.42];
 
-type Durak = [number, number, number, number];
+export type Durak = [number, number, number, number];
 /** Yumuşak yüzeyli kapalı gövde: durak [x, y, z, yarıçap]. basik: dikey basıklık, ton(p): köşe rengi çarpanı. */
-function govde(mb: MeshBuilder, st: Durak[], n: number, layer: number, tint: RGB, basik = 1, ton?: (p: V3, i: number) => number, desen = 0) {
+export function govde(mb: MeshBuilder, st: Durak[], n: number, layer: number, tint: RGB, basik = 1, ton?: (p: V3, i: number) => number, desen = 0) {
   const b0 = mb.count;
   const d = new THREE.Vector3();
   const S = new THREE.Vector3();
@@ -55,7 +55,7 @@ function govde(mb: MeshBuilder, st: Durak[], n: number, layer: number, tint: RGB
 }
 
 /** Kabuğu soyulmuş, hafif eğri kavak sırığı; kesik uçları açık renk. */
-function sirik(mb: MeshBuilder, r: Rng, a: V3, b: V3, r0: number, r1: number, egri = 0.018) {
+export function sirik(mb: MeshBuilder, r: Rng, a: V3, b: V3, r0: number, r1: number, egri = 0.018) {
   const m = 5;
   const ph = r.range(0, 6.28);
   const k = r.range(0.8, 1.16);
@@ -77,7 +77,7 @@ function sirik(mb: MeshBuilder, r: Rng, a: V3, b: V3, r0: number, r1: number, eg
 }
 
 /** Kesişen iki sırığı saran ip halkası */
-function dugum(mb: MeshBuilder, x: number, y: number, z: number, w: number, h: number, turn: number, r = 0.0085) {
+export function dugum(mb: MeshBuilder, x: number, y: number, z: number, w: number, h: number, turn: number, r = 0.0085) {
   mb.push(x, y, z, turn);
   for (const o of [-0.013, 0.013]) {
     let p: V3 | null = null;
@@ -285,10 +285,12 @@ export function kurek(mb: MeshBuilder) {
  * Nehirde aşınmış bazalt kaya: rastgele düzlemlerle yontulmuş, kenarları yuvarlanmış çok yüzlü.
  * Suya değen kuşak ıslak ve koyu, tepesi kuru ve tozlu.
  */
-export function kaya(mb: MeshBuilder, seed: number, x: number, z: number, r: number, su: number, n = 11) {
+export function kaya(mb: MeshBuilder, seed: number, x: number, z: number, r: number, su: number, n = 11, o: { E?: V3; yaw?: number; duz?: number } = {}) {
   const rng = new Rng(seed * 977 + 13);
-  const E: V3 = [r * rng.range(1.15, 1.45), r * rng.range(0.85, 1.15), r * rng.range(0.85, 1.1)];
-  const yaw = rng.range(0, 6.28);
+  let E: V3 = [r * rng.range(1.15, 1.45), r * rng.range(0.85, 1.15), r * rng.range(0.85, 1.1)];
+  let yaw = rng.range(0, 6.28);
+  if (o.E) E = o.E;
+  if (o.yaw !== undefined) yaw = o.yaw;
   const pl: [number, number, number, number][] = [];
   for (let i = 0; i < 15; i++) {
     const a = rng.range(0, 6.28);
@@ -296,6 +298,8 @@ export function kaya(mb: MeshBuilder, seed: number, x: number, z: number, r: num
     const q = Math.sqrt(Math.max(0, 1 - h * h));
     pl.push([Math.cos(a) * q, h, Math.sin(a) * q, rng.range(0.7, 0.98)]);
   }
+  // düz tepe: üstüne oturulur
+  if (o.duz) pl.splice(0, 99, ...pl.filter((p) => p[1] < 0.55), [0, 1, 0, o.duz]);
   const of = rng.range(0, 90);
   const at = (d: V3): V3 => {
     const l = Math.hypot(d[0], d[1], d[2]);
@@ -308,7 +312,8 @@ export function kaya(mb: MeshBuilder, seed: number, x: number, z: number, r: num
       if (c > 0.15) s += Math.exp((-K * p[3]) / c);
     }
     let k = -Math.log(s) / K;
-    k += (noise2(u[0] * 2.2 + of, u[2] * 2.2 + u[1] * 1.8) - 0.5) * 0.12 + (noise2(u[0] * 6 + of, u[2] * 6 + u[1] * 7) - 0.5) * 0.075;
+    const ust = o.duz ? 1 - 0.85 * smooth(o.duz * 0.8, o.duz * 0.98, u[1] * k) : 1;
+    k += ((noise2(u[0] * 2.2 + of, u[2] * 2.2 + u[1] * 1.8) - 0.5) * 0.12 + (noise2(u[0] * 6 + of, u[2] * 6 + u[1] * 7) - 0.5) * 0.075) * ust;
     k -= 0.035 * smooth(0.8, 1, Math.sin(u[1] * 13 + noise2(u[0] * 2 + of, u[2] * 2) * 5)); // yatay çatlak
     return [u[0] * k * E[0], u[1] * k * E[1], u[2] * k * E[2]];
   };
@@ -335,7 +340,12 @@ export function kaya(mb: MeshBuilder, seed: number, x: number, z: number, r: num
         const yos = smooth(0.05, 0.25, h) * (1 - smooth(0.3, 0.75, h)) * 0.35;
         const k = 0.42 + 0.72 * w;
         const t: RGB = [k * (1.02 - yos * 0.5), k * (1 + yos * 0.12), k * (0.99 - yos * 0.7)];
-        const [u, v] = f === 0 ? [p[0], -p[2]] : f === 1 ? [-p[2], p[1]] : f === 2 ? [p[2], p[1]] : f === 3 ? [p[0], p[1]] : [-p[0], p[1]];
+        // doku tepeden yanlara kesintisiz iner: üst kenarlarda ek görünmez
+        const inis = p[1] - E[1] * 0.8;
+        const kx = f === 0 ? (i / n) * 2 - 1 : f === 1 ? 1 : f === 2 ? -1 : 0;
+        const kz = f === 0 ? 1 - (j / n) * 2 : f === 3 ? 1 : f === 4 ? -1 : 0;
+        const u = p[0] - kx * inis;
+        const v = -p[2] + kz * inis;
         mb.vert(p, nn, u + of, v, TEX.KAYA, { tint: t, scale: 1.9 }, 0.55 + 0.45 * smooth(-0.2, 0.5, h));
         if (i && j) {
           const q = b0 + j * (n + 1) + i;

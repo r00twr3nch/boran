@@ -5,28 +5,15 @@ import { Lamps } from '../fx/fire';
 import type { Game } from '../game/game';
 import { TONE, type Boid } from '../life/flock';
 import { LAYER } from '../render/shared';
-import { Person, clothMesh, part, type Act, type PersonId } from '../people/people';
+import { Person, clothMesh, type Act, type PersonId } from '../people/people';
 import { cushion, equip, hoe, saz, stool } from '../people/props';
-import { ellipsoid, limb, type Sdf } from '../render/sdf';
 import { MeshBuilder } from '../world/builder';
+import { TAKOZ, cingirak, devKarpuz, islenenTas, kabaTas } from '../world/esya';
 import { FENER, GUVERTE, ISKARMOZ, KUREK, fenerCami, kaya, kelek, kurek } from '../world/kelek';
-import { PLACES, RIVER_F, WATER_Y, riverAt } from '../world/layout';
+import { PLACES, RIVER_F, WATER_Y } from '../world/layout';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 void hoe;
-
-/** Diyarbakır karpuzu: Havva Nine'nin gururu, Boran'ın tüneği. */
-function melon() {
-  const f: Sdf = (x, y, z) => ellipsoid(x, y, z, 0, 0.3, 0, 0.46, 0.31, 0.33) + Math.sin(x * 9) * 0.003;
-  const g = new THREE.Group();
-  g.add(part(f, [-0.5, -0.04, -0.37], [0.5, 0.64, 0.37], 0.024, (p) => {
-    const a = Math.atan2(p.y - 0.3, p.z) * 5.5;
-    const s = Math.sin(a + Math.sin(p.x * 22) * 0.55 + Math.sin(p.x * 51) * 0.25);
-    return s > 0.35 ? [0.012, 0.045, 0.016, 9] : s > 0.1 ? [0.035, 0.1, 0.03, 9] : [0.13, 0.2, 0.075, 9];
-  }));
-  g.add(part((x, y, z) => limb(x, y, z, [0.44, 0.33, 0], [0.56, 0.42, 0.05], 0.014, 0.01), [0.4, 0.28, -0.04], [0.6, 0.46, 0.09], 0.012, [0.16, 0.17, 0.06], 6));
-  return g;
-}
 
 /** Kelek kılavuzluğunun geçitleri: [z, geçilecek yan]; kayalar öbür yandadır. */
 export const BOGAZ = [[-196, 12], [-140, -13], [-84, 12], [-30, -12], [26, 14], [82, -12], [138, 10]] as const;
@@ -182,12 +169,11 @@ export class Stage {
   readonly bell: THREE.Group;
   /** null: havada sallanır; sayı: yerde durur, bu kadar yatıktır */
   bellTilt: number | null = null;
-  private melon = melon();
+  private melon: THREE.Mesh;
+  private tas: THREE.Mesh[];
   private stoolG = stool(0.5);
   private cushionM = cushion([0.1, 0.16, 0.2]);
   private rocks!: THREE.Mesh;
-  /** Bekir Emmi'nin oturduğu kıyı */
-  readonly bank: THREE.Vector3;
 
   static async create(g: Game, tick: (f: number) => Promise<void>) {
     const ids: PersonId[] = ['zelal', 'mirza', 'hanna', 'gulistan', 'havva', 'bekir', 'haydar'];
@@ -220,23 +206,28 @@ export class Stage {
     this.saz.position.set(-0.09, 0.1, 0.205);
     this.saz.rotation.set(-0.12, 0.12, 0.42);
     cast.mirza.spine.add(this.saz);
+    const prop = (f: (mb: MeshBuilder) => void) => {
+      const mb = new MeshBuilder();
+      f(mb);
+      return g.world.prop(mb);
+    };
+    this.melon = prop(devKarpuz);
+    own(this.stoolG);
     for (const m of [this.melon, this.stoolG]) {
       m.visible = false;
-      own(m);
       g.scene.add(m);
     }
+    // işlenen taş: yakında kabartmalı, uzakta düz
+    this.tas = [prop(islenenTas), prop(kabaTas)];
+    for (const m of this.tas) {
+      m.position.set(0, 0.02 + TAKOZ, 0.62);
+      cast.hanna.root.add(m);
+    }
     void this.cushionM;
-    // çıngırak
     this.bell = new THREE.Group();
-    const bf: Sdf = (x, y, z) => {
-      const r = Math.hypot(x, z);
-      const R = 0.05 + Math.max(0, -y) * 0.55;
-      return Math.max(Math.abs(r - R) - 0.007, Math.abs(y + 0.03) - 0.06);
-    };
-    this.bell.add(part((x, y, z) => Math.min(bf(x, y, z), Math.hypot(x, y - 0.045, z) - 0.03, Math.hypot(x, y + 0.085, z) - 0.02), [-0.13, -0.12, -0.13], [0.13, 0.09, 0.13], 0.011, [0.72, 0.72, 0.7], 7));
+    this.bell.add(prop(cingirak));
     this.bell.visible = false;
     g.scene.add(this.bell);
-    own(this.bell);
 
     const F = g.life.flock;
     for (const b of [this.thief, this.raptor]) {
@@ -247,21 +238,6 @@ export class Stage {
     this.magpie = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.saksagan, scale: 1.75, hidden: true });
     this.hawk = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.sahin, scale: 2.7, hidden: true });
 
-    // köprünün kuzey ucunda, suya yakın kuru bir kıyı bul
-    let best = V(262, -44, 940);
-    let bd = 1e9;
-    for (let x = 200; x < 330; x += 3)
-      for (let z = 860; z < 960; z += 3) {
-        const h = g.world.terrain.height(x, z);
-        const r = riverAt(x, z);
-        if (h < WATER_Y + 0.5 || h > WATER_Y + 2.6 || r.d < r.w) continue;
-        const d = Math.hypot(x - 268, z - 912) + Math.abs(h - WATER_Y - 1) * 8;
-        if (d < bd) {
-          bd = d;
-          best = V(x, h, z);
-        }
-      }
-    this.bank = best;
     this.home();
     for (const p of Object.values(cast)) p.root.updateMatrixWorld(true);
   }
@@ -297,7 +273,8 @@ export class Stage {
     this.melon.position.set(b.x + 12.6, this.ground(b.x + 12.6, b.z - 2.6, 0) - 0.03, b.z - 2.6);
     this.melon.rotation.y = 0.5;
     this.melon.visible = true;
-    this.put('bekir', this.bank.clone().add(V(0, 0.15, 0)), Math.atan2(PLACES.kopru.x - 30 - this.bank.x, PLACES.kopru.z - 10 - this.bank.z), 'mey');
+    const y = this.g.world.kirsal.kiyi;
+    this.put('bekir', y.yer.clone().add(V(0, 0.13, 0)), y.yaw, 'mey');
     this.cast.haydar.root.visible = true;
     this.cast.haydar.act = 'pole';
     this.raft.root.visible = false;
@@ -340,6 +317,10 @@ export class Stage {
       if (!p.root.visible || (p.id === 'haydar' && !this.raft.root.visible)) continue;
       const d = p.root.getWorldPosition(this.wp).distanceTo(cam);
       p.lod(d);
+      if (p.id === 'hanna') {
+        this.tas[0].visible = d < 45;
+        this.tas[1].visible = d >= 45;
+      }
       if (p.id === 'haydar') continue; // salla birlikte güncellenir
       if (d < 90) p.update(dt, t);
     }
