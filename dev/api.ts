@@ -85,7 +85,7 @@ export function install(a: App) {
   };
 
   const api = {
-    a, g, THREE, U,
+    a, g, THREE, U, MOODS,
     shot(o: { p: number[]; t: number[]; mood?: string; fov?: number; frames?: number; time?: number }) {
       clean();
       if (o.mood) g.setMood(MOODS[o.mood]);
