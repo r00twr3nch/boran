@@ -588,6 +588,8 @@ export class UI {
     }
     const W = innerWidth;
     const H = innerHeight;
+    const used: number[] = []; // x, y çiftleri: üst üste binen etiketler aşağı kayar
+    const row = H * 0.055 + 12;
     this.marks.forEach((m, i) => {
       const k = this.markers[i];
       if (!k || g.rig.cinematic) {
@@ -610,6 +612,8 @@ export class UI {
       const px = (x * 0.5 + 0.5) * W;
       let py = (-y * 0.5 + 0.5) * H;
       if (px < W * 0.36) py = Math.max(py, H * 0.24); // görev yazısının üstüne binmesin
+      for (let j = 0; j < used.length; j += 2) if (Math.abs(used[j] - px) < 74 && Math.abs(used[j + 1] - py) < row) py = used[j + 1] + row;
+      used.push(px, py);
       m.classList.toggle('kenar', edge);
       m.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
       m.style.opacity = String(clamp((d - 7) / 12, 0, 1));
