@@ -1,0 +1,359 @@
+import * as THREE from 'three';
+import { Rng, lerp, type P2 } from '../core/math';
+import { TEX } from '../render/textures';
+import { ABLAK, KITABE, MeshBuilder, type FaceOpt } from './builder';
+import type { Collision } from './collision';
+import { GATES, WALL } from './layout';
+import type { Terrain } from './terrain';
+
+export interface Tower {
+  i: number;
+  x: number;
+  z: number;
+  top: number;
+  r: number;
+  nx: number; // dışa bakan yön
+  nz: number;
+  kind: 'round' | 'square' | 'poly' | 'big';
+  name?: string;
+  beacon: THREE.Vector3;
+}
+export interface WallPt { x: number; z: number; top: number; nx: number; nz: number }
+
+const H = 11.5;
+const TH = 4.4;
+export const TOWER_COUNT = 82;
+
+/** Surlar: 82 burç, mazgallar, dört kapı. Ayrı parçalara bölünür ki görünmeyenler elensin. */
+export class CityWalls {
+  towers: Tower[] = [];
+  path: WallPt[] = []; // sur üstü yürüyüş hattı (hayvanlar, bayraklar, kamera rotaları için)
+  builders: MeshBuilder[] = [];
+
+  constructor(private t: Terrain, private col: Collision) {
+    this.build();
+  }
+
+  private build() {
+    const rng = new Rng(1207);
+    // 1) Duvar hattını burç aralıklarına böl
+    const per: { a: P2; b: P2; len: number; n: number }[] = WALL.map((a, i) => {
+      const b = WALL[(i + 1) % WALL.length];
+      return { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]), n: 1 };
+    });
+    let count = per.length;
+    while (count < TOWER_COUNT) {
+      const s = per.reduce((m, e) => (e.len / e.n > m.len / m.n ? e : m));
+      s.n++;
+      count++;
+    }
+    interface Node { x: number; z: number; nx: number; nz: number; top: number; gate?: (typeof GATES)[number] }
+    const nodes: Node[] = [];
+    for (const e of per)
+      for (let k = 0; k < e.n; k++) {
+        const f = k / e.n;
+        const x = lerp(e.a[0], e.b[0], f);
+        const z = lerp(e.a[1], e.b[1], f);
+        nodes.push({ x, z, nx: (e.b[1] - e.a[1]) / e.len, nz: -(e.b[0] - e.a[0]) / e.len, top: this.t.height(x, z) });
+      }
+    const N = nodes.length;
+    // köşe normallerini yumuşat, üst kotu düzle
+    const raw = nodes.map((n) => n.top);
+    nodes.forEach((n, i) => {
+      const p = nodes[(i + N - 1) % N];
+      const q = nodes[(i + 1) % N];
+      const dx = q.x - p.x;
+      const dz = q.z - p.z;
+      const l = Math.hypot(dx, dz);
+      n.nx = dz / l;
+      n.nz = -dx / l;
+      let s = 0;
+      for (let k = -3; k <= 3; k++) s += raw[(i + k + N) % N];
+      n.top = s / 7 + H;
+    });
+    // 2) Kapıya en yakın aralığı bul
+    const gateSeg = new Map<number, (typeof GATES)[number]>();
+    for (const g of GATES) {
+      let best = 0;
+      let bd = 1e9;
+      nodes.forEach((n, i) => {
+        const q = nodes[(i + 1) % N];
+        const d = Math.hypot((n.x + q.x) / 2 - g.x, (n.z + q.z) / 2 - g.z);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      gateSeg.set(best, g);
+    }
+    // 3) Segmentler ve burçlar
+    let mb = new MeshBuilder();
+    nodes.forEach((n, i) => {
+      if (i % 8 === 0) {
+        mb = new MeshBuilder();
+        this.builders.push(mb);
+      }
+      const q = nodes[(i + 1) % N];
+      this.curtain(mb, n, q, rng, gateSeg.get(i));
+      this.tower(mb, i, n, rng);
+    });
+  }
+
+  private curtain(mb: MeshBuilder, a: { x: number; z: number; top: number; nx: number; nz: number }, b: typeof a, rng: Rng, gate?: (typeof GATES)[number]) {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const dx = (b.x - a.x) / len;
+    const dz = (b.z - a.z) / len;
+    const nx = dz;
+    const nz = -dx; // dışa
+    const O = TH * 0.5;
+    const seg = Math.max(2, Math.round(len / 7));
+    const P = (t: number, off: number): P2 => [a.x + dx * len * t + nx * off, a.z + dz * len * t + nz * off];
+    const T = (t: number) => lerp(a.top, b.top, t);
+    const gw = gate ? 7 : 0;
+    const gc = 0.5;
+    const gh = 8.6;
+    const g0 = gc - gw / 2 / len;
+    const g1 = gc + gw / 2 / len;
+    const cuts = [...Array(seg + 1).keys()].map((k) => k / seg);
+    const ts = gate ? [...cuts.filter((c) => c < g0 - 0.02), g0, g1, ...cuts.filter((c) => c > g1 + 0.02)] : cuts;
+    const batter = 0.5; // dışa doğru hafif meyil
+    for (let k = 0; k < ts.length - 1; k++) {
+      const t0 = ts[k];
+      const t1 = ts[k + 1];
+      const isGate = !!gate && Math.abs(t0 - g0) < 1e-6;
+      const y0 = this.t.height(...P(t0, O + 1)) - 1.6;
+      const y1 = this.t.height(...P(t1, O + 1)) - 1.6;
+      const i0 = this.t.height(...P(t0, -O)) - 0.5;
+      const i1 = this.t.height(...P(t1, -O)) - 0.5;
+      const u: FaceOpt = { uv: [-t0 * len, 0] };
+      const lo = P(t0, O + batter);
+      const lo1 = P(t1, O + batter);
+      const hi = P(t0, O);
+      const hi1 = P(t1, O);
+      const base = isGate ? gh + Math.max(y0, y1) + 1.6 : 0;
+      // dış yüz (b→a yönünde, normal dışarı)
+      const oy1 = isGate ? base : y1;
+      const oy0 = isGate ? base : y0;
+      mb.quad([lo1[0], oy1, lo1[1]], [lo[0], oy0, lo[1]], [hi[0], T(t0) + 0.15, hi[1]], [hi1[0], T(t1) + 0.15, hi1[1]], TEX.BAZALT, { ...u, uv: [-t1 * len, oy1], ao: isGate ? 1 : [0.62, 0.62, 1, 1] });
+      // iç yüz
+      const p0 = P(t0, -O);
+      const p1 = P(t1, -O);
+      mb.quad([p0[0], isGate ? base : i0, p0[1]], [p1[0], isGate ? base : i1, p1[1]], [p1[0], T(t1) - 1.1, p1[1]], [p0[0], T(t0) - 1.1, p0[1]], TEX.BAZALT, { uv: [t0 * len, 0], ao: [0.62, 0.62, 1, 1] });
+      // seğirdim yolu
+      const w0 = P(t0, O - 0.8);
+      const w1 = P(t1, O - 0.8);
+      const v0 = P(t0, -O + 0.45);
+      const v1 = P(t1, -O + 0.45);
+      mb.quad([v0[0], T(t0) - 1.25, v0[1]], [v1[0], T(t1) - 1.25, v1[1]], [w1[0], T(t1) - 1.25, w1[1]], [w0[0], T(t0) - 1.25, w0[1]], TEX.KALDIRIM, { ao: 0.8 });
+      // dış korkuluk iç yüzü + üstü
+      mb.quad([w0[0], T(t0) - 1.25, w0[1]], [w1[0], T(t1) - 1.25, w1[1]], [w1[0], T(t1) + 0.15, w1[1]], [w0[0], T(t0) + 0.15, w0[1]], TEX.BAZALT, { ao: [0.6, 0.6, 1, 1] });
+      mb.quad([w0[0], T(t0) + 0.15, w0[1]], [w1[0], T(t1) + 0.15, w1[1]], [hi1[0], T(t1) + 0.15, hi1[1]], [hi[0], T(t0) + 0.15, hi[1]], TEX.BAZALT, {});
+      // iç kenar bordürü
+      mb.quad([v1[0], T(t1) - 1.25, v1[1]], [v0[0], T(t0) - 1.25, v0[1]], [v0[0], T(t0) - 0.8, v0[1]], [v1[0], T(t1) - 0.8, v1[1]], TEX.BAZALT, { ao: 0.8 });
+      mb.quad([p0[0], T(t0) - 0.8, p0[1]], [p1[0], T(t1) - 0.8, p1[1]], [v1[0], T(t1) - 0.8, v1[1]], [v0[0], T(t0) - 0.8, v0[1]], TEX.BAZALT, {});
+      mb.quad([p0[0], T(t0) - 1.1, p0[1]], [p1[0], T(t1) - 1.1, p1[1]], [p1[0], T(t1) - 0.8, p1[1]], [p0[0], T(t0) - 0.8, p0[1]], TEX.BAZALT, {});
+      if (isGate) this.gate(mb, P(gc, 0), Math.atan2(nx, nz), gw, gh, Math.max(y0, y1) + 1.6, base);
+      else {
+        const poly: P2[] = [P(t0, O + 0.2), P(t0, -O), P(t1, -O), P(t1, O + 0.2)];
+        this.col.raster(poly, (T(t0) + T(t1)) / 2);
+      }
+      this.path.push({ x: P(t0, 0)[0], z: P(t0, 0)[1], top: T(t0) - 1.25, nx, nz });
+    }
+    // mazgal dişleri
+    const yaw = Math.atan2(-dz, dx);
+    const m = Math.floor((len - 8) / 2.5);
+    for (let k = 0; k < m; k++) {
+      if (rng.chance(0.13)) continue; // zamanla yıkılmış dişler
+      const t = (4 + (k + 0.5) * 2.5) / len;
+      const p = P(t, O - 0.4);
+      const hgt = rng.chance(0.12) ? rng.range(0.4, 0.9) : 1.25;
+      mb.push(p[0], T(t) + 0.15, p[1], yaw);
+      mb.box(0, 0, 0, 1.45, hgt, 0.8, TEX.BAZALT, { uv: [k * 1.3, k * 0.7] });
+      mb.quad([-0.78, hgt, 0.45], [0.78, hgt, 0.45], [0.5, hgt + 0.28, 0], [-0.5, hgt + 0.28, 0], TEX.BAZALT, {});
+      mb.quad([0.78, hgt, -0.45], [-0.78, hgt, -0.45], [-0.5, hgt + 0.28, 0], [0.5, hgt + 0.28, 0], TEX.BAZALT, {});
+      mb.pop();
+    }
+    // ok yarıkları ve seyrek kireçtaşı kitabeler
+    for (let k = 0; k < 3; k++) {
+      const t = (k + 0.8) / 3.6;
+      if (gate && Math.abs(t - gc) < 0.25) continue;
+      const p = P(t, O + 0.22);
+      mb.push(p[0], T(t) - 4.6, p[1], Math.atan2(nx, nz));
+      if (rng.chance(0.16)) mb.box(0, -0.6, 0.02, 2.6, 1.1, 0.16, KITABE, {}, 'tsew');
+      else {
+        mb.box(-0.42, -0.1, 0.02, 0.18, 1.9, 0.22, TEX.KALKER, {}, 'tsew');
+        mb.box(0.42, -0.1, 0.02, 0.18, 1.9, 0.22, TEX.KALKER, {}, 'tsew');
+        mb.box(0, 1.8, 0.02, 1.02, 0.22, 0.24, TEX.KALKER, {}, 'tbsew');
+        mb.quad([-0.33, -0.1, 0.05], [0.33, -0.1, 0.05], [0.33, 1.8, 0.05], [-0.33, 1.8, 0.05], TEX.BAZALT, { tint: [0.12, 0.12, 0.13], ao: 0.3 });
+      }
+      mb.pop();
+    }
+  }
+
+  private gate(mb: MeshBuilder, c: P2, yaw: number, w: number, h: number, y: number, top: number) {
+    const D = TH + 2.2;
+    mb.push(c[0], y - 1.4, c[1], yaw);
+    mb.push(0, 0, D / 2);
+    mb.arch({ w: w + 1.4, h: h + 1.6, ow: w - 1.4, spring: 4.4, k: 0.62, depth: D, layer: TEX.BAZALT, inner: TEX.BAZALT, back: true, vous: 0.75, seg: 12 });
+    mb.pop();
+    mb.push(0, 0, -D / 2, Math.PI);
+    mb.arch({ w: w - 1.2, h: h + 1.5, ow: w - 1.4, spring: 4.4, k: 0.62, depth: 0.01, layer: TEX.BAZALT, vous: 0.75, seg: 12 });
+    mb.pop();
+    mb.box(0, h + 1.55, 0, w + 1.6, 0.5, D + 0.3, TEX.KALKER);
+    mb.box(0, h + 0.1, D / 2 + 0.02, 4.8, 1.0, 0.14, KITABE, {}, 'tsew');
+    for (const s of [-1, 1]) {
+      mb.box((s * (w + 1.4)) / 2, 0, 0, 0.05, h + 1.6, D, TEX.BAZALT, {}, 'ew');
+      // yarım sütunlar
+      mb.cyl(s * (w / 2 - 0.1), D / 2 + 0.05, 0.28, 0, 4.6, 10, TEX.KALKER);
+      mb.box(s * (w / 2 - 0.1), 4.6, D / 2 + 0.05, 0.8, 0.4, 0.8, TEX.KALKER);
+    }
+    mb.pop();
+    // çarpışma: ayaklar + kemer üstü
+    const cs = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    const add = (lx: number, ly: number, sx: number, sy: number) => this.col.box(c[0] + lx * cs, y - 1.4 + ly, c[1] - lx * sn, sx, sy, D, yaw);
+    add(-(w / 2 - 0.05), 0, 1.4, h + 1.6);
+    add(w / 2 - 0.05, 0, 1.4, h + 1.6);
+    add(0, 7.7, w + 1.4, top - y + 4);
+    add(-2.1, 6.4, 1.6, 2);
+    add(2.1, 6.4, 1.6, 2);
+  }
+
+  private tower(mb: MeshBuilder, i: number, n: { x: number; z: number; nx: number; nz: number; top: number }, rng: Rng) {
+    const named = (
+      [
+        ['Keçi Burcu', 168, 346, 15, 5.5],
+        ['Yedi Kardeş', -206, 374, 12.5, 7],
+        ['Ulu Beden', -366, 262, 13, 7.5],
+        ['Nur Burcu', -292, 332, 9.5, 5],
+        ['Kral Kızı', 450, -250, 9, 5],
+      ] as [string, number, number, number, number][]
+    ).find((q) => Math.hypot(q[1] - n.x, q[2] - n.z) < 4);
+    const yaw = Math.atan2(n.nx, n.nz);
+    const kind: Tower['kind'] = named ? 'big' : i % 5 === 2 ? 'square' : i % 7 === 3 ? 'poly' : 'round';
+    const r = named ? named[3] : rng.range(5.2, 6.4);
+    const extra = named ? named[4] : rng.range(1.6, 3.2);
+    const off = named ? r * 0.45 : r * 0.42;
+    const cx = n.x + n.nx * off;
+    const cz = n.z + n.nz * off;
+    const top = n.top + extra;
+    let g = 1e9;
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * 6.2832;
+      g = Math.min(g, this.t.height(cx + Math.cos(a) * r, cz + Math.sin(a) * r));
+    }
+    const y0 = g - 2;
+    const segs = kind === 'poly' ? 8 : named?.[0] === 'Keçi Burcu' ? 12 : named ? 40 : 24;
+    const flat = kind === 'poly' || named?.[0] === 'Keçi Burcu';
+    const hh = top - y0;
+    const isK = named?.[0] === 'Keçi Burcu';
+    if (kind === 'square') {
+      const s = r * 1.65;
+      mb.push(cx, y0, cz, yaw);
+      const bt = 0.5;
+      const e = s / 2;
+      const f = (x0: number, z0: number, x1: number, z1: number, X0: number, Z0: number, X1: number, Z1: number) =>
+        mb.quad([X0, 0, Z0], [X1, 0, Z1], [x1, hh, z1], [x0, hh, z0], TEX.BAZALT, { ao: [0.6, 0.6, 1, 1], uv: [x0 * 0.7 + z0, y0] });
+      f(-e, e, e, e, -e - bt, e + bt, e + bt, e + bt);
+      f(e, -e, -e, -e, e + bt, -e - bt, -e - bt, -e - bt);
+      f(e, e, e, -e, e + bt, e + bt, e + bt, -e - bt);
+      f(-e, -e, -e, e, -e - bt, -e - bt, -e - bt, e + bt);
+      mb.box(0, hh - 3.1, 0, s + 0.3, 0.45, s + 0.3, TEX.KALKER);
+      mb.box(0, hh - 1.35, 0, s - 1.5, 0.1, s - 1.5, TEX.KALDIRIM, { ao: 0.8 }, 't');
+      for (const [ax, az, lx, lz] of [[0, e - 0.4, s, 0.8], [0, -e + 0.4, s, 0.8], [e - 0.4, 0, 0.8, s - 1.6], [-e + 0.4, 0, 0.8, s - 1.6]]) mb.box(ax, hh - 1.4, az, lx, 1.45, lz, TEX.BAZALT);
+      for (let k = 0; k < 4; k++)
+        for (const [ax, az, ry] of [[1, 0, 0], [-1, 0, 0], [0, 1, 1], [0, -1, 1]] as const) {
+          const u = -e + (k + 0.5) * (s / 4);
+          if (rng.chance(0.1)) continue;
+          mb.box(ax ? ax * (e - 0.4) : u, hh, ax ? u : az * (e - 0.4), ry ? 1.35 : 0.8, 1.3, ry ? 0.8 : 1.35, TEX.BAZALT, { uv: [k, 0] });
+        }
+      this.slits(mb, 'square', e + 0.25, hh);
+      mb.pop();
+      const cs = Math.cos(yaw) * e;
+      const sn = Math.sin(yaw) * e;
+      this.col.raster([[cx - cs - sn, cz + sn - cs], [cx + cs - sn, cz - sn - cs], [cx + cs + sn, cz - sn + cs], [cx - cs + sn, cz + sn + cs]], top - 0.2);
+    } else {
+      mb.push(cx, 0, cz, yaw);
+      const o = { flat, a0: 0, a1: Math.PI * 2 };
+      mb.lathe(0, 0, [[r + (named ? 1.5 : 0.9), y0], [r + 0.25, y0 + hh * 0.3], [r, top - 3.2]], segs, TEX.BAZALT, { ...o, ao: 0.92 });
+      mb.lathe(0, 0, [[r, top - 3.2], [r + 0.22, top - 3.1], [r + 0.22, top - 2.65], [r, top - 2.55]], segs, TEX.KALKER, o);
+      mb.lathe(0, 0, [[r, top - 2.55], [r, top], [r - 0.85, top], [r - 0.85, top - 1.35]], segs, TEX.BAZALT, o);
+      mb.disc(0, top - 1.35, 0, r - 0.8, segs, TEX.KALDIRIM, { ao: 0.82 });
+      const m = Math.round((r * 6.2832) / 2.5);
+      for (let k = 0; k < m; k++) {
+        if (rng.chance(named ? 0.05 : 0.12)) continue;
+        const a = ((k + 0.5) / m) * 6.2832;
+        mb.push(Math.cos(a) * (r - 0.42), top, Math.sin(a) * (r - 0.42), -a);
+        mb.box(0, 0, 0, 0.8, 1.35, 1.35, TEX.BAZALT, { uv: [k * 0.9, 0] });
+        mb.pop();
+      }
+      if (named) {
+        // Ulu Beden / Yedi Kardeş: yazı kuşağı, almaşık sıra, aslan ve kartal kabartmaları için çerçeveler
+        const yb = top - (isK ? 5.2 : 6.6);
+        mb.lathe(0, 0, [[r + 0.02, yb], [r + 0.16, yb + 0.06], [r + 0.16, yb + 1.5], [r + 0.02, yb + 1.56]], segs, KITABE, o);
+        mb.lathe(0, 0, [[r + 0.02, yb - 2.6], [r + 0.1, yb - 2.5], [r + 0.1, yb - 0.6], [r + 0.02, yb - 0.5]], segs, ABLAK, o);
+        for (let k = -2; k <= 2; k++) {
+          const a = Math.PI / 2 + k * 0.42;
+          mb.push(Math.cos(a) * (r + 0.3), yb - 5.4, Math.sin(a) * (r + 0.3), Math.PI / 2 - a);
+          mb.box(0, 0, 0, 1.7, 1.7, 0.25, TEX.KALKER, {}, 'tsew');
+          this.relief(mb, k);
+          mb.pop();
+        }
+        if (isK) {
+          // Keçi Burcu'nun iki katlı kemerli yüzü
+          for (let k = -2; k <= 2; k++) {
+            const a = Math.PI / 2 + k * (Math.PI / 6);
+            const rr = r * Math.cos(Math.PI / 12) + 0.05;
+            mb.push(Math.cos(a) * rr, top - 11.5, Math.sin(a) * rr, Math.PI / 2 - a);
+            mb.arch({ w: 4.4, h: 4.6, ow: 2.8, spring: 2.2, depth: 0.4, layer: TEX.KALKER, vous: 0.4, fill: TEX.BAZALT, seg: 8 });
+            mb.pop();
+          }
+        }
+      }
+      this.slits(mb, 'round', r + 0.12, top - 3);
+      mb.pop();
+      this.col.rasterDisc(cx, cz, r + 0.2, top - 0.2);
+    }
+    // meşale mangalı
+    const by = top - 1.3;
+    mb.push(cx, by, cz);
+    mb.lathe(0, 0, [[0.55, 0], [0.4, 0.25], [0.32, 1.5], [0.75, 1.9], [0.95, 2.2]], 10, TEX.BAZALT, {});
+    mb.lathe(0, 0, [[0.95, 2.2], [0.85, 2.2], [0.5, 2.02], [0.01, 2]], 10, TEX.BAZALT, { tint: [0.5, 0.45, 0.4] });
+    mb.pop();
+    this.towers.push({ i, x: cx, z: cz, top: top - 1.35, r, nx: n.nx, nz: n.nz, kind, name: named?.[0], beacon: new THREE.Vector3(cx, by + 2.3, cz) });
+  }
+
+  private relief(mb: MeshBuilder, k: number) {
+    // Çift başlı kartal / aslan soyutlaması: birkaç eğik levha
+    const L = TEX.KALKER;
+    const z = 0.13;
+    const q = (a: [number, number], b: [number, number], c: [number, number], d: [number, number]) => mb.quad([a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z + 0.12], [d[0], d[1], z + 0.12], L, { tint: [1.15, 1.12, 1.05] });
+    if (k % 2 === 0) {
+      q([-0.12, 0.35], [0.12, 0.35], [0.12, 1.15], [-0.12, 1.15]);
+      q([-0.75, 0.55], [-0.12, 0.65], [-0.12, 1.1], [-0.65, 1.35]);
+      q([0.12, 0.65], [0.75, 0.55], [0.65, 1.35], [0.12, 1.1]);
+      q([-0.35, 0.15], [0.35, 0.15], [0.12, 0.42], [-0.12, 0.42]);
+      q([-0.32, 1.2], [-0.08, 1.12], [-0.05, 1.45], [-0.3, 1.5]);
+      q([0.08, 1.12], [0.32, 1.2], [0.3, 1.5], [0.05, 1.45]);
+    } else {
+      q([-0.6, 0.6], [0.35, 0.6], [0.4, 1.05], [-0.55, 1.05]);
+      q([0.3, 0.8], [0.72, 0.85], [0.7, 1.4], [0.28, 1.35]);
+      for (const x of [-0.55, -0.32, 0.12, 0.32]) q([x, 0.2], [x + 0.14, 0.2], [x + 0.16, 0.65], [x, 0.65]);
+      q([-0.72, 1.0], [-0.6, 0.95], [-0.45, 1.45], [-0.58, 1.48]);
+    }
+  }
+  private slits(mb: MeshBuilder, kind: 'square' | 'round', r: number, top: number) {
+    for (let k = -1; k <= 1; k++) {
+      const a = Math.PI / 2 + k * 0.85;
+      if (kind === 'square') {
+        if (k) continue;
+        mb.push(0, top - 5.5, r);
+      } else mb.push(Math.cos(a) * r, top - 3.4, Math.sin(a) * r, Math.PI / 2 - a);
+      mb.box(-0.36, 0, 0, 0.16, 1.7, 0.2, TEX.KALKER, {}, 'tsew');
+      mb.box(0.36, 0, 0, 0.16, 1.7, 0.2, TEX.KALKER, {}, 'tsew');
+      mb.box(0, 1.7, 0, 0.88, 0.2, 0.24, TEX.KALKER, {}, 'tbsew');
+      mb.quad([-0.28, 0, 0.04], [0.28, 0, 0.04], [0.28, 1.7, 0.04], [-0.28, 1.7, 0.04], TEX.BAZALT, { tint: [0.1, 0.1, 0.11], ao: 0.3 });
+      mb.pop();
+    }
+  }
+}
