@@ -1,0 +1,510 @@
+import * as THREE from 'three';
+import type { Audio } from '../audio/audio';
+import { clamp, damp, sat } from '../core/math';
+import type { Tier } from '../core/quality';
+import type { Save } from '../core/save';
+import type { Game } from '../game/game';
+import './style.css';
+import { LOAD, M, T, i18n, tx, type Lang } from './i18n';
+import { logo } from './logo';
+
+type El = HTMLElement;
+const h = (tag: string, cls = '', html = ''): El => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html) e.innerHTML = html;
+  return e;
+};
+const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+
+export interface MenuActions {
+  start(chapter: number): void;
+  free(): void;
+  toMenu(): void;
+  restart(): void;
+  resume(): void;
+  chapters: { name: T; sub: T }[];
+}
+
+/** Yükleme duvarı: ilerledikçe taş sıraları örülür. */
+export class Loader {
+  readonly el = h('div', 'yukle');
+  private stones: El[] = [];
+  private st: El;
+  constructor(root: El) {
+    const wall = h('div', 'duvar');
+    const N = 11;
+    for (let i = 0; i < N; i++) {
+      const row = h('div', 'sira');
+      let k = 0;
+      while (k < 100) {
+        const w = 13 + ((i * 37 + k * 13) % 14);
+        const s = h('div', 'tas');
+        s.style.flex = String(w);
+        const j = ((i * 53 + k * 29) % 10) / 10;
+        s.style.background = i % 2 ? `rgb(${226 + j * 16} ${215 + j * 16} ${190 + j * 18})` : `rgb(${40 + j * 14} ${41 + j * 14} ${46 + j * 14})`;
+        row.append(s);
+        this.stones.push(s);
+        k += w;
+      }
+      wall.append(row);
+    }
+    const d = h('div', 'sozluk', `<h1>${tx(M.dictHead)}</h1><ol><li>${tx(M.dictA)}</li><li>${tx(M.dictB)}</li></ol><div class="durum" role="status"></div>`);
+    this.st = d.querySelector('.durum')!;
+    this.el.append(wall, d);
+    root.append(this.el);
+  }
+  set(f: number, label: string) {
+    const n = Math.floor(sat(f) * this.stones.length);
+    this.stones.forEach((s, i) => i < n && s.classList.add('var'));
+    this.st.innerHTML = `<b>%${Math.round(sat(f) * 100)}</b>${LOAD[label] ? tx(LOAD[label]) : ''}`;
+  }
+  fail(msg: string) {
+    this.st.textContent = msg;
+  }
+  done() {
+    this.set(1, '');
+    this.el.classList.add('gizli');
+    setTimeout(() => this.el.remove(), 1300);
+  }
+}
+
+export type PromptKey = 'flap' | 'dive' | 'takla' | 'act' | 'steer';
+const KEYS: Record<PromptKey, { keyboard: string[]; gamepad: string[]; touch: string[] }> = {
+  flap: { keyboard: ['Space'], gamepad: ['A'], touch: ['◆'] },
+  dive: { keyboard: ['Shift'], gamepad: ['B'], touch: ['◆'] },
+  takla: { keyboard: ['F'], gamepad: ['Y'], touch: ['◆'] },
+  act: { keyboard: ['E'], gamepad: ['X'], touch: ['◆'] },
+  steer: { keyboard: ['Fare', 'W A S D'], gamepad: ['L'], touch: ['◉'] },
+};
+
+export class UI {
+  readonly root: El;
+  private hudEl = h('div', 'hud gizli');
+  private goal = h('div', 'gorev degis');
+  private marks: El[] = [];
+  private breath: El;
+  private breathP!: SVGPathElement;
+  private meterEl = h('div', 'olcer gizli', '<span></span><div><i></i></div>');
+  private tip = h('div', 'ipucu gizli');
+  private news = h('div', 'haber gizli');
+  private line = h('div', 'replik gizli', '<span class="kim"></span><span class="soz"></span>');
+  private skipEl = h('button', 'gec gizli');
+  private verseEl = h('div', 'kita');
+  private card = h('div', 'kart gizli', `<div class="serit">${'<i></i>'.repeat(5)}</div><h2></h2><p></p>`);
+  private credits = h('div', 'jenerik gizli');
+  private menuEl = h('div', 'menu gizli');
+  private panel = h('div', 'pano gizli');
+  private touch = h('div', 'dokun gizli');
+  private stick = h('div', 'cubuk gizli', '<i></i>');
+  private strings: SVGPathElement[] = [];
+  private stringA = [0, 0, 0, 0, 0];
+  private have = 0;
+  private goalT: { t: T | null; n?: [number, number] } = { t: null };
+  private tipT: { k: PromptKey[]; t: T } | null = null;
+  private newsT = 0;
+  private breathO = 0;
+  private time = 0;
+  /** Dünya işaretleri: konum + isteğe bağlı etiket */
+  markers: { p: THREE.Vector3; label?: T }[] = [];
+  skipHeld = false;
+  onSkip: () => void = () => {};
+  panelOpen = false;
+  menuOpen = false;
+  private backTo: (() => void) | null = null;
+  private v = new THREE.Vector3();
+
+  constructor(root: El, private g: Game, private audio: Audio, private save: Save, private act: MenuActions) {
+    this.root = root;
+    const svg = 'http://www.w3.org/2000/svg';
+    const st = document.createElementNS(svg, 'svg');
+    st.setAttribute('class', 'teller');
+    st.setAttribute('viewBox', '0 0 100 46');
+    st.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 5; i++) {
+      const p = document.createElementNS(svg, 'path');
+      p.setAttribute('fill', 'none');
+      p.setAttribute('stroke', '#efe5d0');
+      this.strings.push(p);
+      st.append(p);
+    }
+    this.breath = h('div', 'nefes', '<svg viewBox="0 0 130 20" width="100%" height="100%" aria-hidden="true"><path d="M5 6Q35 16 65 9Q95 16 125 6" fill="none" stroke="rgb(14 14 16 / .5)" stroke-width="5" stroke-linecap="round"/><path class="n" pathLength="100" d="M5 6Q35 16 65 9Q95 16 125 6" fill="none" stroke="#efe5d0" stroke-width="3" stroke-linecap="round"/></svg>');
+    this.breathP = this.breath.querySelector('.n')!;
+    this.hudEl.append(this.goal, st, this.breath, this.meterEl, this.tip);
+    root.append(this.hudEl, h('div', 'perde ust'), h('div', 'perde alt2'), this.news, this.verseEl, this.line, this.skipEl, this.card, this.credits, this.touch, this.menuEl, this.panel);
+    this.line.setAttribute('aria-live', 'polite');
+    this.skipEl.onclick = () => this.onSkip();
+    this.buildTouch();
+    i18n.listeners.add(() => this.refresh());
+    g.input.onDevice = () => this.refresh();
+    this.refresh();
+  }
+
+  // ------------------------------------------------------------------ dil/cihaz değişimi
+  private refresh() {
+    this.drawGoal();
+    this.drawTip();
+    this.skipEl.innerHTML = this.g.input.device === 'touch' ? tx(M.skip) : `<kbd>${this.g.input.device === 'gamepad' ? 'A' : 'Space'}</kbd>${tx(M.skip)}`;
+    this.touch.querySelectorAll<El>('[data-k]').forEach((b) => (b.firstElementChild!.textContent = tx(M[b.dataset.k as 'flap'])));
+    if (this.menuOpen) this.menu();
+  }
+
+  // ------------------------------------------------------------------ HUD
+  hud(on: boolean) {
+    this.hudEl.classList.toggle('gizli', !on);
+  }
+  objective(t: T | null, n?: [number, number]) {
+    const same = t && this.goalT.t && t.tr === this.goalT.t.tr;
+    this.goalT = { t, n };
+    if (same) return this.drawGoal();
+    this.goal.classList.add('degis');
+    setTimeout(() => {
+      this.drawGoal();
+      if (this.goalT.t) this.goal.classList.remove('degis');
+    }, 420);
+  }
+  private drawGoal() {
+    const { t, n } = this.goalT;
+    if (t) this.goal.innerHTML = esc(tx(t)) + (n ? `<b>${n[0]} / ${n[1]}</b>` : '');
+  }
+  prompt(k: PromptKey | PromptKey[] | null, t?: T) {
+    this.tipT = k && t ? { k: Array.isArray(k) ? k : [k], t } : null;
+    this.drawTip();
+  }
+  private drawTip() {
+    const p = this.tipT;
+    this.tip.classList.toggle('gizli', !p);
+    if (!p) return;
+    const d = this.g.input.device;
+    const name = (s: string) => (s === 'Fare' ? (i18n.lang === 'tr' ? 'Fare' : 'Mouse') : s);
+    const btn = d === 'touch' ? '' : p.k.flatMap((k) => KEYS[k][d]).map((s) => `<kbd>${name(s)}</kbd>`).join('');
+    this.tip.innerHTML = `${btn}<span>${esc(tx(p.t))}</span>`;
+  }
+  meter(v: number | null, t?: T) {
+    this.meterEl.classList.toggle('gizli', v === null);
+    if (v === null) return;
+    if (t) this.meterEl.querySelector('span')!.textContent = tx(t);
+    this.meterEl.querySelector<El>('i')!.style.transform = `scaleX(${sat(v).toFixed(3)})`;
+  }
+  toast(t: T | string, sec = 3.2) {
+    this.news.textContent = tx(t);
+    this.news.classList.remove('gizli');
+    this.newsT = sec;
+  }
+  voices(n: number, ring = -1) {
+    this.have = n;
+    if (ring >= 0) this.stringA[ring] = 1;
+  }
+  pluck(i: number, a = 1) {
+    if (i >= 0 && i < 5) this.stringA[i] = Math.max(this.stringA[i], a);
+  }
+
+  // ------------------------------------------------------------------ sinema
+  letterbox(on: boolean) {
+    this.root.classList.toggle('sinema', on);
+  }
+  say(who: T | null, t: T | null) {
+    this.line.classList.toggle('gizli', !t);
+    if (!t) return;
+    this.line.querySelector('.kim')!.textContent = who ? tx(who) : '';
+    this.line.querySelector('.soz')!.textContent = tx(t);
+  }
+  canSkip(on: boolean) {
+    this.skipEl.classList.toggle('gizli', !on);
+  }
+  verse(lines: T[] | null, shown = 0) {
+    if (!lines) {
+      this.verseEl.querySelectorAll('p').forEach((p) => p.classList.remove('var'));
+      return;
+    }
+    if (shown === 0) this.verseEl.replaceChildren(...lines.map((l) => {
+      const p = h('p');
+      p.textContent = tx(l);
+      return p;
+    }));
+    void this.verseEl.offsetHeight;
+    this.verseEl.querySelectorAll('p').forEach((p, i) => p.classList.toggle('var', i < shown));
+  }
+  title(name: T | null, sub?: T) {
+    if (name) {
+      this.card.querySelector('h2')!.textContent = tx(name);
+      this.card.querySelector('p')!.textContent = sub ? tx(sub) : '';
+    }
+    this.card.classList.toggle('gizli', !name);
+    this.card.classList.toggle('acik', !!name);
+  }
+  credit(head: T | null, body?: T, big = false) {
+    this.credits.classList.toggle('gizli', !head);
+    if (head) this.credits.innerHTML = big ? logo('logo2') + `<p>${esc(tx(body!))}</p>` : `<h3>${esc(tx(head))}</h3><p>${esc(tx(body!))}</p>`;
+  }
+
+  // ------------------------------------------------------------------ menü ve panolar
+  private btn(t: T, f: () => void, cls = '') {
+    const b = h('button', cls) as HTMLButtonElement;
+    b.textContent = tx(t);
+    b.onmouseenter = () => this.audio.play('tik', { g: 0.18, rate: 1.1 });
+    b.onclick = () => {
+      this.audio.play('tik', { g: 0.4, rate: 0.8 });
+      f();
+    };
+    return b;
+  }
+  menu() {
+    const d = this.save.data;
+    this.menuOpen = true;
+    const list = h('div', 'liste');
+    const go = (c: number) => () => {
+      this.hideMenu();
+      this.act.start(c);
+    };
+    const begun = d.reached > 0 || d.done;
+    if (begun && !d.done) list.append(this.btn(M.cont, go(d.chapter), 'bas'), this.btn(M.chapters, () => this.openChapters()));
+    else if (d.done) list.append(this.btn(M.free, () => { this.hideMenu(); this.act.free(); }, 'bas'), this.btn(M.chapters, () => this.openChapters()));
+    else list.append(this.btn(M.start, go(0), 'bas'));
+    list.append(this.btn(M.controls, () => this.openControls()), this.btn(M.settings, () => this.openSettings()));
+    const foot = h('div', 'alt', `<span class="kulak">${tx(M.sound)}</span>`);
+    foot.append(this.langPick());
+    this.menuEl.replaceChildren(h('div', '', logo()), h('p', 'yer', tx(M.place)), list, foot);
+    this.menuEl.classList.remove('gizli');
+    requestAnimationFrame(() => list.querySelector<El>('button')?.focus({ preventScroll: true }));
+  }
+  private langPick() {
+    const w = h('div', 'dil');
+    for (const [l, n] of [['tr', 'Türkçe'], ['en', 'English']] as [Lang, string][]) {
+      const b = h('button', '', n);
+      b.setAttribute('aria-pressed', String(i18n.lang === l));
+      b.onclick = () => {
+        this.save.data.settings.lang = l;
+        this.save.write();
+        i18n.set(l);
+      };
+      w.append(b);
+    }
+    return w;
+  }
+  hideMenu() {
+    this.menuOpen = false;
+    this.menuEl.classList.add('gizli');
+  }
+  private open(title: T, back: (() => void) | null, ...body: El[]) {
+    const ic = h('div', 'ic', `<h2>${tx(title)}</h2>`);
+    ic.append(...body);
+    if (back) {
+      const b = this.btn(M.back, back, 'geri');
+      ic.append(b);
+    }
+    this.backTo = back;
+    this.panel.replaceChildren(ic);
+    this.panel.classList.remove('gizli');
+    this.panelOpen = true;
+    requestAnimationFrame(() => (this.panel.querySelector<El>('.liste button, .geri') ?? this.panel).focus({ preventScroll: true }));
+  }
+  closePanel() {
+    this.panel.classList.add('gizli');
+    this.panelOpen = false;
+    this.backTo = null;
+  }
+  /** Esc: bir üst panoya döner, yoksa kapatır. */
+  escape() {
+    if (this.backTo) this.backTo();
+    else if (this.panelOpen) this.act.resume();
+  }
+  openPause() {
+    const l = h('div', 'liste');
+    const again = () => this.openPause();
+    l.append(
+      this.btn(M.resume, () => this.act.resume(), 'bas'),
+      this.btn(M.controls, () => this.openControls(again)),
+      this.btn(M.settings, () => this.openSettings(again)),
+      this.btn(M.restart, () => { this.closePanel(); this.act.restart(); }),
+      this.btn(M.toMenu, () => { this.closePanel(); this.act.toMenu(); }),
+    );
+    this.open(M.paused, null, l);
+  }
+  openChapters() {
+    const w = h('div', 'bolumler');
+    const d = this.save.data;
+    this.act.chapters.forEach((c, i) => {
+      const b = h('button', '', `<span>${i ? i : ''}</span><b>${tx(c.name)}</b><span>${i <= d.reached ? tx(c.sub) : tx(M.locked)}</span>`) as HTMLButtonElement;
+      b.disabled = i > d.reached;
+      b.onclick = () => {
+        this.closePanel();
+        this.hideMenu();
+        this.act.start(i);
+      };
+      w.append(b);
+    });
+    this.open(M.chapters, () => this.closePanel(), w);
+  }
+  openControls(back = () => this.closePanel()) {
+    const w = h('div', 'tuslar');
+    const row = (keys: string[], t: T) => w.append(h('div', 'k', keys.map((k) => `<kbd>${k}</kbd>`).join('')), h('div', '', tx(t)));
+    const tr = i18n.lang === 'tr';
+    row([tr ? 'Fare' : 'Mouse'], M.look);
+    row(['W', 'A', 'S', 'D'], T('Yön: W burnu indirir, S kaldırır', 'Steer: W nose down, S nose up'));
+    row(['Space'], T('Kanat çırp, yüksel, hızlan. Konmuşken havalan', 'Flap to climb and gain speed. Takes off when perched'));
+    row(['Shift'], T('Kanatları topla, dal. Hızı sonra tırmanışa çevir', 'Fold the wings and dive. Trade the speed for height'));
+    row(['F'], T('Takla', 'Tumble'));
+    row(['E'], T('Yakındaki dama, dala, burca kon', 'Land on a nearby roof or tower'));
+    row(['Esc'], M.pauseK);
+    const pad = h('p', 'not', tr ? 'Oyun kolu: sol çubuk yön, A kanat, B dalış, Y takla, X kon. Telefonda ekranın sol yarısı yön çubuğudur.' : 'Gamepad: left stick steers, A flaps, B dives, Y tumbles, X lands. On a phone, the left half of the screen is the stick.');
+    this.open(M.controls, back, w, pad);
+  }
+  openSettings(back = () => this.closePanel()) {
+    const s = this.save.data.settings;
+    const box = h('div');
+    const row = (t: T, c: El) => {
+      const r = h('div', 'satir', `<div class="ad">${tx(t)}</div>`);
+      c.setAttribute('aria-label', tx(t));
+      r.append(c);
+      box.append(r);
+    };
+    const pick = <V extends string | boolean>(opts: [V, T | string][], cur: V, f: (v: V) => void) => {
+      const w = h('div', 'sec');
+      for (const [v, t] of opts) {
+        const b = h('button', '', tx(t));
+        b.setAttribute('aria-pressed', String(v === cur));
+        b.onclick = () => {
+          w.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+          f(v);
+          this.save.write();
+          this.applySettings();
+        };
+        w.append(b);
+      }
+      return w;
+    };
+    const slide = (min: number, max: number, cur: number, f: (v: number) => void) => {
+      const i = document.createElement('input');
+      i.type = 'range';
+      i.min = String(min);
+      i.max = String(max);
+      i.step = '0.01';
+      i.value = String(cur);
+      const p = () => i.style.setProperty('--v', `${((+i.value - min) / (max - min)) * 100}%`);
+      p();
+      i.oninput = () => {
+        p();
+        f(+i.value);
+        this.save.write();
+        this.applySettings();
+      };
+      return i;
+    };
+    row(M.lang, pick<Lang>([['tr', 'Türkçe'], ['en', 'English']], i18n.lang, (v) => { s.lang = v; i18n.set(v); this.openSettings(back); }));
+    row(M.quality, pick<Tier | 'auto'>([['auto', M.auto], ['low', M.low], ['medium', M.medium], ['high', M.high], ['ultra', M.ultra]], s.tier, (v) => {
+      if (s.tier === v) return;
+      s.tier = v;
+      this.save.write();
+      location.reload();
+    }));
+    row(M.volume, slide(0, 1, s.volume, (v) => (s.volume = v)));
+    row(M.music, slide(0, 1, s.music, (v) => (s.music = v)));
+    row(M.sfx, slide(0, 1, s.sfx, (v) => (s.sfx = v)));
+    row(M.sens, slide(0.3, 2.5, s.sens, (v) => (s.sens = v)));
+    row(M.invert, pick<boolean>([[false, M.off], [true, M.on]], s.invertY, (v) => (s.invertY = v)));
+    row(M.shake, pick<boolean>([[true, M.on], [false, M.off]], s.shake, (v) => (s.shake = v)));
+    this.open(M.settings, back, box, h('p', 'not', tx(M.qualityNote)));
+  }
+  applySettings() {
+    const s = this.save.data.settings;
+    this.audio.volume = s.volume;
+    this.audio.musicVolume = s.music;
+    this.audio.sfxVolume = s.sfx;
+    this.g.input.sensitivity = s.sens;
+    this.g.input.invertY = s.invertY;
+    this.g.rig.shakeOn = s.shake;
+  }
+
+  // ------------------------------------------------------------------ dokunmatik
+  private buildTouch() {
+    for (const k of ['flap', 'dive', 'takla', 'act', 'pause'] as const) {
+      const b = h('button', `d-${k}`, '<span></span>');
+      if (k === 'pause') b.firstElementChild!.textContent = 'II';
+      else b.dataset.k = k === 'act' ? 'land' : k;
+      const f = (d: boolean) => (e: Event) => {
+        e.preventDefault();
+        b.classList.toggle('bas2', d);
+        this.g.input.touchButton(k, d);
+      };
+      b.addEventListener('pointerdown', f(true));
+      b.addEventListener('pointerup', f(false));
+      b.addEventListener('pointercancel', f(false));
+      b.addEventListener('pointerleave', f(false));
+      this.touch.append(b);
+    }
+    this.touch.append(this.stick);
+  }
+
+  // ------------------------------------------------------------------ her kare
+  update(dt: number) {
+    this.time += dt;
+    const g = this.g;
+    if (this.newsT > 0 && (this.newsT -= dt) <= 0) this.news.classList.add('gizli');
+    const f = g.player.flight;
+    // nefes: yalnız eksikken görünür
+    this.breathO = damp(this.breathO, f.stamina < 0.985 && !f.perched && g.control ? 1 : 0, 6, dt);
+    this.breath.style.opacity = this.breathO.toFixed(2);
+    this.breathP.setAttribute('stroke-dasharray', `${(f.stamina * 100).toFixed(1)} 200`);
+    this.breathP.setAttribute('stroke-dashoffset', `${(-(1 - f.stamina) * 50).toFixed(1)}`);
+    this.breathP.setAttribute('stroke', f.stamina < 0.25 ? '#ff7a5c' : '#efe5d0');
+    // saz telleri
+    for (let i = 0; i < 5; i++) {
+      this.stringA[i] = Math.max(this.stringA[i] * Math.exp(-dt * 2.4), i < this.have ? 0.05 : 0);
+      const a = this.stringA[i] * 4.2 * Math.sin(this.time * (31 + i * 7));
+      const y = 5 + i * 9;
+      this.strings[i].setAttribute('d', `M2 ${y}Q26 ${(y + a).toFixed(2)} 50 ${y}T98 ${y}`);
+      this.strings[i].setAttribute('stroke-width', (i < this.have ? 2.3 - i * 0.2 : 0.8).toFixed(1));
+      this.strings[i].setAttribute('opacity', i < this.have ? '1' : '0.45');
+    }
+    // dünya işaretleri
+    while (this.marks.length < this.markers.length) {
+      const m = h('div', 'isaret', '<i></i><span></span>');
+      this.marks.push(m);
+      this.hudEl.append(m);
+    }
+    const W = innerWidth;
+    const H = innerHeight;
+    this.marks.forEach((m, i) => {
+      const k = this.markers[i];
+      if (!k || g.rig.cinematic) {
+        m.style.opacity = '0';
+        return;
+      }
+      const d = k.p.distanceTo(f.pos);
+      const v = this.v.copy(k.p).project(g.cam);
+      const behind = v.z > 1;
+      let x = v.x * (behind ? -1 : 1);
+      let y = v.y * (behind ? -1 : 1);
+      const ex = 0.9;
+      const ey = 0.8;
+      const edge = behind || Math.abs(x) > ex || Math.abs(y) > ey;
+      if (edge) {
+        const s = Math.max(Math.abs(x) / ex, Math.abs(y) / ey, behind ? 1e-3 : 0);
+        x /= s || 1;
+        y /= s || 1;
+      }
+      const px = (x * 0.5 + 0.5) * W;
+      const py = (-y * 0.5 + 0.5) * H;
+      m.classList.toggle('kenar', edge);
+      m.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
+      m.style.opacity = String(clamp((d - 7) / 12, 0, 1));
+      const s = m.lastElementChild!;
+      const t = `${k.label ? tx(k.label) + ' ' : ''}${Math.round(d)} ${tx(M.far)}`;
+      if (s.textContent !== t) s.textContent = t;
+    });
+    // dokunmatik
+    const touch = g.input.device === 'touch' && !this.menuOpen && !this.panelOpen;
+    this.touch.classList.toggle('gizli', !(touch && g.control && !g.rig.cinematic));
+    if (touch) {
+      const st = g.input.stick;
+      this.stick.classList.toggle('gizli', !st);
+      if (st) {
+        this.stick.style.left = `${st.x0}px`;
+        this.stick.style.top = `${st.y0}px`;
+        const r = Math.min(W, H) * 0.13;
+        (this.stick.firstElementChild as El).style.transform = `translate(${clamp(st.x - st.x0, -r, r)}px, ${clamp(st.y - st.y0, -r, r)}px)`;
+      }
+    }
+  }
+}

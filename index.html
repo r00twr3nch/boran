@@ -3,11 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <title>BORAN</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <style>html,body{margin:0;height:100%;background:#0b0b0d;overflow:hidden}#gl{width:100vw;height:100vh;display:block}</style>
+    <meta name="claude:search" content="BORAN, tarayıcıda oynanan hikâyeli bir uçuş oyunu. 1960'ların Diyarbakır'ında Boran adlı güvercini uçurur, surlarda, handa, Hevsel Bahçeleri'nde ve On Gözlü Köprü'de yarım kalmış bir türkünün kıtalarını toplarsınız." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#17181b" />
+    <style>html,body{margin:0;height:100%;background:#17181b;overflow:hidden}</style>
   </head>
   <body>
-    <canvas id="gl"></canvas>
+    <canvas id="gl" tabindex="-1"></canvas>
+    <main id="ui"></main>
+    <noscript>Bu oyun JavaScript gerektirir. / This game needs JavaScript.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

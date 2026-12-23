@@ -21,6 +21,7 @@ export class CameraRig {
   fov = 64;
   fovBias = 0;
   shake = 0;
+  shakeOn = true;
   dist = 3;
   /** Diyalog sırasında kuşun yanında bir noktaya bakmak için */
   lookAt: THREE.Vector3 | null = null;
@@ -111,7 +112,7 @@ export class CameraRig {
     if (pos.y < water && Math.abs(f.pos.y - this.air.waterY) < 30) pos.y = Math.max(pos.y, Math.min(water, f.pos.y + 0.6));
     this.roll = damp(this.roll, f.roll * 0.2 * (1 - perch), 5, dt);
     const n = (k: number) => noise2(this.t * 9 + k * 31, k * 17.3) * 2 - 1;
-    const buzz = smooth(30, 54, sp) * 0.0045 + storm * 0.0035 * (1 - perch) + this.shake * 0.045;
+    const buzz = smooth(30, 54, sp) * 0.0045 + storm * 0.0035 * (1 - perch) + this.shake * 0.045 * (this.shakeOn ? 1 : 0.12);
     this.e.set(clamp(cp, -1.45, 1.3) + n(1) * buzz, -yaw + n(2) * buzz, -this.roll + n(3) * buzz * 1.6);
     this.q0.setFromEuler(this.e);
     const fov = (perch ? 58 : 63) + smooth(15, 52, sp) * 24 + rush * 4 + this.fovBias;
