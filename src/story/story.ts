@@ -1,15 +1,12 @@
 import type { Audio } from '../audio/audio';
 import type { Save } from '../core/save';
 import type { Game, System } from '../game/game';
-import type { MoodName } from '../render/sky';
-import { T } from '../ui/i18n';
 import type { UI } from '../ui/ui';
 import { chapters } from './chapters';
 import { Cancelled, Ctx, glide } from './ctx';
+import { freeFlight } from './free';
 import type { Stage } from './stage';
 import { V } from './stage';
-
-const HOURS: MoodName[] = ['safak', 'sabah', 'ogle', 'ikindi', 'gunbatimi', 'gece'];
 
 /** Bölümleri sırayla yürütür, kaydeder; menü manzarasını ve serbest uçuşu da o kurar. */
 export class Story implements System {
@@ -105,72 +102,9 @@ export class Story implements System {
     run().catch(() => {});
   }
 
-  /** Serbest uçuş: gün döner, 82 burcun ateşi yakılmayı bekler. */
   free() {
     this.mode = 'free';
-    const c = this.begin(-1);
-    const { g, ui, au } = this;
-    const d = this.save.data;
-    const W = g.world.walls.towers;
-    const f = g.player.flight;
-    let hour = 1;
-    g.setMood(HOURS[hour]);
-    c.sit(V(212 + 7.6, g.world.marks.roof.y + 0.75, 214 - 1.2), 0.4);
-    ui.voices(5);
-    c.music({ dem: 0.7, erbane: 0.55, baglama: 0.7, kaval: 0.5, mey: 0.35 }, 3);
-    g.fade = 1;
-    g.fadeTarget = 0;
-    g.fadeRate = 0.8;
-    c.free(0);
-    const got = new Set(d.towers.filter((i) => i < W.length));
-    const spot = W.map((w, i) => g.fires.add(w.beacon.clone().add(V(0, -0.5, 0)), 1.7, got.has(i)));
-    const goal = T('Surun seksen iki burcunu uyandır', 'Wake all eighty-two towers of the wall');
-    const say = () => ui.objective(goal, [got.size, W.length]);
-    say();
-    let clock = 0;
-    let look = 0;
-    let done = got.size >= W.length;
-    c.every((dt) => {
-      clock += dt;
-      if (clock > 170) {
-        clock = 0;
-        hour = (hour + 1) % HOURS.length;
-        g.setMood(HOURS[hour], 24);
-      }
-      look -= dt;
-      if (look > 0) return;
-      look = 0.12;
-      let best = -1;
-      let bd = 1e9;
-      for (let i = 0; i < W.length; i++) {
-        if (got.has(i)) continue;
-        const q = spot[i].p.distanceTo(f.pos);
-        if (q < bd) {
-          bd = q;
-          best = i;
-        }
-      }
-      ui.markers = best >= 0 && bd < 420 ? [{ p: spot[best].p }] : [];
-      c.goal = best >= 0 ? spot[best].p : null;
-      if (best >= 0 && bd < 11 && !f.perched) {
-        got.add(best);
-        spot[best].on = true;
-        d.towers = [...got];
-        this.save.write();
-        au.play('ates', { g: 0.8, rev: 0.4 });
-        au.chime(got.size % 11, 0.5);
-        ui.pluck(got.size % 5, 1);
-        g.fx.emit({ kind: 'spark', p: spot[best].p, n: 26, spread: 0.5, vel: 2.4, v: V(0, 3.4, 0), life: 1.5, size: 0.09, color: [1, 0.5, 0.15], glow: 2, drag: 1 });
-        const nm = W[best].name;
-        if (nm) ui.toast(nm);
-        say();
-        if (got.size >= W.length && !done) {
-          done = true;
-          ui.toast(T('Sur baştan başa yanıyor. Dicle’deki herkes yolunu bulur.', 'The whole wall is alight. Everyone on the Tigris will find their way.'), 7);
-          c.music({ dem: 0.9, erbane: 0.9, baglama: 0.9, kaval: 0.7, mey: 0.6, koro: 1 }, 3);
-        }
-      }
-    });
+    freeFlight(this.begin(-1), this.save);
   }
   restart() {
     if (this.mode === 'free') this.free();

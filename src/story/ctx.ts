@@ -21,7 +21,7 @@ interface Waiter { f: (dt: number) => boolean; ok: () => void; no: (e: Error) =>
 export class Ctx {
   alive = true;
   private waiters: Waiter[] = [];
-  private loops: ((dt: number, t: number) => boolean | void)[] = [];
+  private loops: { f: (dt: number, t: number) => boolean | void; on: boolean }[] = [];
   private undo: (() => void)[] = [];
   /** Oyuncunun gitmesi gereken yer: işaret, altın ip ve otomatik pilot bunu izler. */
   goal: THREE.Vector3 | null = null;
@@ -37,7 +37,10 @@ export class Ctx {
   update(dt: number, t: number) {
     if (this.g.input.advance) this.skip = true;
     this.callT += dt;
-    this.loops = this.loops.filter((f) => f(dt, t) !== false);
+    // döngü içinden yeni döngü açılabilir, eskisi kapatılabilir
+    for (const l of this.loops.slice()) if (l.on && l.f(dt, t) === false) l.on = false;
+    if (!this.alive) return;
+    this.loops = this.loops.filter((l) => l.on);
     const done: Waiter[] = [];
     this.waiters = this.waiters.filter((w) => {
       if (!w.f(dt)) return true;
@@ -56,8 +59,9 @@ export class Ctx {
   }
   /** Her karede çalışır; false dönerse biter. */
   every(f: (dt: number, t: number) => boolean | void) {
-    this.loops.push(f);
-    return () => (this.loops = this.loops.filter((x) => x !== f));
+    const l = { f, on: true };
+    this.loops.push(l);
+    return () => void (l.on = false);
   }
   defer(f: () => void) {
     this.undo.push(f);
@@ -66,6 +70,7 @@ export class Ctx {
     this.alive = false;
     const w = this.waiters;
     this.waiters = [];
+    for (const l of this.loops) l.on = false;
     this.loops = [];
     for (const x of w) x.no(new Cancelled());
     for (const f of this.undo.reverse()) f();
@@ -279,7 +284,7 @@ export class Ctx {
   }
 
   /** Halkalı rota. Atlanan halkalar affedilir; ileridekinden geçmek yeter. */
-  async course(pts: THREE.Vector3[], o: { r?: number; label?: T; count?: (n: number, all: number) => void; each?: (i: number) => void; show?: number; dirs?: THREE.Vector3[]; max?: number; color?: [number, number, number] } = {}) {
+  async course(pts: THREE.Vector3[], o: { r?: number; label?: T; count?: (n: number, all: number) => void; each?: (i: number) => void; show?: number; dirs?: THREE.Vector3[]; max?: number; stop?: (next: number) => boolean; color?: [number, number, number] } = {}) {
     const n = pts.length;
     const dir = (i: number) => o.dirs?.[i] ?? (i < n - 1 ? pts[i + 1].clone().sub(i ? pts[i - 1] : this.bird.pos) : pts[i].clone().sub(pts[i - 1] ?? this.bird.pos)).normalize();
     const made: (Gate | null)[] = pts.map(() => null);
@@ -315,7 +320,7 @@ export class Ctx {
         show();
         break;
       }
-      return next >= n || (o.max !== undefined && time > o.max);
+      return next >= n || (o.max !== undefined && time > o.max) || !!o.stop?.(next);
     });
     for (const g of made) if (g && !g.passed) g.passed = true;
     this.aim(null);

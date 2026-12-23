@@ -4,6 +4,7 @@ import type { Stick } from '../src/bird/flight';
 import { clamp, wrapPi } from '../src/core/math';
 import { MOODS } from '../src/render/sky';
 import { U } from '../src/render/shared';
+import { track, type RaceId } from '../src/story/races';
 
 type App = Awaited<ReturnType<typeof boot>>;
 
@@ -131,6 +132,36 @@ export function install(a: App) {
       best = 1e9;
       void a.story.play(ch);
       await Promise.resolve();
+    },
+    /** Serbest uçuşta bir yarışı otomatik pilotla uçar; süreyi ve takılınan yerleri verir. */
+    async race(id: RaceId, max = 260) {
+      a.ui.hideMenu();
+      a.save.data.done = true;
+      delete a.save.data.best[id];
+      g.pilot = pilot;
+      best = 1e9;
+      a.story.free();
+      await api.run(1);
+      const pts = track(id, g.world);
+      const d = pts[1].clone().sub(pts[0]).normalize();
+      g.player.flight.place(pts[0].clone().addScaledVector(d, -26), Math.atan2(d.x, -d.z), 0, 24);
+      let hits = 0;
+      const old = g.player.onEvent;
+      const at: number[][] = [];
+      g.player.onEvent = (e) => {
+        if (e.t === 'bump') {
+          hits++;
+          at.push(g.player.flight.pos.toArray().map(Math.round));
+        }
+        old(e);
+      };
+      // başlangıç halkasına dümdüz
+      g.pilot = () => ({ turn: 0, pitch: 0, lookX: 0, lookY: 0, flap: true, dive: false, takla: false });
+      await api.run(2.2);
+      g.pilot = pilot;
+      const sec = await api.run(max, () => id in a.save.data.best);
+      g.player.onEvent = old;
+      return { id, sec: a.save.data.best[id] ?? null, sim: +sec.toFixed(1), hits, at: at.slice(0, 12), len: Math.round(pts.slice(1).reduce((s, p, i) => s + p.distanceTo(pts[i]), 0)), n: pts.length, state: api.state() };
     },
     /** Çizmeden simülasyon. Mikro görevler çalışabilsin diye her adımda bırakır. */
     async run(sec: number, stop?: () => boolean) {
