@@ -57,7 +57,18 @@ export class SunShadows {
     U.uShadowM.value[i].copy(BIAS).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
   }
 
-  private draw(i: number, casters: THREE.Object3D[]) {
+  /** Gölge malzemelerini çizmeden derletir. */
+  compile(casters: THREE.Object3D[]) {
+    // yalnız gölge düşürenler: sahnenin kalanı ortam ışığı olmadan bir daha derlenmesin
+    const bag = new THREE.Object3D();
+    bag.children = casters;
+    return this.swap(casters, () => {
+      this.renderer.setRenderTarget(this.rts[0]);
+      return this.renderer.compileAsync(bag, this.cams[0], this.scene);
+    });
+  }
+  /** f sürerken gölge düşürenler derinlik malzemesi giyer. */
+  private swap<T>(casters: THREE.Object3D[], f: () => T): T {
     const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
     for (const o of casters) {
       const m = o as THREE.Mesh;
@@ -66,11 +77,17 @@ export class SunShadows {
     }
     const env = this.scene.environment;
     this.scene.environment = null;
-    this.renderer.setRenderTarget(this.rts[i]);
-    this.renderer.clear(true, true, false);
-    this.renderer.render(this.scene, this.cams[i]);
+    const out = f();
     this.scene.environment = env;
     for (const [m, mat] of swapped) m.material = mat;
+    return out;
+  }
+  private draw(i: number, casters: THREE.Object3D[]) {
+    this.swap(casters, () => {
+      this.renderer.setRenderTarget(this.rts[i]);
+      this.renderer.clear(true, true, false);
+      this.renderer.render(this.scene, this.cams[i]);
+    });
   }
 
   update(focus: THREE.Vector3, viewDir: THREE.Vector3, sun: THREE.Vector3, casters: THREE.Object3D[]) {

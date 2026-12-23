@@ -49,7 +49,8 @@ export class Raft {
   speed = 0;
   lit = 1;
   yaw = 0;
-  readonly light = new THREE.PointLight(0xffa040, 0, 26, 1.6);
+  /** Sahneye bağlıdır ve hep açıktır: ışık sayısı değişirse bütün malzemeler yeniden derlenir */
+  private light = new THREE.PointLight(0xffa040, 0, 26, 1.6);
   constructor(private g: Game, readonly haydar: Person) {
     const k = kelek();
     this.root.add(k);
@@ -67,15 +68,18 @@ export class Raft {
     const s = part(sack, [-0.42, -0.04, -0.34], [0.98, 0.82, 0.44], 0.032, [0.27, 0.2, 0.11], 0);
     s.position.set(-0.95, 0.46, -0.75);
     this.root.add(s);
-    this.light.position.set(0.9, 1.75, -0.7);
-    this.root.add(this.light);
+    this.light.layers.enableAll();
+    g.scene.add(this.light);
     this.root.visible = false;
   }
   get pos() {
     return this.root.position;
   }
   update(dt: number, t: number) {
-    if (!this.root.visible) return;
+    if (!this.root.visible) {
+      this.light.intensity = 0;
+      return;
+    }
     this.z += this.speed * dt;
     this.lat = damp(this.lat, this.latWant, 0.9, dt);
     const r = riverPoint(this.z, this.lat);
@@ -88,6 +92,8 @@ export class Raft {
     this.haydar.update(dt, t);
     const fl = this.lit * (0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.1));
     this.light.intensity = fl * 40;
+    this.root.updateMatrix();
+    this.light.position.set(0.9, 1.75, -0.7).applyMatrix4(this.root.matrix);
     this.lamp.children[1].visible = fl > 0.05;
     if (this.speed > 0.5 && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) this.g.world.water.ripple(this.root.position.x, this.root.position.z, 1.3 + storm);
   }

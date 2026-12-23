@@ -66,6 +66,8 @@ export const M = {
   dictA: T('Rüzgâr, şimşek ve sağanakla birlikte gelen fırtına.', 'A storm that comes with wind, lightning and sudden rain.'),
   dictB: T('Diyarbakır’da yabani güvercin. Onlar için yapılan kulelere boranhane denir.', 'In Diyarbakır, the wild pigeon. The towers built for them are called boranhane.'),
   noGl: T('Bu oyun WebGL 2 gerektiriyor. Tarayıcınızı güncelleyin ya da donanım hızlandırmayı açın.', 'This game needs WebGL 2. Update your browser or turn on hardware acceleration.'),
+  lost: T('Ekran kartıyla bağlantı koptu. İlerlemen kayıtlı.', 'The connection to the graphics card was lost. Your progress is saved.'),
+  reload: T('Yeniden yükle', 'Reload'),
   loadFail: T('Şehir yüklenemedi. Sayfayı yenileyin.', 'The city could not load. Refresh the page.'),
   place: T('Diyarbakır, bin dokuz yüz altmışlar. Bir güvercin, yarım kalmış bir türkü.', 'Diyarbakır, the nineteen-sixties. One pigeon, one unfinished song.'),
 };
@@ -77,4 +79,5 @@ export const LOAD: Record<string, T> = {
   landmarks: T('Minare dört ayağına kalkıyor', 'The minaret stands on its four legs'),
   gardens: T('Hevsel yeşeriyor', 'Hevsel turns green'),
   kuslar: T('Kuşlar uyanıyor', 'The birds wake'),
+  isik: T('Işık taşa değiyor', 'Light touches the stone'),
 };

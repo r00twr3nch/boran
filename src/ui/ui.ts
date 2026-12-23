@@ -74,6 +74,15 @@ export class Loader {
   }
 }
 
+/** Ekran kartı bağlantısı koptuğunda çıkan perde: dünya yeniden kurulmalı, bunun yolu sayfayı yenilemek. */
+export function lostScreen(root: El) {
+  const el = h('div', 'pano', `<div class="ic"><h2>${tx(M.lost)}</h2><button class="geri">${tx(M.reload)}</button></div>`);
+  const b = el.querySelector('button')!;
+  b.addEventListener('click', () => location.reload());
+  root.append(el);
+  b.focus();
+}
+
 export type PromptKey = 'flap' | 'dive' | 'takla' | 'act' | 'steer';
 const KEYS: Record<PromptKey, { keyboard: string[]; gamepad: string[]; touch: string[] }> = {
   flap: { keyboard: ['Space'], gamepad: ['A'], touch: ['◆'] },

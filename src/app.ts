@@ -9,7 +9,7 @@ import { Stage } from './story/stage';
 import { Story } from './story/story';
 import { M, i18n, tx } from './ui/i18n';
 import { PhotoMode } from './ui/photo';
-import { Loader, UI } from './ui/ui';
+import { Loader, UI, lostScreen } from './ui/ui';
 
 /** Oyunun kurulumu: yükleme, menü, mola ve olayların sese bağlanması. */
 export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}) {
@@ -31,6 +31,13 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
   const s = save.data.settings;
   const tier = o.tier ?? (s.tier === 'auto' ? detectTier(r.getContext() as WebGL2RenderingContext) : s.tier);
   const g = new Game(canvas, r, tier, o.tex);
+  // yüklenen örgülerin işlemcide kopyası tutulmaz, pişmiş dokular da gider: kopan bağlam yeniden kurulamaz
+  canvas.addEventListener('webglcontextlost', () => {
+    g.stop();
+    g.input.unlock();
+    if (audio.ctx) void audio.ctx.suspend().catch(() => {});
+    lostScreen(root);
+  });
   const pause = () => new Promise<void>((ok) => setTimeout(ok, 0));
   let stage: Stage;
   try {
@@ -40,7 +47,7 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
       await pause();
     });
     stage = await Stage.create(g, async (f) => {
-      loader.set(0.9 + f * 0.09, 'kuslar');
+      loader.set(0.9 + f * 0.05, 'kuslar');
       await pause();
     });
   } catch (e) {
@@ -172,7 +179,10 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     if (audio.ctx) void (document.hidden ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {});
   });
 
-  // ilk kareler gölgelendirici derler: perde kapalıyken çiz
+  await g.prepare(async (f) => {
+    loader.set(0.95 + f * 0.05, 'isik');
+    await pause();
+  });
   story.menu();
   g.simulate(1 / 60);
   g.render();

@@ -110,6 +110,67 @@ export class Game {
     addEventListener('resize', () => this.resize());
   }
 
+  /**
+   * Perde kapalıyken her şeyi ekran kartına hazırlar: gölgelendiriciler derlenir, bütün örgüler yüklenir.
+   * Böylece fırtına, ateş ya da uzak bir mahalle ilk görüldüğünde oyun takılmaz.
+   */
+  async prepare(progress: (f: number) => Promise<void>) {
+    const { r, scene } = this;
+    const gate = new Gate(new THREE.Vector3(0, -900, 0), new THREE.Vector3(0, 0, 1), 1);
+    scene.add(gate.root);
+    const undo: (() => void)[] = [() => scene.remove(gate.root)];
+    const seen = new Set<THREE.BufferGeometry>();
+    // gizli ne varsa görünür olur, her örgüden tek üçgen çizilir
+    scene.traverse((o) => {
+      if (!o.visible) {
+        o.visible = true;
+        undo.push(() => (o.visible = false));
+      }
+      const m = o as THREE.InstancedMesh;
+      const geo = m.geometry;
+      if (!geo) return;
+      if (m.frustumCulled) {
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        m.frustumCulled = false;
+        undo.push(() => (m.frustumCulled = true));
+      }
+      if (m.isInstancedMesh) {
+        const n = m.count;
+        m.count = 1;
+        undo.push(() => (m.count = n));
+      }
+      if (seen.has(geo)) return;
+      seen.add(geo);
+      const { start, count } = geo.drawRange;
+      geo.setDrawRange(start, 3);
+      undo.push(() => geo.setDrawRange(start, count));
+      const ig = geo as THREE.InstancedBufferGeometry;
+      if (ig.isInstancedBufferGeometry) {
+        const n = ig.instanceCount;
+        ig.instanceCount = 1;
+        undo.push(() => (ig.instanceCount = n));
+      }
+    });
+    let ready = false;
+    void this.pipe.compile().then(() => (ready = true));
+    const t0 = performance.now();
+    while (!ready && performance.now() - t0 < 40000) {
+      const P = r.info.programs as unknown as { isReady(): boolean }[];
+      await progress((0.85 * P.filter((p) => p.isReady()).length) / P.length);
+      await new Promise((ok) => setTimeout(ok, 40));
+    }
+    await progress(0.9);
+    const p = this.pipe.post;
+    const { focus, aperture } = p;
+    p.focus = 5;
+    p.aperture = 0.4;
+    this.pipe.render(MOODS.sabah, this.focus, true, 0);
+    p.focus = focus;
+    p.aperture = aperture;
+    while (undo.length) undo.pop()!();
+    this.pipe.cut();
+  }
+
   resize() {
     const w = Math.max(1, innerWidth);
     const h = Math.max(1, innerHeight);
@@ -185,6 +246,10 @@ export class Game {
       this.frame(Math.min(raw / 1000, 1 / 18));
     };
     requestAnimationFrame(loop);
+  }
+
+  stop() {
+    this.running = false;
   }
 
   private tune(ms: number) {

@@ -13,6 +13,8 @@ scene.matrixWorldAutoUpdate = false;
 /** Tek üçgenle tam ekran gölgelendirici geçişi. */
 export class Pass {
   readonly mat: THREE.ShaderMaterial;
+  /** Derlenmeyi bekleyen geçişler */
+  static readonly fresh = new Set<Pass>();
   constructor(frag: string, uniforms: Record<string, THREE.IUniform>, defines: Record<string, string | number> = {}, blending: THREE.Blending = THREE.NoBlending) {
     this.mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -25,12 +27,21 @@ export class Pass {
       blending,
       toneMapped: false,
     });
+    Pass.fresh.add(this);
+  }
+  /** Çizmeden derletir; `target` çizileceği hedefle aynı türden olmalı. */
+  compile(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null) {
+    mesh.material = this.mat;
+    r.setRenderTarget(target);
+    Pass.fresh.delete(this);
+    return r.compileAsync(scene, cam);
   }
   get u() {
     return this.mat.uniforms;
   }
   render(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null, clear = false) {
     mesh.material = this.mat;
+    Pass.fresh.delete(this);
     r.setRenderTarget(target);
     const ac = r.autoClear;
     r.autoClear = clear;

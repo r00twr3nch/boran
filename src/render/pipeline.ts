@@ -344,6 +344,16 @@ export class Pipeline {
     return THREE.DataUtils.fromHalfFloat(b[0]);
   }
 
+  /** Bütün gölgelendiricileri sürücüye verir. Tarayıcı destekliyorsa koşut derlenirler; bitince çözülür. */
+  compile(): Promise<unknown> {
+    const { r } = this;
+    r.setRenderTarget(this.main);
+    const jobs: Promise<unknown>[] = [r.compileAsync(this.scene, this.cam), this.shadows.compile(this.casters)];
+    for (const p of [...Pass.fresh]) jobs.push(p.compile(r, p === this.pFinal ? null : this.full));
+    r.setRenderTarget(null);
+    return Promise.all(jobs);
+  }
+
   /** Sahne kesmesi: zamansal geçmişi sıfırla. */
   cut() {
     this.clouds?.cut();
