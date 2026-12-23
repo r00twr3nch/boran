@@ -119,21 +119,37 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
   const wake = () => void audio.unlock();
   for (const e of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(e, wake, { passive: true });
 
-  // --- uçuş olayları → ses, sarsıntı
+  // --- uçuş olayları → ses, sarsıntı, titreşim
   const p = g.player;
+  const el = g.input;
   p.onEvent = (e) => {
-    if (e.t === 'flap') audio.flap(0.5 + e.power * 0.5);
-    else if (e.t === 'takla') {
+    if (e.t === 'flap') {
+      audio.flap(0.5 + e.power * 0.5);
+      if (g.control) el.rumble(0, 0.08 + 0.1 * e.power, 50);
+    } else if (e.t === 'takla') {
       audio.play('whoosh', { g: 0.55, rate: 1.15 });
       audio.play('flap2', { g: 0.4, rate: 1.5, delay: 0.25 });
+      el.rumble(0.15, 0.55, 280);
     } else if (e.t === 'bump') {
       audio.play('carp', { g: Math.min(0.8, 0.2 + e.v * 0.03) });
       g.rig.bump(Math.min(1, e.v * 0.05));
-    } else if (e.t === 'graze') audio.play('whoosh', { g: 0.16 + 0.14 * e.v, rate: 1.4 });
-    else if (e.t === 'splash') audio.play('cirpi', { g: 0.5 });
-    else if (e.t === 'land') audio.play('flap3', { g: 0.35, rate: 0.8 });
-    else if (e.t === 'takeoff') audio.play('kanat', { g: 0.4, rate: 1.1, dur: 0.6 });
-    else if (e.t === 'current') audio.play('whoosh', { g: 0.4, rate: 0.7 });
+      el.rumble(0.3 + e.v * 0.04, 0.5, 210);
+    } else if (e.t === 'graze') {
+      audio.play('whoosh', { g: 0.16 + 0.14 * e.v, rate: 1.4 });
+      el.rumble(0.05, 0.35, 90);
+    } else if (e.t === 'splash') {
+      audio.play('cirpi', { g: 0.5 });
+      el.rumble(0.1, 0.4, 120);
+    } else if (e.t === 'land') {
+      audio.play('flap3', { g: 0.35, rate: 0.8 });
+      el.rumble(0.36, 0.2, 90);
+    } else if (e.t === 'takeoff') {
+      audio.play('kanat', { g: 0.4, rate: 1.1, dur: 0.6 });
+      el.rumble(0.1, 0.36, 110);
+    } else if (e.t === 'current') {
+      audio.play('whoosh', { g: 0.4, rate: 0.7 });
+      el.rumble(0, 0.4, 340);
+    }
   };
   g.life.flock.onScare = (at, n) => audio.play('kanat', { g: Math.min(0.9, 0.3 + n * 0.08), at, ref: 9, rev: 0.2 });
   g.life.herds.onSound = (tur, at, alarm) => {
@@ -148,7 +164,10 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     } else if (tur === 'esek' && (alarm > 0.3 || k < 0.05)) audio.play('anir', { g: 0.42, rate: 0.94 + Math.random() * 0.12, at, ref: 14, rev: 0.25 });
     else if (tur === 'manda' && k < 0.2) audio.play('mele', { g: 0.4, rate: 0.36 + Math.random() * 0.05, at, ref: 14, rev: 0.25 });
   };
-  g.storm.onThunder = (d, near) => audio.play(near > 0.6 ? 'gok1' : 'gok2', { g: 0.4 + near * 0.6, delay: d, rate: 0.9 + Math.random() * 0.2, rev: 0.3 });
+  g.storm.onThunder = (d, near) => {
+    audio.play(near > 0.6 ? 'gok1' : 'gok2', { g: 0.4 + near * 0.6, delay: d, rate: 0.9 + Math.random() * 0.2, rev: 0.3 });
+    if (near > 0.3) setTimeout(() => !g.paused && g.input.rumble(near * 0.9, near * 0.4, 520), d * 1000);
+  };
 
   // --- konma ipucu, mola
   let landTip = false;

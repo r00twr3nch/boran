@@ -217,6 +217,7 @@ export class Game {
   }
   addGate(g: Gate) {
     this.gates.push(g);
+    g.onPass = () => this.input.rumble(0.1, 0.45, 130);
     this.scene.add(g.root);
     return g;
   }

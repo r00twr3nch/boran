@@ -14,6 +14,7 @@ export class Input {
   device: 'keyboard' | 'gamepad' | 'touch' = 'keyboard';
   sensitivity = 1;
   invertY = false;
+  rumbleOn = true;
   enabled = true;
   locked = false;
   /** Fare kilidi verilmeyen çerçevelerde imlecin ekrandaki yeri çubuk yerine geçer. */
@@ -161,6 +162,23 @@ export class Input {
     if (name === 'flap') this.touchFlap = down;
     else if (name === 'dive') this.touchDive = down;
     else if (down) this.pressed.add(name === 'takla' ? 'KeyF' : name === 'act' ? 'KeyE' : 'Escape');
+  }
+  private rumbleT = 0;
+  private rumbleK = 0;
+  /** Elde hissedilen titreşim: oyun kolunda ağır ve hafif motor (0..1), telefonda kısa dokunuş. */
+  rumble(strong: number, weak: number, ms: number) {
+    if (!this.rumbleOn || this.device === 'keyboard') return;
+    const k = Math.max(strong, weak);
+    const now = performance.now();
+    if (now < this.rumbleT && k < this.rumbleK) return; // hafif titreşim ağırını kesmesin
+    this.rumbleT = now + ms;
+    this.rumbleK = k;
+    if (this.device === 'touch') {
+      if (k >= 0.35) navigator.vibrate?.(Math.round(ms * 0.2));
+      return;
+    }
+    const pad = (navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+    pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) }).catch(() => {});
   }
   get stick() {
     const s = this.touchStick;

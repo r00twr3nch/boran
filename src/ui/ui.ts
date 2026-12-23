@@ -502,6 +502,7 @@ export class UI {
     row(M.sens, slide(0.3, 2.5, s.sens, (v) => (s.sens = v)));
     row(M.invert, pick<boolean>([[false, M.off], [true, M.on]], s.invertY, (v) => (s.invertY = v)));
     row(M.shake, pick<boolean>([[true, M.on], [false, M.off]], s.shake, (v) => (s.shake = v)));
+    row(M.rumble, pick<boolean>([[true, M.on], [false, M.off]], s.rumble, (v) => { s.rumble = v; this.g.input.rumbleOn = v; this.g.input.rumble(0.4, 0.4, 160); }));
     this.open(M.settings, back, box, h('p', 'not', tx(M.qualityNote)));
   }
   applySettings() {
@@ -512,6 +513,7 @@ export class UI {
     this.g.input.sensitivity = s.sens;
     this.g.input.invertY = s.invertY;
     this.g.rig.shakeOn = s.shake;
+    this.g.input.rumbleOn = s.rumble;
   }
 
   // ------------------------------------------------------------------ dokunmatik

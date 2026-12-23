@@ -11,7 +11,7 @@ describe('kayıt', () => {
     d.chapter = 3;
     d.done = true;
     d.towers = [2, 9, 41];
-    d.settings = { tier: 'high', sens: 1.4, invertY: true, volume: 0.3, music: 0, sfx: 0.5, shake: false, lang: 'en' };
+    d.settings = { tier: 'high', sens: 1.4, invertY: true, volume: 0.3, music: 0, sfx: 0.5, shake: false, rumble: false, lang: 'en' };
     expect(parseSave(JSON.stringify(d))).toEqual(d);
   });
   it('sınır dışı değerleri kırpar, tek bozuk alan ötekileri götürmez', () => {

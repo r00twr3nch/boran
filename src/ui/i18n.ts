@@ -46,6 +46,7 @@ export const M = {
   music: T('Müzik', 'Music'),
   sfx: T('Efektler', 'Effects'),
   shake: T('Kamera sarsıntısı', 'Camera shake'),
+  rumble: T('Titreşim', 'Vibration'),
   lang: T('Dil', 'Language'),
   on: T('Açık', 'On'),
   off: T('Kapalı', 'Off'),

@@ -50,8 +50,10 @@ export class Gate {
     if (this.passed || Number.isNaN(was) || Math.sign(was) === Math.sign(s) || Math.abs(s - was) > 8) return false;
     return d.addScaledVector(this.n, -s).length() < this.r * 1.12;
   }
+  onPass: () => void = () => {};
   pass(fx: Particles, color: [number, number, number] = [1.0, 0.62, 0.25]) {
     this.passed = true;
+    this.onPass();
     const u = new THREE.Vector3(0, 1, 0).cross(this.n).normalize();
     const v = this.n.clone().cross(u);
     for (let i = 0; i < 26; i++) {

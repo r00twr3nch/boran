@@ -10,6 +10,7 @@ export interface Settings {
   music: number;
   sfx: number;
   shake: boolean;
+  rumble: boolean;
   lang: Lang | null;
 }
 export interface SaveData {
@@ -27,7 +28,7 @@ export interface SaveData {
   settings: Settings;
 }
 const KEY = 'boran.kayit';
-export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], places: [], best: {}, settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, lang: null } });
+export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], places: [], best: {}, settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, rumble: true, lang: null } });
 
 const num = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
 /** Bozuk ya da eski kayıt oyunu kilitlememeli: her alan ayrı ayrı doğrulanır. */
@@ -56,6 +57,7 @@ export function parseSave(raw: string | null, chapters = 7): SaveData {
   t.sfx = num(s.sfx, 0, 1, 1);
   t.invertY = s.invertY === true;
   t.shake = s.shake !== false;
+  t.rumble = s.rumble !== false;
   t.lang = s.lang === 'tr' || s.lang === 'en' ? s.lang : null;
   return d;
 }
