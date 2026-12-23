@@ -4,10 +4,11 @@ import { Gate, Stream } from '../fx/gates';
 import { shots, type Shot } from '../game/camera';
 import { T } from '../ui/i18n';
 import { PLACES, WATER_Y, riverAt } from '../world/layout';
+import type { V3 } from '../world/builder';
 import type { Boid } from '../life/flock';
 import { CHAPTERS, NAMES } from './script';
 import { glide, type Ctx } from './ctx';
-import { V, riverPoint } from './stage';
+import { BOGAZ, V, riverPoint } from './stage';
 
 export type Chapter = (c: Ctx) => Promise<void>;
 const place = (id: keyof typeof PLACES): T => ({ tr: PLACES[id].tr, en: PLACES[id].en });
@@ -969,14 +970,36 @@ const boran: Chapter = async (c) => {
   R.speed = 0;
   R.lit = 1;
   R.root.visible = true;
-  c.defer(() => { R.root.visible = false; st.clearRocks(); });
+  c.defer(() => { R.root.visible = false; st.showRocks(false); });
   void c.call('zelal', T('Nehirde bir ışık var! Fener! Babam o! Kayalıklardan geçir onu!', 'There’s a light on the river! A lantern! It’s Father! Guide him through the rocks!'));
   c.ui.objective(T('Dicle’de babanın fenerini bul', 'Find the lantern on the Tigris'));
-  const lanes = [[-196, 12], [-140, -13], [-84, 12], [-30, -12], [26, 14], [82, -12], [138, 10]] as const;
-  st.buildRocks(lanes.flatMap(([z, l]) => [{ z, lat: -l * 0.9 }, { z: z + 7, lat: -l * 1.9 }, { z: z - 5, lat: -l * 0.15 }]));
+  const lanes = BOGAZ;
+  st.showRocks(true);
   await c.go(R.pos, T('Fener', 'Lantern'), 20);
+  // --- Boran fenerin koluna konar; Haydar kurdeleyi tanır
+  const kol = V();
+  const seat = () => kol.set(1.0, 2.455, -1.62).applyMatrix4(R.root.matrix);
+  const salda = (p: V3, l: V3, fov: number): Shot => (t, o) => {
+    o.p.set(p[0], p[1] + t * 0.012, p[2]).applyMatrix4(R.root.matrix);
+    o.l.set(...l).applyMatrix4(R.root.matrix);
+    o.fov = fov - Math.min(2, t * 0.3);
+    o.focus = o.p.distanceTo(o.l);
+    o.aperture = 0.35;
+    o.fill = 0.5;
+  };
   R.haydar.look = f.pos;
-  void c.call('haydar', T('O kurdele… Zelal’in kuşu! Önüme düş aslanım, seni izliyorum!', 'That ribbon… Zelal’s bird! Fly ahead of me, brave one, I’ll follow!'));
+  await c.scene(async () => {
+    g.player.land(seat().clone(), -R.yaw + Math.PI);
+    c.shot(salda([-0.5, 2.62, 0.75], [0.96, 2.42, -1.62], 34));
+    await c.until(() => f.perched);
+    c.every(() => f.perched && void f.pos.copy(seat()));
+    await c.wait(1.1);
+    await c.say('haydar', T('O kurdele… Zelal’in kuşu! Önüme düş aslanım, seni izliyorum!', 'That ribbon… Zelal’s bird! Fly ahead of me, brave one, I’ll follow!'), { shot: salda([-0.62, 2.28, -1.05], [0.2, 2.0, 0.9], 32) });
+  }, { leave: true });
+  c.sit(seat(), R.yaw);
+  c.free();
+  c.prompt('flap', T('Havalan', 'Take off'));
+  void c.until(() => !f.perched).then(() => c.prompt(null)).catch(() => {});
   // --- kılavuzluk
   let gi = 0;
   const wayT = T('Keleğin önünden uç, güvenli yolu göster', 'Fly ahead of the raft and show the safe way');
@@ -985,7 +1008,7 @@ const boran: Chapter = async (c) => {
     // kelek, kuşun gösterdiği son geçide kadar hızlanır; geride kalırsa bekler
     const wantZ = gi >= lanes.length ? 260 : (gi ? lanes[gi - 1][0] : -262) + 38;
     const gap = wantZ - R.z;
-    R.speed = damp(R.speed, clamp(gap * 0.3, 1.2, 11), 1.2, dt);
+    R.speed = damp(R.speed, f.perched ? 0.6 : clamp(gap * 0.3, 1.2, 11), 1.2, dt);
     let l = 0;
     for (const [z, x] of lanes) if (R.z < z + 12) { l = R.z > z - 46 ? x : 0; break; }
     R.latWant = l;

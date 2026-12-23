@@ -4,6 +4,8 @@ import type { Reflection } from '../render/pipeline';
 import { REGION, type Terrain } from './terrain';
 import { RIVER_F, WATER_Y } from './layout';
 
+const NP = 12;
+
 /** Dicle: akıntıyla iki evrede taşınan dalga eğimi, bükülen düzlemsel yansıma, güneş parıltısı, derinliğe göre renk, köpük. */
 export class Water {
   readonly mesh: THREE.Mesh;
@@ -11,6 +13,11 @@ export class Water {
   /** Kuşun bıraktığı halkalar: xy konum, z doğuş anı, w şiddet */
   private ripples: THREE.Vector4[] = Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -100, 0));
   private ri = 0;
+  /** Akıntıyı bölen her şey: köprü ayakları ve kayalar. Kameraya en yakın NP tanesi çizilir. */
+  readonly engel: { x: number; z: number; r: number; on: boolean; kaya?: boolean }[];
+  private secim: THREE.Vector4[];
+  private sal = new THREE.Vector4(1e6, 0, 1, 0);
+  private isik = new THREE.Vector4();
 
   constructor(terrain: Terrain, refl: Reflection, bridge: { x: number; z: number; r: number }[], taps: number) {
     const pos: number[] = [];
@@ -41,6 +48,8 @@ export class Water {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4));
     g.setIndex(idx);
+    this.engel = bridge.map((b) => ({ ...b, on: true }));
+    this.secim = Array.from({ length: NP }, () => new THREE.Vector4(1e6, 0, 1, 0));
     this.mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       transparent: true,
@@ -52,15 +61,18 @@ export class Water {
         uHasRefl: { value: 0 },
         tHeight: { value: terrain.heightTex },
         uRip: { value: this.ripples },
-        uPiers: { value: bridge.map((b) => new THREE.Vector4(b.x, b.z, b.r, 0)) },
+        uPiers: { value: this.secim },
+        uSal: { value: this.sal },
+        uSalV: { value: 0 },
+        uFener: { value: this.isik },
       },
-      defines: { NP: Math.max(1, bridge.length), TAPS: taps },
+      defines: { NP, TAPS: taps },
       vertexShader: `in vec4 aFlow; out vec3 vW; out vec4 vF; void main(){ vW=(modelMatrix*vec4(position,1.0)).xyz; vF=aFlow; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.0); }`,
       fragmentShader: /* glsl */ `
         precision highp sampler2DShadow;
         in vec3 vW; in vec4 vF; layout(location=0) out vec4 outColor;
         ${GLSL_COMMON}
-        uniform sampler2D uWave; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uHasRefl; uniform sampler2D tHeight; uniform vec4 uRip[16]; uniform vec4 uPiers[NP];
+        uniform sampler2D uWave; uniform sampler2D tRefl; uniform mat4 uReflM; uniform float uHasRefl; uniform sampler2D tHeight; uniform vec4 uRip[16]; uniform vec4 uPiers[NP]; uniform vec4 uSal; uniform float uSalV; uniform vec4 uFener;
         float H(vec2 p){ vec2 uv=((p-vec2(${REGION.x0}.0,${REGION.z0}.0))/${REGION.step}.0+0.5)/vec2(textureSize(tHeight,0)); return texture(tHeight,clamp(uv,0.0,1.0)).r; }
         // bir dalga katı: döşeme boyu L, dönüş r, rüzgârla ilerleyiş c. s: görünen eğim, v: piksele sığmayan eğimin karesi, h: yükseklik
         void kat(vec2 p,float L,vec2 r,float c,float w,inout vec2 s,inout float v,inout float h){
@@ -90,8 +102,14 @@ export class Water {
           // iz halkaları
           float foamR=0.0;
           for(int i=0;i<16;i++){ vec4 r=uRip[i]; float t=uTime-r.z; if(t<0.0||t>3.2) continue; vec2 d=vW.xz-r.xy; float l=length(d); float R=t*1.9+0.12; float a=exp(-pow((l-R)*3.2,2.0))*exp(-t*1.5)*r.w; s+=d/max(l,0.05)*a*sin((l-R)*11.0)*0.9; foamR+=exp(-l*l*3.0/(0.15+t*0.5))*exp(-t*2.6)*r.w; }
-          // köprü ayağı girdapları
-          float wake=0.0; for(int i=0;i<NP;i++){ vec2 d=vW.xz-uPiers[i].xy; float al=dot(d,fl), ac=dot(d,vec2(-fl.y,fl.x)); if(al>-5.0&&al<34.0&&abs(ac)<9.0){ float ww=uPiers[i].z*(0.7+al*0.045); wake+=exp(-pow(abs(abs(ac)-ww)*1.1,2.0))*exp(-max(al,0.0)*0.075)*smoothstep(-5.0,-1.5,al); } }
+          // köprü ayağı ve kaya girdapları: önünde kabaran köpük, ardında iki kol
+          float wake=0.0; for(int i=0;i<NP;i++){ vec4 e=uPiers[i]; float ky=step(1.5,e.w), gu=e.w-2.0*ky; vec2 d=vW.xz-e.xy; float al=dot(d,fl), ac=dot(d,vec2(-fl.y,fl.x)); if(al>-e.z-3.0&&al<34.0&&abs(ac)<e.z+7.0){ float ww=e.z*(0.7+al*0.045);
+            wake+=(exp(-pow(abs(abs(ac)-ww)*1.1,2.0))*exp(-max(al,0.0)*0.075)*smoothstep(-5.0,-1.5,al)+exp(-pow((length(d)-e.z)*1.5,2.0))*(0.45+0.4*smoothstep(0.5*e.z,-e.z,al))*ky)*gu*mix(1.0,mix(0.26,1.0,uWind.w),ky);
+            s+=vec2(-fl.y,fl.x)*sign(ac)*exp(-pow((abs(ac)-ww)*0.8,2.0))*smoothstep(-2.0,1.0,al)*exp(-max(al,0.0)*0.09)*sin(al*2.1-uTime*3.0)*0.10*ky*gu; } }
+          // kelek: altında gölge, kenarında köpük, ardında açılan iz
+          float kg=0.0; { vec2 d=vW.xz-uSal.xy; if(dot(d,d)<1600.0){ vec2 q=vec2(dot(d,vec2(uSal.z,-uSal.w)),dot(d,vec2(uSal.w,uSal.z))), e=abs(q)-vec2(1.42,2.0); float b=length(max(e,0.0))+min(max(e.x,e.y),0.0);
+            kg=1.0-smoothstep(-0.25,0.85,b); float al=q.y-1.2; wake+=exp(-pow((b-0.10)*4.2,2.0))*(0.35+0.75*uSalV*smoothstep(0.5,-2.2,q.y));
+            if(al>0.0){ float kol=exp(-pow((abs(q.x)-1.2-al*0.20)*1.5/(1.0+al*0.07),2.0))*exp(-al*0.13); wake+=kol*uSalV*0.85; s+=vec2(uSal.z,-uSal.w)*sign(q.x)*kol*uSalV*0.22; } } }
           vec3 N=normalize(vec3(-s.x,1.0,-s.y)); float nv=max(dot(N,V),0.03), sg=sqrt(v*0.5);
           // pürüzlü yüzeyin ortalama Fresnel'i (Bruneton)
           float F=0.02+0.98*pow(1.0-nv,5.0*exp(-2.69*sg))/(1.0+22.7*pow(sg,1.5));
@@ -118,6 +136,11 @@ export class Water {
           float shore=smoothstep(0.55,0.05,depth); float rap=smoothstep(1.5,0.5,depth)*vF.z*0.55, tepe=uWind.w*smoothstep(0.10,0.26,h)*0.8;
           float fo=clamp((shore*0.55+wake*0.95+rap*0.55+uWind.w*0.12+tepe)*smoothstep(0.46,0.80,fn+wake*0.25)+foamR*0.8,0.0,1.0);
           vec3 col=mix(body,refl,F)+spec*(1.0-fo); col=mix(col,vec3(0.72,0.70,0.64)*(sun*0.32+amb*1.1),fo*0.82);
+          col*=1.0-0.72*kg*(1.0-fo*0.6);
+          // keleğin feneri: suda ılık bir göl ve bakana uzanan kırık yol
+          if(uFener.w>0.001){ vec3 L=uFener.xyz-vW; float d2=dot(L,L); vec3 l=L*inversesqrt(d2); float at=uFener.w*smoothstep(3600.0,300.0,d2)/(1.0+d2);
+            vec3 Hl=normalize(V+l); vec2 dl=s+Hl.xz/max(Hl.y,0.06); float g2=exp(-dot(dl,dl)/(2.0*(s2+0.004)))/(6.2832*(s2+0.004)); float fl2=0.02+0.98*pow(1.0-max(dot(V,Hl),0.0),5.0);
+            col+=vec3(1.0,0.46,0.14)*at*((vec3(0.034,0.030,0.020)+fo*0.075)*l.y+min(g2*fl2/max(nv*4.0,0.5),9.0)*0.8)*(1.0-0.8*kg); }
           col+=uFlash*vec3(0.5,0.6,0.9)*F*0.4;
           float a=clamp(1.0-exp(-depth*3.4)+F*0.4+fo,0.0,1.0)*smoothstep(0.0,0.05,depth+0.01);
           outColor=vec4(aerial(col,cameraPosition,vW),a);
@@ -132,7 +155,30 @@ export class Water {
     this.ripples[this.ri].set(x, z, U.uTime.value, s);
     this.ri = (this.ri + 1) % 16;
   }
-  update(refl: Reflection) {
+  /** Keleğin yeri, dönüşü ve hızı; suda gölge, köpük ve iz bırakır. */
+  raft(x: number, z: number, yaw: number, speed: number) {
+    this.sal.set(x, z, Math.cos(yaw), Math.sin(yaw));
+    this.mat.uniforms.uSalV.value = Math.min(speed / 6, 1);
+  }
+  lamp(p: THREE.Vector3 | null, k = 0) {
+    this.isik.set(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, k);
+  }
+  private sira: { e: Water['engel'][number]; d: number }[] = [];
+  /** Kameraya en yakın engeller; sınıra yaklaşanın izi silinerek çekilir. */
+  private sec(cam: THREE.Vector3) {
+    const S = this.sira;
+    S.length = 0;
+    for (const e of this.engel) if (e.on) S.push({ e, d: Math.hypot(e.x - cam.x, e.z - cam.z) });
+    S.sort((a, b) => a.d - b.d);
+    const far = S[NP]?.d ?? 1e9;
+    this.secim.forEach((v, i) => {
+      const s = S[i];
+      if (s) v.set(s.e.x, s.e.z, s.e.r, Math.min(1, Math.max(0, (1 - s.d / far) * 5)) + (s.e.kaya ? 2 : 0));
+      else v.set(1e6, 0, 1, 0);
+    });
+  }
+  update(refl: Reflection, cam: THREE.Vector3) {
+    this.sec(cam);
     this.mat.uniforms.uHasRefl.value = refl.active ? 1 : 0;
     this.mat.uniforms.tRefl.value = refl.rt.texture;
   }

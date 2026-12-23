@@ -5,6 +5,7 @@ import { CAM, DESEN, DUZ, MeshBuilder, type RGB, type V3 } from './builder';
 import type { TreeSpot } from './city';
 import type { Collision } from './collision';
 import { c2, dizi, fener, kilim, laundry, minder, rope } from './dam';
+import { kaya } from './kelek';
 import { PLACES, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
 import { type Field, cropOf, fields, parcel } from './parcel';
 import type { Terrain } from './terrain';
@@ -71,6 +72,46 @@ export class Kirsal {
     this.karpuzlar();
     for (const f of open) this.tarla(f);
     for (const e of F.edges) this.sinir(e);
+    this.nehir();
+  }
+
+  /** Kıyıda, sığda yatan bazalt öbekleri: su onların ardında köpürür. Kendi rastgele dizisi vardır. */
+  readonly kayalar: { x: number; z: number; r: number }[] = [];
+  private nehir() {
+    const r = new Rng(9091);
+    let side = 1;
+    let acc = 0;
+    let next = 30;
+    for (let i = 1; i < RIVER_F.length; i++) {
+      const [a, b] = [RIVER_F[i - 1], RIVER_F[i]];
+      if (b[1] < -1050 || b[1] > 1840) continue;
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      acc += l;
+      if (acc < next) continue;
+      acc = 0;
+      next = r.range(24, 78);
+      if (r.chance(0.62)) side = -side;
+      const lat = side * (b[2] - r.range(1.5, 10));
+      const x = b[0] - ((b[1] - a[1]) / l) * lat;
+      const z = b[1] + ((b[0] - a[0]) / l) * lat;
+      const R = r.range(0.85, 2.3);
+      const n = r.int(1, 3);
+      const turn = r.range(0, 6.28);
+      // köprünün gözleri, mandaların sığı ve Bekir Emmi'nin kıyısı boş kalır
+      if ([[PLACES.kopru.x, PLACES.kopru.z, 75], [605, 562, 48], [266, 914, 30]].some(([px, pz, d]) => Math.hypot(px - x, pz - z) < d)) continue;
+      const koy = (px: number, pz: number, q: number, seed: number, m: number) => {
+        const y = Math.max(WATER_Y, this.t.height(px, pz) - 0.12);
+        kaya(this.at(px, pz), seed, px, pz, q, y, m);
+        this.col.sphere(px, y - q * 0.16, pz, q * 1.08);
+        if (y < WATER_Y + 0.15 && q > 0.6) this.kayalar.push({ x: px, z: pz, r: q * 1.12 });
+      };
+      koy(x, z, R, 200 + i, 10);
+      for (let k = 0; k < n; k++) {
+        const t = turn + k * 2.3;
+        const e = R * (1.45 + k * 0.5);
+        koy(x + Math.cos(t) * e, z + Math.sin(t) * e, R * (0.52 - k * 0.12), 400 + i * 4 + k, k ? 5 : 6);
+      }
+    }
   }
 
   /** Ovada, şehirden ve vadiden uzak, düze yakın yer mi? */

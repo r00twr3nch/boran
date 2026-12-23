@@ -474,6 +474,9 @@ export class Person {
     this.add(this.neck, part(f, [-0.085, -0.13, 0.0], [0.085, 0.115, 0.125], 0.0052, L.hair, 5));
   }
 
+  /** Tutulan küreğin kabzası, gövde ekseninde */
+  grip: { R: THREE.Vector3; L: THREE.Vector3; lean: number; twist: number } | null = null;
+
   /** Dünya uzayında baş konumu (kamera ve altyazı işareti için). */
   headPos(out = V()) {
     return this.neck.localToWorld(out.set(0, 0.11, 0.03));
@@ -585,10 +588,16 @@ export class Person {
         T.L.set(0.055, 0.25, 0.25);
         T.headPitch = 0.24;
         break;
-      case 'pole':
-        T.R.set(-0.05, 0.52 + Math.sin(t * 1.3) * 0.06, 0.33);
-        T.L.set(0.02, 0.24 + Math.sin(t * 1.3) * 0.06, 0.32);
-        T.lean = 0.08 + Math.sin(t * 1.3) * 0.05;
+      case 'pole': // kürek: eller kabzanın bu karedeki yerine gider
+        if (this.grip) {
+          T.R.copy(this.grip.R);
+          T.L.copy(this.grip.L);
+          T.lean = this.grip.lean;
+          T.twist = this.grip.twist;
+          T.eR.set(-0.75, -0.6, -0.2);
+          T.eL.set(0.75, -0.6, -0.2);
+          fast = 60;
+        }
         break;
       case 'sing': // el kulakta: dengbêj duruşu
         T.R.set(-0.125, 0.665, 0.045);

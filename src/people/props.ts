@@ -76,47 +76,10 @@ export function mey() {
   };
   return part(f, [-0.02, -0.02, -0.08], [0.02, 0.02, 0.29], 0.0052, (p) => (p.z < 0 ? [0.52, 0.4, 0.2, 6] : [0.24, 0.1, 0.04, 6]));
 }
-/** Gemici feneri */
-export function lantern() {
-  const g = new THREE.Group();
-  const f: Sdf = (x, y, z) => {
-    const r = Math.hypot(x, z);
-    let d = smax(r - 0.052, Math.abs(y - 0.018) - 0.018, 0.006);
-    d = Math.min(d, smax(r - 0.046 + Math.max(0, y - 0.16) * 0.9, Math.abs(y - 0.18) - 0.022, 0.006));
-    for (let i = 0; i < 4; i++) d = Math.min(d, limb(x, y, z, [Math.cos((i * TAU) / 4) * 0.045, 0.03, Math.sin((i * TAU) / 4) * 0.045], [Math.cos((i * TAU) / 4) * 0.04, 0.17, Math.sin((i * TAU) / 4) * 0.04], 0.0035, 0.0035));
-    const q = Math.hypot(Math.hypot(x, y - 0.2) - 0.055, z) - 0.0035;
-    return Math.min(d, y > 0.19 ? q : 1);
-  };
-  g.add(part(f, [-0.07, -0.01, -0.07], [0.07, 0.27, 0.07], 0.0062, [0.16, 0.12, 0.08], 7));
-  const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.12, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.75, 0.25) }));
-  gl.position.y = 0.095;
-  g.add(gl);
-  return g;
-}
 /** Minder ve kilim */
 export function cushion(col: C3 = [0.34, 0.05, 0.05], r = 0.42) {
   const f: Sdf = (x, y, z) => boxSdf(x, y, z, 0, 0.075, 0, r, 0.075, r * 0.85, 0.07) + Math.sin(x * 22) * Math.sin(z * 22) * 0.004;
   return part(f, [-r - 0.03, -0.02, -r], [r + 0.03, 0.18, r], 0.022, col, 3);
-}
-/**
- * Kelek: şişirilmiş tulumların üstüne bağlanmış kavak sırıkları. Dicle'nin binlerce yıllık salı.
- */
-export function kelek() {
-  const f: Sdf = (x, y, z) => {
-    let d = 1;
-    for (let i = -3; i <= 3; i++) d = Math.min(d, limb(x, y, z, [i * 0.42, 0.34 + (i % 2) * 0.012, -1.75], [i * 0.42 + 0.03, 0.34, 1.75], 0.052, 0.045));
-    for (let i = -4; i <= 4; i++) d = Math.min(d, limb(x, y, z, [-1.42, 0.43, i * 0.4 + 0.02], [1.42, 0.43, i * 0.4], 0.042, 0.05));
-    return d + Math.sin(x * 31 + z * 23) * 0.002;
-  };
-  const g = new THREE.Group();
-  g.add(part(f, [-1.55, 0.22, -1.86], [1.55, 0.52, 1.86], 0.031, [0.34, 0.24, 0.13], 6));
-  const skins: Sdf = (x, y, z) => {
-    const gx = Math.max(-1, Math.min(1, Math.round(x / 0.92)));
-    const gz = Math.max(-1.5, Math.min(1.5, Math.round(z / 0.86 - 0.5) + 0.5));
-    return ellipsoid(x, y, z, gx * 0.92, 0.1, gz * 0.86, 0.4, 0.21, 0.35) + Math.sin(x * 17 + z * 13) * 0.006;
-  };
-  g.add(part(skins, [-1.4, -0.14, -1.72], [1.4, 0.34, 1.72], 0.045, [0.17, 0.095, 0.05], 0));
-  return g;
 }
 
 /** Kişiye işine göre eşya verir. */

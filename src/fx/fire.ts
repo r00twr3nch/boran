@@ -124,4 +124,10 @@ export class Lamps {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 15;
   }
+  /** Tek fenerli haleyi taşır (kelek). */
+  move(p: THREE.Vector3) {
+    const a = this.mesh.geometry.attributes.aP as THREE.InstancedBufferAttribute;
+    a.setXYZ(0, p.x, p.y, p.z);
+    a.needsUpdate = true;
+  }
 }

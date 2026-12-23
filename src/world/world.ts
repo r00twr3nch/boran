@@ -81,6 +81,7 @@ export class World {
       this.root.add(this.grass.mesh);
     }
     this.water = new Water(this.terrain, refl, this.marks.piers, this.q.tier === 'low' ? 1 : this.q.tier === 'medium' ? 3 : 5);
+    this.water.engel.push(...this.kirsal.kayalar.map((k) => ({ ...k, on: true, kaya: true })));
     this.root.add(this.water.mesh);
     await tick(0.95, 'gardens');
   }
@@ -97,6 +98,14 @@ export class World {
     m.layers.enable(LAYER.REFLECT);
     this.casters.push(m);
     this.root.add(m);
+    return m;
+  }
+  /** Hareketli eşya: yapı malzemesiyle çizilir, yerini sahibi belirler. */
+  prop(b: MeshBuilder) {
+    const m = new THREE.Mesh(release(b.geometry()), this.stone);
+    m.userData.depth = this.depth;
+    for (const l of [LAYER.SHADOW_NEAR, LAYER.SHADOW_MID, LAYER.REFLECT]) m.layers.enable(l);
+    this.casters.push(m);
     return m;
   }
   /** Sur dışındaki yapılar: uzakta aynı örgünün yalnız ana gövdesi çizilir. */

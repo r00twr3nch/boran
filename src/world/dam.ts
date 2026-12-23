@@ -326,10 +326,10 @@ export function kilim(mb: MeshBuilder, x0: number, z0: number, x1: number, z1: n
 }
 
 /** Gemici feneri: kapaklı demir gövde, içi gece yanan cam. (x, y, z) camın altı */
-export function fener(mb: MeshBuilder, x: number, y: number, z: number, s = 1) {
+export function fener(mb: MeshBuilder, x: number, y: number, z: number, s = 1, cam = true) {
   const D: RGB = [0.62, 0.56, 0.5];
   mb.push(x, y, z, 0, s, s, s);
-  mb.lathe(0, 0, [[0.066, 0], [0.092, 0.06], [0.092, 0.15], [0.06, 0.22]], 8, DUZ, { tint: [1.9, 1.3, 0.5], glow: 0.9 });
+  if (cam) mb.lathe(0, 0, [[0.066, 0], [0.092, 0.06], [0.092, 0.15], [0.06, 0.22]], 8, DUZ, { tint: [1.9, 1.3, 0.5], glow: 0.9 });
   mb.detail(() => {
     mb.lathe(0, 0, [[0.02, -0.05], [0.105, -0.045], [0.11, -0.01], [0.085, 0.004], [0.066, 0.004]], 8, METAL, { tint: D });
     mb.lathe(0, 0, [[0.066, 0.215], [0.115, 0.215], [0.118, 0.228], [0.055, 0.28], [0.05, 0.31], [0.068, 0.32], [0.03, 0.35], [0.004, 0.352]], 8, METAL, { tint: D });

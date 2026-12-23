@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { Bird } from '../bird/bird';
-import { clamp, damp, lerp, noise2, smooth } from '../core/math';
+import { clamp, damp, lerp, smooth } from '../core/math';
+import { Lamps } from '../fx/fire';
 import type { Game } from '../game/game';
 import { TONE, type Boid } from '../life/flock';
 import { LAYER } from '../render/shared';
 import { Person, clothMesh, part, type Act, type PersonId } from '../people/people';
-import { cushion, equip, hoe, kelek, lantern, saz, stool } from '../people/props';
+import { cushion, equip, hoe, saz, stool } from '../people/props';
 import { ellipsoid, limb, type Sdf } from '../render/sdf';
+import { MeshBuilder } from '../world/builder';
+import { FENER, GUVERTE, ISKARMOZ, KUREK, fenerCami, kaya, kelek, kurek } from '../world/kelek';
 import { PLACES, RIVER_F, WATER_Y, riverAt } from '../world/layout';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -25,6 +28,9 @@ function melon() {
   return g;
 }
 
+/** Kelek kılavuzluğunun geçitleri: [z, geçilecek yan]; kayalar öbür yandadır. */
+export const BOGAZ = [[-196, 12], [-140, -13], [-84, 12], [-30, -12], [26, 14], [82, -12], [138, 10]] as const;
+
 /** Nehir boyunca konum: u örnek dizisi üstünde (m cinsinden z tekdüze) */
 export function riverPoint(z: number, lat = 0, out = V()): { p: THREE.Vector3; yaw: number; w: number } {
   let i = 0;
@@ -39,64 +45,126 @@ export function riverPoint(z: number, lat = 0, out = V()): { p: THREE.Vector3; y
   return { p: out, yaw: Math.atan2(dx, -dz), w: lerp(a[2], b[2], t) };
 }
 
-/** Kelek, üstünde Haydar ve feneri. */
+/** Kelek, üstünde Haydar, küreği ve feneri. */
 export class Raft {
   readonly root = new THREE.Group();
-  readonly lamp = lantern();
   z = -250;
   lat = 0;
   latWant = 0;
   speed = 0;
   lit = 1;
   yaw = 0;
+  private oar: THREE.Mesh;
+  private glass: THREE.Mesh[];
+  private halo: Lamps;
+  private uE = { value: 0 };
+  /** Kürek çevrimi: 0..π pala suda, π..2π geri dönüş */
+  private stroke = 0;
+  private flame = 0;
   /** Sahneye bağlıdır ve hep açıktır: ışık sayısı değişirse bütün malzemeler yeniden derlenir */
-  private light = new THREE.PointLight(0xffa040, 0, 26, 1.6);
+  private light = new THREE.PointLight(0xffa040, 0, 30, 1.25);
   constructor(private g: Game, readonly haydar: Person) {
-    const k = kelek();
-    this.root.add(k);
-    haydar.root.position.set(0, 0.49, 0.9);
+    const prop = (f: (mb: MeshBuilder) => void) => {
+      const mb = new MeshBuilder();
+      f(mb);
+      return g.world.prop(mb);
+    };
+    this.root.add(prop(kelek));
+    this.oar = prop(kurek);
+    this.oar.position.set(...ISKARMOZ);
+    this.oar.rotation.order = 'YZX';
+    this.root.add(this.oar);
+    this.glass = [true, false].map((y) => prop((mb) => fenerCami(mb, y)));
+    for (const m of this.glass) {
+      m.position.set(...FENER);
+      m.layers.disable(LAYER.SHADOW_NEAR);
+      m.layers.disable(LAYER.SHADOW_MID);
+      this.root.add(m);
+    }
+    haydar.root.position.set(0.22, GUVERTE + 0.015, 0.9);
     haydar.root.rotation.y = Math.PI;
+    haydar.grip = { R: V(), L: V(), lean: 0, twist: 0 };
     this.root.add(haydar.root);
-    const post: Sdf = (x, y, z) => Math.min(limb(x, y, z, [0, 0.4, 0], [0, 2.05, 0], 0.035, 0.028), limb(x, y, z, [0, 2.0, 0], [0, 2.0, 0.34], 0.022, 0.018));
-    const pm = part(post, [-0.06, 0.36, -0.06], [0.06, 2.12, 0.4], 0.022, [0.2, 0.12, 0.06], 6);
-    pm.position.set(0.9, 0, -1.2);
-    this.root.add(pm);
-    this.lamp.position.set(0.9, 1.7, -0.88);
-    this.root.add(this.lamp);
-    // yük: çuvallar
-    const sack: Sdf = (x, y, z) => Math.min(ellipsoid(x, y, z, 0, 0.24, 0, 0.36, 0.26, 0.28), ellipsoid(x, y, z, 0.6, 0.22, 0.1, 0.32, 0.24, 0.3), ellipsoid(x, y, z, 0.28, 0.58, 0.04, 0.34, 0.2, 0.26)) + Math.sin(x * 30 + y * 24) * 0.004;
-    const s = part(sack, [-0.42, -0.04, -0.34], [0.98, 0.82, 0.44], 0.032, [0.27, 0.2, 0.11], 0);
-    s.position.set(-0.95, 0.46, -0.75);
-    this.root.add(s);
+    this.halo = new Lamps([V()], this.uE);
     this.light.layers.enableAll();
-    g.scene.add(this.light);
-    this.root.visible = false;
+    g.scene.add(this.light, this.halo.mesh);
+    this.root.visible = this.halo.mesh.visible = false;
   }
   get pos() {
     return this.root.position;
   }
+  /** Kürek: pala suya girer, geriye çekilir, sudan çıkıp öne döner; kabza ellerin yerini belirler. */
+  private row(dt: number, storm: number) {
+    const was = this.stroke;
+    this.stroke = (this.stroke + dt * (0.85 + Math.min(this.speed, 9) * 0.24)) % (Math.PI * 2);
+    const s = Math.sin(this.stroke);
+    const swing = Math.cos(this.stroke);
+    const up = Math.max(0, -s);
+    this.oar.rotation.set(up * 1.15, swing * 0.17, -(0.385 + 0.035 * Math.max(0, s) - 0.17 * smooth(0, 0.5, up)));
+    this.oar.updateMatrix();
+    const H = this.haydar;
+    for (const o of [H.root, H.hips, H.spine]) o.updateMatrix();
+    const inv = this.im.multiplyMatrices(H.root.matrix, H.hips.matrix).multiply(H.spine.matrix).invert();
+    const grip = H.grip!;
+    grip.R.set(KUREK.kabza + 0.5, 0.02, 0).applyMatrix4(this.oar.matrix).applyMatrix4(inv);
+    grip.L.set(KUREK.kabza + 0.12, 0.02, 0).applyMatrix4(this.oar.matrix).applyMatrix4(inv);
+    grip.lean = 0.1 - swing * 0.13;
+    grip.twist = -0.12 + swing * 0.1;
+    // pala suya girerken ve çıkarken
+    if ((was < 0.35 && this.stroke >= 0.35) || (was < Math.PI && this.stroke >= Math.PI)) {
+      const p = this.tmp.set(KUREK.uc - 0.3, 0, 0).applyMatrix4(this.oar.matrix).applyMatrix4(this.root.matrix).setY(WATER_Y + 0.04);
+      this.g.world.water.ripple(p.x, p.z, 0.6);
+      this.g.fx.emit({ kind: 'drop', p, v: V(0, 1.7 + storm * 0.6, 0), n: 9, spread: 0.22, vel: 0.8, life: 0.6, size: 0.026, gravity: 9, drag: 0.6, color: [0.8, 0.88, 1] });
+    }
+  }
+  private im = new THREE.Matrix4();
+  private tmp = new THREE.Vector3();
   update(dt: number, t: number) {
+    const W = this.g.world.water;
+    if (this.halo.mesh.visible !== this.root.visible) this.halo.mesh.visible = this.root.visible;
     if (!this.root.visible) {
       this.light.intensity = 0;
+      W.raft(1e6, 0, 0, 0);
+      W.lamp(null);
       return;
     }
     this.z += this.speed * dt;
     this.lat = damp(this.lat, this.latWant, 0.9, dt);
     const r = riverPoint(this.z, this.lat);
     const storm = this.g.sky.mood.storm;
-    const amp = 0.05 + storm * 0.2;
+    // tulumlar yarı batık: salınım sudan ayrılmayacak kadar küçük
+    const amp = 0.022 + storm * 0.05;
     this.root.position.copy(r.p);
-    this.root.position.y = WATER_Y + 0.02 + Math.sin(t * 1.3) * amp + Math.sin(t * 2.1 + 1) * amp * 0.5;
+    this.root.position.y = WATER_Y - 0.015 + Math.sin(t * 1.3) * amp + Math.sin(t * 2.1 + 1) * amp * 0.45;
     this.yaw = r.yaw + (this.latWant - this.lat) * 0.03;
-    this.root.rotation.set(Math.sin(t * 1.7) * amp * 0.35, -this.yaw, Math.sin(t * 1.1 + 2) * amp * 0.45, 'YXZ');
-    this.haydar.update(dt, t);
-    const fl = this.lit * (0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.1));
-    this.light.intensity = fl * 40;
+    this.root.rotation.set(Math.sin(t * 1.7) * amp * 0.5, -this.yaw, Math.sin(t * 1.1 + 2) * amp * 0.6, 'YXZ');
     this.root.updateMatrix();
-    this.light.position.set(0.9, 1.75, -0.7).applyMatrix4(this.root.matrix);
-    this.lamp.children[1].visible = fl > 0.05;
-    if (this.speed > 0.5 && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) this.g.world.water.ripple(this.root.position.x, this.root.position.z, 1.3 + storm);
+    this.row(dt, storm);
+    this.haydar.update(dt, t);
+    W.raft(this.root.position.x, this.root.position.z, -this.yaw, this.speed);
+
+    this.flame = damp(this.flame, this.lit, this.lit > this.flame ? 3 : 14, dt);
+    const fl = this.flame * (0.88 + 0.12 * Math.sin(t * 13) * Math.sin(t * 7.1));
+    const p = this.tmp.set(...FENER).applyMatrix4(this.root.matrix);
+    this.halo.move(p);
+    this.uE.value = fl * 2.2;
+    W.lamp(p, fl * 14);
+    // yakındaki direk ve kol yanmasın diye ışık camdan biraz yukarıda ve önde durur
+    this.light.position.set(FENER[0] - 0.3, FENER[1] + 0.3, FENER[2] - 0.85).applyMatrix4(this.root.matrix);
+    this.light.intensity = fl * 7;
+    this.glass[0].visible = this.flame > 0.05;
+    this.glass[1].visible = !this.glass[0].visible;
+    if (this.speed > 3) {
+      // burunda kabaran su
+      this.spray -= dt * this.speed;
+      if (this.spray < 0) {
+        this.spray = 2.4;
+        const q = V(Math.sin(t * 37) * 1.3, 0.05, -2.05).applyMatrix4(this.root.matrix);
+        this.g.fx.emit({ kind: 'drop', p: q, v: V(Math.sin(this.yaw) * this.speed * 0.6, 1.4 + this.speed * 0.12, -Math.cos(this.yaw) * this.speed * 0.6), n: 6, spread: 0.25, vel: 0.9, life: 0.6, size: 0.026, gravity: 9, drag: 0.6, color: [0.8, 0.88, 1] });
+      }
+    }
   }
+  private spray = 0;
 }
 
 /** Kişiler, eşyalar ve bölümlere özgü canlılar. */
@@ -117,7 +185,7 @@ export class Stage {
   private melon = melon();
   private stoolG = stool(0.5);
   private cushionM = cushion([0.1, 0.16, 0.2]);
-  rocks: THREE.Group = new THREE.Group();
+  private rocks!: THREE.Mesh;
   /** Bekir Emmi'nin oturduğu kıyı */
   readonly bank: THREE.Vector3;
 
@@ -142,13 +210,11 @@ export class Stage {
       casters.push(...(p.casters as THREE.Mesh[]));
     }
     this.raft = new Raft(g, cast.haydar);
-    this.raft.root.traverse((m) => m.userData.depth && !casters.includes(m as THREE.Mesh) && casters.push(m as THREE.Mesh));
-    this.raft.root.traverse((m) => {
-      if (!(m as THREE.Mesh).isMesh) return;
-      m.layers.enable(LAYER.REFLECT);
-      m.layers.enable(LAYER.SHADOW_MID);
-    });
+    cast.haydar.root.traverse((m) => (m as THREE.Mesh).isMesh && m.layers.enable(LAYER.REFLECT));
     g.scene.add(this.raft.root);
+    this.rocks = this.buildRocks();
+    this.showRocks(false);
+    g.scene.add(this.rocks);
     this.saz = saz();
     own(this.saz);
     this.saz.position.set(-0.09, 0.1, 0.205);
@@ -302,25 +368,26 @@ export class Stage {
     b.phase += dt * 5 * (b.flap > 0.08 ? 1 : 0);
   }
 
-  /** Nehirdeki kayalar: geçilecek yanın karşısına. */
-  buildRocks(list: { z: number; lat: number }[]) {
-    this.clearRocks();
-    list.forEach((r, i) => {
-      const p = riverPoint(r.z, r.lat).p.clone();
-      const s = 1.6 + ((i * 0.37) % 1) * 1.2;
-      const f: Sdf = (x, y, z) => ellipsoid(x, y, z, 0, 0, 0, 1.5, 1.25, 1.1) + (noise2(x * 1.4 + i * 7, z * 1.4 + y) - 0.5) * 0.7 + (noise2(x * 4 + i, y * 4 + z * 3) - 0.5) * 0.16;
-      const m = part(f, [-2, -1.7, -1.7], [2, 1.8, 1.7], 0.15, [0.055, 0.056, 0.062], 8);
-      m.position.copy(p).setY(WATER_Y - 0.2);
-      m.scale.setScalar(s);
-      m.rotation.y = i * 1.3;
-      this.rocks.add(m);
+  /** Fırtınada geçilecek boğazın kayaları: suda köpük ve iz bırakır. */
+  showRocks(on: boolean) {
+    this.rocks.visible = on;
+    for (const e of this.foam) e.on = on;
+  }
+  private buildRocks() {
+    const mb = new MeshBuilder();
+    BOGAZ.flatMap(([z, l]) => [[z, -l * 0.9], [z + 7, -l * 1.9], [z - 5, -l * 0.15]]).forEach(([z, lat], i) => {
+      const { p } = riverPoint(z, lat);
+      const r = 1.9 + ((i * 0.37) % 1) * 1.7;
+      kaya(mb, i + 1, p.x, p.z, r, WATER_Y);
+      // büyük kayanın dibinde kopmuş küçüğü
+      const a = i * 2.4;
+      const q = r * 0.42;
+      kaya(mb, i + 60, p.x + Math.cos(a) * r * 1.45, p.z + Math.sin(a) * r * 1.35, q, WATER_Y, 7);
+      this.foam.push({ x: p.x, z: p.z, r: r * 1.12, on: false, kaya: true });
     });
-    this.g.scene.add(this.rocks);
+    this.g.world.water.engel.push(...this.foam);
+    return this.g.world.prop(mb);
   }
-  clearRocks() {
-    this.g.scene.remove(this.rocks);
-    this.rocks.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
-    this.rocks = new THREE.Group();
-  }
+  private foam: { x: number; z: number; r: number; on: boolean; kaya: boolean }[] = [];
 }
 export { clothMesh, smooth };

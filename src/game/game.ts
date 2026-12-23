@@ -383,6 +383,6 @@ export class Game {
     this.pipe.post.fade = clamp(this.fade, 0, 1);
     this.r.info.reset();
     this.pipe.render(this.sky.mood, this.focus, this.waterSeen(), dt);
-    this.world.water.update(this.pipe.reflection);
+    this.world.water.update(this.pipe.reflection, this.cam.position);
   }
 }
