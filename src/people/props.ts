@@ -29,21 +29,6 @@ export function hammer() {
 export function chisel() {
   return part((x, y, z) => limb(x, y, z, [0, 0.05, 0], [0, -0.13, 0], 0.0095, 0.007), [-0.02, -0.15, -0.02], [0.02, 0.07, 0.02], 0.006, [0.35, 0.34, 0.33], 7);
 }
-/** Ustanın önündeki yarım işlenmiş bazalt: üstünde sekiz köşeli yıldız */
-export function stoneBlock() {
-  const f: Sdf = (x, y, z) => {
-    const a = Math.atan2(z, x);
-    const r = Math.hypot(x, z);
-    const st = Math.max(Math.abs(Math.cos(a * 1)) * r, Math.abs(Math.sin(a)) * r);
-    const st2 = Math.max(Math.abs(Math.cos(a + 0.785)) * r, Math.abs(Math.sin(a + 0.785)) * r);
-    const star = Math.min(st, st2) - 0.12;
-    let d = boxSdf(x, y, z, 0, 0.22, 0, 0.27, 0.22, 0.21, 0.012) + Math.sin(x * 90 + y * 50) * Math.sin(z * 80 - y * 70) * 0.0015;
-    d = smax(d, -Math.max(Math.abs(star) - 0.011, 0.425 - y), 0.004);
-    d = smax(d, -Math.max(Math.abs(r - 0.05) - 0.008, 0.428 - y), 0.004);
-    return d;
-  };
-  return part(f, [-0.3, -0.02, -0.24], [0.3, 0.47, 0.24], 0.0125, [0.085, 0.085, 0.092], 8);
-}
 export function stool(h = 0.42) {
   const f: Sdf = (x, y, z) => {
     let d = smax(Math.hypot(x, z) - 0.17, Math.abs(y - h) - 0.022, 0.01);
@@ -95,7 +80,6 @@ export function equip(p: Person) {
     case 'hanna':
       put(p.hand[0], hammer(), 0, -0.06, -0.02, 0.35, 0, 0);
       put(p.hand[1], chisel(), 0, -0.05, 0.02, -1.2, 0, 0.1);
-      put(p.root, stoneBlock(), 0, 0.02, 0.62);
       put(p.root, stool(0.42), 0, 0, 0);
       break;
     case 'havva':

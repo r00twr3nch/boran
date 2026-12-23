@@ -568,8 +568,8 @@ export function stoneMaterial(tex: SurfaceTextures) {
           float L=id; if(id==20.0){ float row=floor(vWPos.y/0.62); L=mod(row,2.0)<1.0?0.0:2.0; tuv=vec2(vTuv.x*${(4 / TEX_SIZE[0]).toFixed(4)},vWPos.y/${TEX_SIZE[0].toFixed(2)}); }
           if(id==23.0) L=2.0;
           vec4 a=texture(tA,vec3(tuv,L)); vec4 n=texture(tN,vec3(tuv,L));
-          vec3 alb=a.rgb*tint;
-          vec2 nxy=n.xy*2.0-1.0;
+          vec3 alb=mix(a.rgb,vec3(0.172,0.169,0.170),vDat.w)*tint;
+          vec2 nxy=(n.xy*2.0-1.0)*(1.0-vDat.w); // vDat.w: perdahlı yüz, iri kırıklar silinir
           if(id==23.0){ float e=0.03; float g0=gl(vTuv*4.0); alb*=mix(0.58,1.05,g0); nxy+=vec2(gl(vTuv*4.0-vec2(e,0.0))-gl(vTuv*4.0+vec2(e,0.0)),gl(vTuv*4.0-vec2(0.0,e))-gl(vTuv*4.0+vec2(0.0,e)))*0.8*exp(-dist*0.02); }
           { // yakın plan: gözenek, yonu izi, çakıl, lif
             float yk=yakinlik(dist); vec2 mq=tuv*SZ[int(L)]; vec2 gx=dFdx(mq), gy=dFdy(mq);
