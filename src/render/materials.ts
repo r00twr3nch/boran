@@ -1,0 +1,130 @@
+import * as THREE from 'three';
+import { GLSL_COMMON, GLSL_WIND, U } from './shared';
+
+// Güneş ışığını kendi kademeli gölgemizle çarpmak için three.js ışık döngüsüne tek satırlık kanca.
+const CHUNK = THREE.ShaderChunk as unknown as Record<string, string>;
+CHUNK.lights_fragment_begin = CHUNK.lights_fragment_begin.replace(
+  'getDirectionalLightInfo( directionalLight, directLight );',
+  `getDirectionalLightInfo( directionalLight, directLight );
+  #ifdef BORAN
+    directLight.color *= boranSun;
+  #endif`,
+);
+
+export interface WorldOpts {
+  /** vertex main içine, `transformed` hesaplandıktan sonra eklenen kod. `iwp` = örnek/dünya konumu */
+  vertex?: string;
+  vertexPars?: string;
+  fragPars?: string;
+  /** albedo / roughness / normal ayarı: diffuseColor, roughnessFactor, normal, boranAO, totalEmissiveRadiance */
+  surface?: string;
+  /** Işıklandırma sonrası (outgoingLight) */
+  post?: string;
+  translucency?: number;
+  uniforms?: Record<string, THREE.IUniform>;
+  wrap?: number;
+  key?: string;
+  noShadow?: boolean;
+  noWet?: boolean;
+}
+
+/**
+ * MeshStandardMaterial'i oyunun dünyasına bağlar: güneş gölgesi, bulut gölgesi, ıslaklık,
+ * atmosferik perspektif, yaprak geçirgenliği.
+ */
+export function applyWorld<T extends THREE.Material>(mat: T, o: WorldOpts = {}): T {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U, o.uniforms ?? {});
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nuniform float uTime;\nuniform vec4 uWind;\nuniform vec3 uFocus;\n${GLSL_WIND}\n${o.vertexPars ?? ''}`)
+      .replace(
+        '#include <project_vertex>',
+        `mat4 iM = modelMatrix;
+         #ifdef USE_INSTANCING
+           iM = modelMatrix * instanceMatrix;
+         #endif
+         ${o.vertex ?? ''}
+         #include <project_vertex>
+         vWPos = (iM * vec4(transformed, 1.0)).xyz;`,
+      );
+    let fs = sh.fragmentShader;
+    fs = fs.replace('#include <common>', `#define BORAN\n#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${o.fragPars ?? ''}`);
+    fs = fs.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+       float boranAO = 1.0;
+       vec3 boranN = toWorld(normal);
+       ${o.surface ?? ''}
+       ${
+         o.noWet
+           ? ''
+           : `{ // Islaklık: yatay yüzeyler suyu tutar, koyulaşır ve parlar
+         float up = smoothstep(0.55, 0.98, boranN.y);
+         float pud = up * smoothstep(0.42, 0.62, texture(uNoise, vWPos.xz * 0.045).r + 0.12);
+         float w = uWet * (0.55 + 0.45 * up);
+         diffuseColor.rgb *= mix(1.0, 0.55, w);
+         roughnessFactor = mix(roughnessFactor, mix(0.38, 0.06, pud), w);
+         if (pud * uWet > 0.01) {
+           normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), pud * uWet * 0.9));
+         }
+       }`
+       }
+       boranN = toWorld(normal);
+       float boranSh = ${o.noShadow ? '1.0' : 'sunShadow(vWPos, toWorld(normalize(nonPerturbedNormal)))'} * cloudShadow(vWPos);
+       vec3 boranSun = vec3(boranSh);`,
+    );
+    const tr = o.translucency ?? 0;
+    fs = fs.replace(
+      '#include <aomap_fragment>',
+      `#include <aomap_fragment>
+       reflectedLight.indirectDiffuse *= boranAO;
+       reflectedLight.indirectSpecular *= boranAO * mix(1.0, 0.6 + 0.4 * boranSh, 0.5);
+       reflectedLight.directDiffuse *= mix(1.0, boranAO, 0.35);
+       ${
+         tr > 0
+           ? `{ // Yaprak/tüy arkasından sızan güneş
+         vec3 V = normalize(cameraPosition - vWPos);
+         float vl = pow(clamp(dot(-V, uSunDir), 0.0, 1.0), 3.0);
+         float wrapL = clamp(dot(-boranN, uSunDir) * 0.6 + 0.4, 0.0, 1.0);
+         reflectedLight.directDiffuse += diffuseColor.rgb * uSunColor * boranSh * boranAO * (wrapL * 0.35 + vl * 1.3) * float(${tr.toFixed(3)});
+       }`
+           : ''
+       }
+       if (uFlash > 0.001) reflectedLight.directDiffuse += diffuseColor.rgb * uFlash * vec3(0.62, 0.72, 1.0) * clamp(dot(boranN, uFlashDir) * 0.75 + 0.35, 0.0, 1.0) * boranAO;`,
+    );
+    fs = fs.replace('#include <opaque_fragment>', `${o.post ?? ''}\n#include <opaque_fragment>`);
+    fs = fs.replace('#include <fog_fragment>', `gl_FragColor.rgb = aerial(gl_FragColor.rgb, cameraPosition, vWPos);`);
+    sh.fragmentShader = fs;
+  };
+  const key = `boran:${o.key ?? ''}:${o.vertex ?? ''}:${o.surface ?? ''}:${o.post ?? ''}:${o.translucency ?? 0}:${o.noShadow}:${o.noWet}`;
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+/** Gölge haritası için derinlik malzemesi; rüzgâr gibi köşe oynatmaları görünür malzemeyle aynı olmalı. */
+export function depthMaterial(o: { vertex?: string; vertexPars?: string; map?: THREE.Texture | null; alphaTest?: number; side?: THREE.Side; surface?: string; fragPars?: string; uniforms?: Record<string, THREE.IUniform>; key?: string } = {}) {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: o.side ?? THREE.FrontSide, map: o.map ?? null, alphaTest: o.alphaTest ?? 0 });
+  m.colorWrite = false;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U, o.uniforms ?? {});
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nuniform float uTime;\nuniform vec4 uWind;\nuniform vec3 uFocus;\n${GLSL_WIND}\n${o.vertexPars ?? ''}`)
+      .replace(
+        '#include <project_vertex>',
+        `mat4 iM = modelMatrix;
+         #ifdef USE_INSTANCING
+           iM = modelMatrix * instanceMatrix;
+         #endif
+         ${o.vertex ?? ''}
+         #include <project_vertex>
+         vWPos = (iM * vec4(transformed, 1.0)).xyz;`,
+      );
+    if (o.surface || o.fragPars)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${o.fragPars ?? ''}`).replace('#include <alphatest_fragment>', `${o.surface ?? ''}\n#include <alphatest_fragment>`);
+  };
+  const key = `boran-depth:${o.key ?? ''}:${o.vertex ?? ''}:${o.surface ?? ''}`;
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+export const DEPTH_DEFAULT = depthMaterial();
+export const DEPTH_DOUBLE = depthMaterial({ side: THREE.DoubleSide });

@@ -1,0 +1,165 @@
+import * as THREE from 'three';
+import { Pass, hdrTarget } from './fullscreen';
+import { GLSL_COMMON, U } from './shared';
+import type { Mood } from './sky';
+
+function bakeCloudNoise(r: THREE.WebGLRenderer): THREE.Data3DTexture {
+  const N = 64;
+  const G = 8;
+  const S = N * G;
+  const rt = new THREE.WebGLRenderTarget(S, S, { depthBuffer: false });
+  new Pass(
+    `vec3 h33(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
+     float worley(vec3 p,float per){ vec3 i=floor(p),f=fract(p); float d=1.0; for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){ vec3 g=vec3(x,y,z); vec3 o=h33(mod(i+g,per)+7.0); vec3 q=g+o-f; d=min(d,dot(q,q)); } return 1.0-sqrt(d); }
+     float vn(vec3 p,float per){ vec3 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); float r=0.0; for(int x=0;x<2;x++)for(int y=0;y<2;y++)for(int z=0;z<2;z++){ vec3 g=vec3(x,y,z); vec3 w=mix(1.0-f,f,g); r+=w.x*w.y*w.z*h33(mod(i+g,per)+19.0).x; } return r; }
+     float remap(float v,float a,float b,float c,float d){ return c+(v-a)/(b-a)*(d-c); }
+     void main(){ vec2 px=floor(vUv*${S}.0); vec2 cell=floor(px/${N}.0); vec3 p=vec3(mod(px,${N}.0)+0.5,cell.x+cell.y*${G}.0+0.5)/${N}.0;
+       float pf=vn(p*4.0,4.0)*0.5+vn(p*8.0,8.0)*0.27+vn(p*16.0,16.0)*0.15+vn(p*32.0,32.0)*0.08;
+       float w0=worley(p*4.0,4.0)*0.625+worley(p*8.0,8.0)*0.25+worley(p*16.0,16.0)*0.125;
+       float w1=worley(p*6.0,6.0)*0.6+worley(p*12.0,12.0)*0.28+worley(p*24.0,24.0)*0.12;
+       float pw=clamp(remap(pf,0.0,1.0,w0*0.9,1.0),0.0,1.0);
+       outColor=vec4(pw,w0,w1,pf); }`,
+    {},
+  ).render(r, rt);
+  const px = new Uint8Array(S * S * 4);
+  r.readRenderTargetPixels(rt, 0, 0, S, S, px);
+  r.setRenderTarget(null);
+  rt.dispose();
+  const out = new Uint8Array(N * N * N * 4);
+  for (let z = 0; z < N; z++)
+    for (let y = 0; y < N; y++) {
+      const sx = (z % G) * N;
+      const sy = Math.floor(z / G) * N + y;
+      const from = (sy * S + sx) * 4;
+      out.set(px.subarray(from, from + N * 4), (z * N * N + y * N) * 4);
+    }
+  const t = new THREE.Data3DTexture(out, N, N, N);
+  t.format = THREE.RGBAFormat;
+  t.type = THREE.UnsignedByteType;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Çeyrek çözünürlükte ışın yürütmeli hacimsel bulutlar + zamansal biriktirme. */
+export class Clouds {
+  private march: Pass;
+  private accum: Pass;
+  private cur: THREE.WebGLRenderTarget;
+  private hist: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
+  private flip = 0;
+  private frame = 0;
+  private prevVP = new THREE.Matrix4();
+  private reset = true;
+  drift = new THREE.Vector2();
+
+  constructor(private r: THREE.WebGLRenderer, level: number) {
+    this.cur = hdrTarget(4, 4);
+    this.hist = [hdrTarget(4, 4), hdrTarget(4, 4)];
+    this.march = new Pass(
+      `${GLSL_COMMON}
+       uniform sampler3D tVol; uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec4 uC; uniform vec4 uC2; uniform vec2 uDrift; uniform float uFrame; uniform vec3 uFlashPos;
+       float cov(vec2 p){ vec2 q=(p+uDrift)*0.000135; float a=texture(uNoise,q).r*0.65+texture(uNoise,q*2.7+0.21).g*0.35; return a; }
+       float shapeD(vec3 p, float lod, bool det){
+         float h=(p.y-uC.z)/(uC.w-uC.z); if(h<0.0||h>1.0) return 0.0;
+         float c=cov(p.xz); float cv=smoothstep(1.0-uC.x*0.92-0.13,1.0-uC.x*0.92+0.17,c+0.12);
+         if(cv<=0.01) return 0.0;
+         float prof=smoothstep(0.0,0.12,h)*(1.0-smoothstep(0.35+0.5*cv,0.62+0.40*cv,h));
+         vec3 q=p+vec3(uDrift.x,0.0,uDrift.y)*1.3; vec4 n=textureLod(tVol,q*vec3(0.00125,0.0016,0.00125),lod);
+         float b=n.r*prof; float base=clamp((b-(1.0-cv*0.90))/max(cv*0.90,0.05),0.0,1.0);
+         if(base<=0.0) return 0.0;
+         if(det){ vec4 e=textureLod(tVol,q*0.0072+vec3(0.0,-uTime*0.004,0.0),lod); float er=mix(e.b,1.0-e.b,clamp(h*4.0,0.0,1.0)); base=clamp((base-er*0.33)/(1.0-er*0.33),0.0,1.0); }
+         return base*uC.y;
+       }
+       float hg(float m,float g){ float g2=g*g; return (1.0-g2)/(12.566*pow(1.0+g2-2.0*g*m,1.5)); }
+       void main(){
+         vec4 a=uInvVP*vec4(vUv*2.0-1.0,1.0,1.0); vec3 rd=normalize(a.xyz/a.w-uCam);
+         float dz=texture(tDepth,vUv).r; vec4 w=uInvVP*vec4(vUv*2.0-1.0,dz*2.0-1.0,1.0); float sceneD=dz>=1.0?1e9:length(w.xyz/w.w-uCam);
+         float t0=(uC.z-uCam.y)/rd.y, t1=(uC.w-uCam.y)/rd.y; if(t0>t1){ float t=t0;t0=t1;t1=t; }
+         if(abs(rd.y)<1e-4){ t0=(uCam.y>uC.z&&uCam.y<uC.w)?0.0:1e9; t1=1e9; }
+         t0=max(t0,0.0); t1=min(min(t1,sceneD),t0+5200.0);
+         if(t1<=t0||t0>11000.0||rd.y<-0.9&&false){ outColor=vec4(0,0,0,1); return; }
+         float mu=dot(rd,uSunDir); float ph=mix(hg(mu,0.72),hg(mu,-0.22),0.38)*1.15+0.032;
+         vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0);
+         vec3 ambT=mix(up,hor,0.35)*1.25, ambB=mix(hor,up,0.4)*0.55*(1.0-uC2.x*0.72);
+         float n=float(STEPS); float len=t1-t0; float jit=fract(ign(gl_FragCoord.xy)+uFrame*0.61803399);
+         float T=1.0; vec3 S=vec3(0.0); float tm=0.0,wm=0.0; float t=t0; 
+         float ds0=len/n; bool inside=t0<1.0; 
+         for(int i=0;i<STEPS;i++){
+           float u=(float(i)+jit)/n; float tt; float ds;
+           if(inside){ tt=t0+len*u*u; ds=2.0*u*len/n+0.5; } else { tt=t0+len*u; ds=ds0; }
+           vec3 p=uCam+rd*tt; float lod=clamp(log2(tt/900.0),0.0,3.0);
+           float d=shapeD(p,lod,true);
+           if(d>0.002){
+             float ext=d*0.034; float od=0.0; float sl=26.0; vec3 q=p; for(int j=0;j<LSTEPS;j++){ q+=uSunDir*sl; od+=shapeD(q,lod+1.0,false)*sl; sl*=1.75; }
+             od*=0.034; float h=clamp((p.y-uC.z)/(uC.w-uC.z),0.0,1.0);
+             float beer=max(exp(-od),0.5*exp(-od*0.22)); float powder=mix(1.0,1.0-exp(-od*1.6-d*2.2),0.55*(0.5-0.5*mu));
+             vec3 L=uSunColor*ph*beer*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
+             if(uFlash>0.001){ float fd=length(p-uFlashPos); L+=vec3(0.62,0.72,1.0)*uFlash*(1.6*exp(-fd*0.0042)+0.10); }
+             float st=exp(-ext*ds); vec3 Si=L*(1.0-st); S+=T*Si; tm+=T*(1.0-st)*tt; wm+=T*(1.0-st); T*=st; if(T<0.012){T=0.0;break;}
+           }
+         }
+         if(wm>0.0){ tm/=wm; vec3 P=uCam+rd*tm; float ft=fogTrans(uCam,P)*exp(-tm*0.000085*(1.0+uC2.x)); vec3 fc=fogColor3(rd); S=S*ft+fc*(1.0-T)*(1.0-ft); }
+         float hf=smoothstep(11000.0,6000.0,t0); outColor=vec4(S*hf,mix(1.0,T,hf));
+       }`,
+      {
+        ...U, tVol: { value: bakeCloudNoise(r) }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uC: { value: new THREE.Vector4() },
+        uC2: { value: new THREE.Vector4() }, uDrift: { value: this.drift }, uFrame: { value: 0 }, uFlashPos: { value: new THREE.Vector3(0, 500, 0) },
+      },
+      { STEPS: level > 1 ? 64 : 40, LSTEPS: level > 1 ? 5 : 4 },
+    );
+    this.accum = new Pass(
+      `uniform sampler2D tCur, tHist; uniform mat4 uInvVP, uPrevVP; uniform vec3 uCam; uniform vec2 uSlab; uniform vec2 uPx; uniform float uReset;
+       void main(){
+         vec4 c=texture(tCur,vUv); vec4 mn=c,mx=c,av=c; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ if(x==0&&y==0)continue; vec4 s=texture(tCur,vUv+vec2(x,y)*uPx); mn=min(mn,s);mx=max(mx,s);av+=s; } av/=9.0;
+         vec4 a=uInvVP*vec4(vUv*2.0-1.0,1.0,1.0); vec3 rd=normalize(a.xyz/a.w-uCam);
+         float t0=(uSlab.x-uCam.y)/rd.y,t1=(uSlab.y-uCam.y)/rd.y; float t=max(min(t0,t1),0.0); if(t<1.0) t=260.0; t=min(t+150.0,9000.0);
+         vec4 q=uPrevVP*vec4(uCam+rd*t,1.0); vec2 uv=q.xy/q.w*0.5+0.5;
+         float k=(uReset>0.5||q.w<0.0||any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))?0.0:0.90;
+         vec4 ex=(mx-mn)*0.35; vec4 h=clamp(texture(tHist,uv),mn-ex,mx+ex);
+         outColor=mix(mix(c,av,0.35),h,k); }`,
+      { tCur: { value: null }, tHist: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uCam: { value: new THREE.Vector3() }, uSlab: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uReset: { value: 1 } },
+    );
+  }
+  get texture() {
+    return this.hist[this.flip].texture;
+  }
+  setSize(w: number, h: number) {
+    this.cur.setSize(w, h);
+    this.hist.forEach((t) => t.setSize(w, h));
+    this.reset = true;
+  }
+  setFlashPos(p: THREE.Vector3) {
+    this.march.u.uFlashPos.value.copy(p);
+  }
+  cut() {
+    this.reset = true;
+  }
+  render(depth: THREE.Texture, cam: THREE.PerspectiveCamera, vp: THREE.Matrix4, ivp: THREE.Matrix4, m: Mood) {
+    this.frame = (this.frame + 1) % 64;
+    const u = this.march.u;
+    u.tDepth.value = depth;
+    u.uInvVP.value.copy(ivp);
+    u.uCam.value.copy(cam.position);
+    u.uC.value.set(m.cloudCover, m.cloudDensity, m.cloudBase, m.cloudTop);
+    u.uC2.value.set(m.cloudDark, 0, 0, 0);
+    u.uFrame.value = this.frame;
+    this.march.render(this.r, this.cur);
+    const next = 1 - this.flip;
+    const a = this.accum.u;
+    a.tCur.value = this.cur.texture;
+    a.tHist.value = this.hist[this.flip].texture;
+    a.uInvVP.value.copy(ivp);
+    a.uCam.value.copy(cam.position);
+    a.uSlab.value.set(m.cloudBase, m.cloudTop);
+    a.uPx.value.set(1 / this.cur.width, 1 / this.cur.height);
+    a.uReset.value = this.reset ? 1 : 0;
+    this.accum.render(this.r, this.hist[next]);
+    this.flip = next;
+    this.prevVP.copy(vp);
+    this.reset = false;
+  }
+}
