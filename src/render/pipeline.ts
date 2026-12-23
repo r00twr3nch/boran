@@ -117,9 +117,11 @@ export class Pipeline {
   private frame = 0;
 
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, public cam: THREE.PerspectiveCamera, public q: Quality, waterY: number) {
+    this.fullQ = { ...q };
+    this.reflects = q.reflection > 0;
     this.shadows = new SunShadows(r, scene, q.shadow);
     this.reflection = new Reflection(waterY, q.reflection);
-    this.clouds = q.clouds ? new Clouds(r, q.clouds) : null;
+    this.clouds = q.clouds ? new Clouds(r, q.clouds, this.drift) : null;
     const nf = { uNF: { value: new THREE.Vector2() } };
     const LIN = `uniform vec2 uNF; float lin(float d){ return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }`;
     this.pAO = new Pass(
@@ -151,13 +153,24 @@ export class Pipeline {
     );
     this.pShb = new Pass(blur('a'), { tA: { value: null }, uDir: { value: new THREE.Vector2() } });
     this.pComp = new Pass(
-      `${GLSL_COMMON} ${LIN} uniform sampler2D tCol,tDepth,tAO,tSh,tCloud; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec4 uOn; uniform vec2 uSlab; uniform vec2 uAoPx;
+      `${GLSL_COMMON} ${LIN} uniform sampler2D tCol,tDepth,tAO,tSh,tCloud; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec4 uOn; uniform vec2 uSlab; uniform vec2 uAoPx; uniform vec4 uFlat; uniform vec2 uDrift;
+       // Hacimsel bulutun kapalı olduğu kademelerde tek katlı bulut örtüsü: hem alttan hem üstten görünür
+       float cloudN(vec2 p,float lod){ vec2 q=(p+uDrift)*0.00019; return textureLod(uNoise,q,lod).r*0.55+textureLod(uNoise,q*2.7+0.21,lod).g*0.28+textureLod(uNoise,q*8.3+0.6,lod).b*0.17; }
+       vec4 sheet(vec3 rd,float tp){
+         vec3 P=uCam+rd*tp; float lod=clamp(log2(tp/1400.0),0.0,4.0); float th=mix(0.62,0.36,uFlat.x)-uFlat.w*0.13; float n=cloudN(P.xz,lod); float a=smoothstep(th,th+0.11,n); if(a<0.004) return vec4(0.0,0.0,0.0,1.0);
+         float thick=smoothstep(th+0.02,th+0.26,n); float n2=cloudN(P.xz+normalize(uSunDir.xz+1e-4)*150.0,lod+1.0); float lit=clamp(0.5+(n-n2)*3.6,0.0,1.0); float mu=max(dot(rd,uSunDir),0.0);
+         vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0); float top=rd.y<0.0?1.0:0.0;
+         vec3 L=uSunColor*(0.05+0.26*lit*(1.0-0.55*thick)+0.10*top+(0.8*pow(mu,16.0)+0.16*pow(mu,3.0))*(1.0-0.85*thick))*(1.0-uFlat.z*0.55)+mix(hor,up,0.4)*mix(1.05,0.60,thick*(1.0-top))*(1.0-uFlat.z*0.55);
+         if(uFlat.w>0.01){ float lump=smoothstep(th+0.04,th+0.30,cloudN(P.xz*1.7+900.0,lod)); L*=mix(1.0,0.35+1.5*lump*lump+0.5*lit*top,uFlat.w); }
+         L+=vec3(0.62,0.70,1.0)*uFlash*0.5*lit; float ft=fogTrans(uCam,P)*exp(-tp*0.000085); a*=smoothstep(13000.0,6000.0,tp)*0.97; return vec4(mix(fogColor3(rd),L,ft)*a,1.0-a); }
        void main(){ vec3 c=texture(tCol,vUv).rgb; c=min(max(c,0.0),vec3(900.0)); if(any(isnan(c))) c=vec3(0.0); float d=texture(tDepth,vUv).r; vec4 w=uInvVP*vec4(vUv*2.0-1.0,d*2.0-1.0,1.0); vec3 P=w.xyz/w.w; bool sky=d>=0.99999;
          if(uOn.x>0.5&&!sky){ float z=lin(d)/uNF.y; float s=0.0,ws=0.0; for(int i=0;i<4;i++){ vec2 o=(vec2(i&1,i>>1)-0.5)*uAoPx; vec2 q=texture(tAO,vUv+o).rg; float g=1.0/(abs(q.g-z)/z*60.0+0.02); s+=q.r*g; ws+=g; } float ao=s/ws; float ft=fogTrans(uCam,P); float lum=dot(c,vec3(0.3,0.5,0.2)); ao=mix(1.0,ao,ft*0.92); vec3 mb=max(vec3(ao),ao*(ao*(ao*0.35+0.15)+0.55)); c*=mix(vec3(ao*ao*0.35+ao*0.65),vec3(1.0),0.0); }
          if(uOn.z>0.5){ bool can=sky||uCam.y>uSlab.x-4.0||P.y>uSlab.x; if(can){ vec4 k=texture(tCloud,vUv); c=c*k.a+k.rgb; } }
+         else if(uFlat.x>0.001){ vec3 rv=P-uCam; float rl=length(rv); vec3 rd=rv/rl; float dy=uFlat.y-uCam.y; float tp=dy/rd.y; if(tp>0.0&&tp<13000.0&&(sky||rl>tp)){ vec4 k=sheet(rd,tp); c=c*k.a+k.rgb; }
+           if(abs(dy)<90.0){ float th=mix(0.62,0.36,uFlat.x)-uFlat.w*0.13; float in1=smoothstep(90.0,10.0,abs(dy))*smoothstep(th-0.05,th+0.12,cloudN(uCam.xz,0.0)); vec3 hz=mix(skyRadiance(rd,4.0),skyRadiance(vec3(0.0,1.0,0.0),4.0),0.5)*0.9+uSunColor*0.05; c=mix(c,hz,in1*(1.0-exp(-min(rl,400.0)*0.02))); } }
          if(uOn.y>0.5) c+=texture(tSh,vUv).rgb;
          outColor=vec4(c,1.0); }`,
-      { ...U, tCol: { value: null }, tDepth: { value: null }, tAO: { value: null }, tSh: { value: null }, tCloud: { value: null }, uInvVP: { value: this.ivp }, uCam: { value: new THREE.Vector3() }, uOn: { value: new THREE.Vector4() }, uSlab: { value: new THREE.Vector2() }, uAoPx: { value: new THREE.Vector2() }, ...nf },
+      { ...U, tCol: { value: null }, tDepth: { value: null }, tAO: { value: null }, tSh: { value: null }, tCloud: { value: null }, uInvVP: { value: this.ivp }, uCam: { value: new THREE.Vector3() }, uOn: { value: new THREE.Vector4() }, uSlab: { value: new THREE.Vector2() }, uAoPx: { value: new THREE.Vector2() }, uFlat: { value: new THREE.Vector4() }, uDrift: { value: this.drift }, ...nf },
     );
     this.pDof = new Pass(
       `${LIN} uniform sampler2D tCol,tDepth; uniform vec2 uPx; uniform vec2 uF; 
@@ -245,6 +258,22 @@ export class Pipeline {
     this.reflection.setSize(w, h);
   }
 
+  /** Başarım kısması: kademenin kendi değerlerinden geriye doğru kapatır, 0'da hepsi geri gelir. */
+  shed(k: number) {
+    const { q, fullQ: f } = this;
+    q.ao = f.ao && k < 3;
+    q.shafts = k < 3 ? f.shafts : 0;
+    q.dof = f.dof && k < 3;
+    this.reflects = f.reflection > 0 && k < 2;
+    this.cloudsOn = k < 3;
+    this.shadows.every = k < 1 ? 2 : 4;
+  }
+  reflects = true;
+  /** Bulut kayması (hacimsel ve düz örtü ortak) */
+  readonly drift = new THREE.Vector2();
+  private cloudsOn = true;
+  private fullQ: Quality;
+
   /** Sahne kesmesi: zamansal geçmişi sıfırla. */
   cut() {
     this.clouds?.cut();
@@ -288,7 +317,8 @@ export class Pipeline {
       this.pAOb.u.uDir.value.set(0, 1 / this.aoRt.height);
       this.pAOb.render(r, this.aoRt);
     }
-    if (this.clouds) this.clouds.render(depth, cam, this.vp, this.ivp, m);
+    const vol = this.cloudsOn ? this.clouds : null;
+    vol?.render(depth, cam, this.vp, this.ivp, m);
     const sh = this.q.shafts > 0 && m.shafts > 0.01;
     if (sh) {
       const u = this.pSh.u;
@@ -311,11 +341,12 @@ export class Pipeline {
       u.tDepth.value = depth;
       u.tAO.value = this.aoRt.texture;
       u.tSh.value = this.shRt.texture;
-      u.tCloud.value = this.clouds?.texture ?? null;
+      u.tCloud.value = vol?.texture ?? null;
       u.uNF.value.set(...nf);
       u.uCam.value.copy(cam.position);
-      u.uOn.value.set(this.q.ao ? 1 : 0, sh ? 1 : 0, this.clouds ? 1 : 0, 0);
+      u.uOn.value.set(this.q.ao ? 1 : 0, sh ? 1 : 0, vol ? 1 : 0, 0);
       u.uSlab.value.set(m.cloudBase, m.cloudTop);
+      u.uFlat.value.set(vol ? 0 : m.cloudCover, m.cloudBase, m.cloudDark, m.storm * m.night);
       u.uAoPx.value.set(1 / this.aoRt.width, 1 / this.aoRt.height);
       this.pComp.render(r, this.comp);
     }

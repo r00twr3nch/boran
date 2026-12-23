@@ -54,9 +54,8 @@ export class Clouds {
   private frame = 0;
   private prevVP = new THREE.Matrix4();
   private reset = true;
-  drift = new THREE.Vector2();
 
-  constructor(private r: THREE.WebGLRenderer, level: number) {
+  constructor(private r: THREE.WebGLRenderer, level: number, readonly drift: THREE.Vector2) {
     this.cur = hdrTarget(4, 4);
     this.hist = [hdrTarget(4, 4), hdrTarget(4, 4)];
     this.march = new Pass(
