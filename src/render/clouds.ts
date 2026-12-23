@@ -77,7 +77,8 @@ export class Clouds {
   private flip = 0;
   private frame = 0;
   private prevVP = new THREE.Matrix4();
-  private reset = true;
+  /** Son kesmeden beri biriken kare */
+  private n = 0;
 
   constructor(private r: THREE.WebGLRenderer, level: number, readonly drift: THREE.Vector2) {
     this.cur = hdrTarget(4, 4);
@@ -93,7 +94,7 @@ export class Clouds {
              vec3 L=uSunColor*sct*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
              if(uC2.y>0.01){ // fırtına bulutu: kabaran karın, koyu yarıklar, ay ışığıyla kenarlar
                vec2 sq=(p.xz+uDrift*1.6)*0.00062; float s1=texture(uNoise,sq).r, s2=texture(uNoise,sq*2.9+s1*0.35).g, s3=texture(uNoise,sq*7.3+s2*0.2).b; float lump=smoothstep(0.30,0.74,s1*0.5+s2*0.33+s3*0.17);
-               float ed=1.0-smoothstep(0.0,0.42,d); L*=mix(1.0,0.16+2.3*lump*lump,uC2.y*(1.0-0.7*h)); L+=uSunColor*(0.05+0.55*ed*ed)*beer*uC2.y*(0.35+0.65*lump); }
+               float ed=1.0-smoothstep(0.0,0.42,d); L*=mix(1.0,0.14+3.1*lump*lump,uC2.y*(1.0-0.7*h)); L+=uSunColor*(0.05+0.55*ed*ed)*beer*uC2.y*(0.35+0.65*lump); }
              if(uFlash>0.001){ float fd=length(p-uFlashPos); L+=vec3(0.62,0.70,1.0)*uFlash*(2.6*exp(-fd*0.0040)+0.10)*(0.45+0.9*smoothstep(0.3,0.75,texture(uNoise,(p.xz+uDrift)*0.0021).g)); }
          return L; }
        void main(){
@@ -107,31 +108,18 @@ export class Clouds {
          vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0);
          float over=uC2.z*smoothstep(-60.0,20.0,uCam.y-uC.w); // bulut denizinin üstünde: ay ışığı belirgin, gölge derin
          vec3 ambT=mix(up,hor,0.35)*mix(1.25,0.62,over), ambB=mix(hor,up,0.4)*0.55*(1.0-uC2.x*0.72)*mix(1.0,0.5,over); ph*=1.0+1.1*over; phM*=1.0+1.3*over;
-         float n=float(STEPS); float len=t1-t0; float jit=ign(gl_FragCoord.xy+5.588238*uFrame);
-         float T=1.0; vec3 S=vec3(0.0); float tm=0.0,wm=0.0; float t=t0; 
-         float ds0=len/n; bool inside=t0<1.0; float tt0;
-         if(uCam.y>uC.w-60.0&&uC2.z>0.01&&rd.y<0.05){
-           // üstten bakışta tepeler uzakta ince görünür: boşlukta uzun, bulutta kısa adım
-           float fs=max(5.0,t0*0.011); tt0=t0+fs*3.0*jit; bool fine=false; int gap=0;
-           for(int i=0;i<ASTEPS;i++){
-             if(tt0>t1) break; fs=clamp(tt0*0.011,5.0,70.0);
-             vec3 p=uCam+rd*tt0; float lod=clamp(log2(tt0/900.0),0.0,3.0); float d=shapeD(p,lod,true);
-             if(d>0.002){
-               if(!fine){ fine=true; gap=0; tt0=max(t0,tt0-fs*3.0*(1.0-jit)); continue; }
-               float ext=d*0.034; vec3 L=light(p,d,lod,mu,ph,phM,ambT,ambB); float st=exp(-ext*fs); S+=T*L*(1.0-st); tm+=T*(1.0-st)*tt0; wm+=T*(1.0-st); T*=st; if(T<0.012){T=0.0;break;}
-               gap=0;
-             } else if(fine&&++gap>5) fine=false;
-             tt0+=fine?fs:fs*4.0;
-           }
-         } else for(int i=0;i<STEPS;i++){
-           float u=(float(i)+jit)/n; float tt; float ds;
-           if(inside){ tt=t0+len*u*u; ds=2.0*u*len/n+0.5; } else { tt=t0+len*u; ds=ds0; }
-           vec3 p=uCam+rd*tt; float lod=clamp(log2(tt/900.0),0.0,3.0);
-           float d=shapeD(p,lod,true);
+         float jit=ign(gl_FragCoord.xy+5.588238*uFrame); float T=1.0; vec3 S=vec3(0.0); float tm=0.0,wm=0.0;
+         // boşlukta uzun, bulutta kısa adım: ufuktaki küme de yakındaki kadar pürüzsüz çıkar
+         float fm=uCam.y>uC.z-20.0?5.0:mix(14.0,36.0,uC2.z), fs=max(fm,t0*0.011), tt=t0+fs*3.0*jit; bool fine=false; int gap=0;
+         for(int i=0;i<STEPS;i++){
+           if(tt>t1) break; fs=clamp(tt*0.011,fm,70.0);
+           vec3 p=uCam+rd*tt; float lod=clamp(log2(tt/900.0),0.0,3.0); float d=shapeD(p,lod,true);
            if(d>0.002){
-             float ext=d*0.034; vec3 L=light(p,d,lod,mu,ph,phM,ambT,ambB);
-             float st=exp(-ext*ds); vec3 Si=L*(1.0-st); S+=T*Si; tm+=T*(1.0-st)*tt; wm+=T*(1.0-st); T*=st; if(T<0.012){T=0.0;break;}
-           }
+             if(!fine){ fine=true; gap=0; tt=max(t0,tt-fs*3.0*(1.0-jit)); continue; }
+             float ext=d*0.034; vec3 L=light(p,d,lod,mu,ph,phM,ambT,ambB); fs*=1.0+1.6*(1.0-T); float st=exp(-ext*fs); S+=T*L*(1.0-st); tm+=T*(1.0-st)*tt; wm+=T*(1.0-st); T*=st; if(T<0.02){T=0.0;break;} // derinde adım uzar
+             gap=0;
+           } else if(fine&&++gap>5) fine=false;
+           tt+=fine?fs:fs*4.0;
          }
          if(wm>0.0){ tm/=wm; vec3 P=uCam+rd*tm; float ft=fogTrans(uCam,P)*exp(-tm*0.000085*(1.0+uC2.x)); vec3 fc=fogColor3(rd); S=S*ft+fc*(1.0-T)*(1.0-ft); }
          float hf=smoothstep(11000.0,6000.0,t0); outColor=vec4(S*hf,mix(1.0,T,hf));
@@ -140,19 +128,19 @@ export class Clouds {
         ...U, tVol: { value: bakeCloudNoise(r) }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uC: { value: new THREE.Vector4() },
         uC2: { value: new THREE.Vector4() }, uDrift: { value: this.drift }, uFrame: { value: 0 }, uFlashPos: { value: new THREE.Vector3(0, 500, 0) },
       },
-      { STEPS: level > 1 ? 64 : 40, LSTEPS: level > 1 ? 5 : 4, ASTEPS: level > 1 ? 110 : 80, NEARD: CLOUD_NEAR.toFixed(1) },
+      { STEPS: level > 1 ? 110 : 80, LSTEPS: level > 1 ? 5 : 4, NEARD: CLOUD_NEAR.toFixed(1) },
     );
     this.accum = new Pass(
-      `uniform sampler2D tCur, tHist; uniform mat4 uInvVP, uPrevVP; uniform vec3 uCam; uniform vec2 uSlab; uniform vec2 uPx; uniform float uReset;
+      `uniform sampler2D tCur, tHist; uniform mat4 uInvVP, uPrevVP; uniform vec3 uCam; uniform vec2 uSlab; uniform vec2 uPx; uniform float uK;
        void main(){
          vec4 c=texture(tCur,vUv); vec4 mn=c,mx=c,av=c; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ if(x==0&&y==0)continue; vec4 s=texture(tCur,vUv+vec2(x,y)*uPx); mn=min(mn,s);mx=max(mx,s);av+=s; } av/=9.0;
          vec4 a=uInvVP*vec4(vUv*2.0-1.0,1.0,1.0); vec3 rd=normalize(a.xyz/a.w-uCam);
          float t0=(uSlab.x-uCam.y)/rd.y,t1=(uSlab.y-uCam.y)/rd.y; float t=max(min(t0,t1),0.0); if(t<1.0) t=260.0; t=min(t+150.0,9000.0);
          vec4 q=uPrevVP*vec4(uCam+rd*t,1.0); vec2 uv=q.xy/q.w*0.5+0.5;
-         float k=(uReset>0.5||q.w<0.0||any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))?0.0:0.90;
+         float k=(q.w<0.0||any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))?0.0:uK;
          vec4 ex=(mx-mn)*0.35; vec4 h=clamp(texture(tHist,uv),mn-ex,mx+ex);
          outColor=mix(mix(c,av,0.6),h,k); }`,
-      { tCur: { value: null }, tHist: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uCam: { value: new THREE.Vector3() }, uSlab: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uReset: { value: 1 } },
+      { tCur: { value: null }, tHist: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uCam: { value: new THREE.Vector3() }, uSlab: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uK: { value: 0 } },
     );
   }
   /** Birleştirme geçişinin yoğunluk işlevi için paylaştığı değerler */
@@ -166,13 +154,13 @@ export class Clouds {
   setSize(w: number, h: number) {
     this.cur.setSize(w, h);
     this.hist.forEach((t) => t.setSize(w, h));
-    this.reset = true;
+    this.n = 0;
   }
   setFlashPos(p: THREE.Vector3) {
     this.march.u.uFlashPos.value.copy(p);
   }
   cut() {
-    this.reset = true;
+    this.n = 0;
   }
   render(depth: THREE.Texture, cam: THREE.PerspectiveCamera, vp: THREE.Matrix4, ivp: THREE.Matrix4, m: Mood) {
     this.frame = (this.frame + 1) % 64;
@@ -192,10 +180,11 @@ export class Clouds {
     a.uCam.value.copy(cam.position);
     a.uSlab.value.set(m.cloudBase, m.cloudTop);
     a.uPx.value.set(1 / this.cur.width, 1 / this.cur.height);
-    a.uReset.value = this.reset ? 1 : 0;
+    // kesmeden sonra düz ortalama, sonra kayan ortalama: birkaç karede oturur
+    a.uK.value = Math.min(0.9, this.n / (this.n + 1));
+    this.n++;
     this.accum.render(this.r, this.hist[next]);
     this.flip = next;
     this.prevVP.copy(vp);
-    this.reset = false;
   }
 }
