@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, lerp, noise2, smooth } from '../core/math';
 import type { Game } from '../game/game';
 import { TONE, type Boid } from '../life/flock';
+import { LAYER } from '../render/shared';
 import { Person, clothMesh, part, type Act, type PersonId } from '../people/people';
 import { cushion, equip, hoe, kelek, lantern, saz, stool } from '../people/props';
 import { ellipsoid, limb, type Sdf } from '../render/sdf';
@@ -128,6 +129,11 @@ export class Stage {
     }
     this.raft = new Raft(g, cast.haydar);
     this.raft.root.traverse((m) => m.userData.depth && !casters.includes(m as THREE.Mesh) && casters.push(m as THREE.Mesh));
+    this.raft.root.traverse((m) => {
+      if (!(m as THREE.Mesh).isMesh) return;
+      m.layers.enable(LAYER.REFLECT);
+      m.layers.enable(LAYER.SHADOW_MID);
+    });
     g.scene.add(this.raft.root);
     this.saz = saz();
     own(this.saz);

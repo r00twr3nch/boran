@@ -342,7 +342,6 @@ export class Person {
     for (const s of [-1, 1]) {
       const e = new THREE.Mesh(new THREE.SphereGeometry(0.0128, 16, 12), eyeMat());
       e.position.set(s * 0.031, 0.1165, 0.0755);
-      e.layers.enable(LAYER.REFLECT);
       this.eyes.push(e);
       this.neck.add(e);
       // göz kapağı
