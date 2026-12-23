@@ -467,10 +467,12 @@ vec3 bezOffset(vec3 wp, vec3 n, float w, out vec3 wn) {
   float x = dot(wp.xz, vec2(-m.y, m.x)); float a = x * 3.7 - t * (2.6 + 2.2 * s) + wp.y * 1.9, b = x * 7.9 + t * (4.1 + 2.6 * s) - wp.y * 4.3 + dot(wp.xz, m);
   float rip = sin(a) * 0.62 + sin(b) * 0.24;
   vec3 q = wp - uFocus; float d2 = dot(q, q); float by = exp(-d2 * 0.085); float side = dot(q.xz, m) < 0.0 ? -1.0 : 1.0;
-  float k = w * (g * (0.10 + 0.52 * fc) * s + rip * 0.21 * s * (0.4 + 0.6 * g) + by * (0.55 * side + 0.35 * sin(t * 15.0 + x * 5.0)));
-  float dx = w * 0.21 * s * (0.4 + 0.6 * g) * (cos(a) * 2.3 + cos(b) * 1.9);
+  float am = 0.21 * s / (1.0 + 0.45 * s) * (0.4 + 0.6 * g);
+  float k = g * (0.10 + 0.52 * fc) * s + rip * am * 1.3 + by * (0.55 * side + 0.35 * sin(t * 15.0 + x * 5.0));
+  k = w * k / sqrt(1.0 + k * k * 1.1); // bez ipte asılı: savruldukça ucu yükselir, boyu uzamaz
+  float dx = w * am * 1.3 * (cos(a) * 2.3 + cos(b) * 1.9);
   wn = normalize(n + (dot(n.xz, m) < 0.0 ? 1.0 : -1.0) * vec3(-m.y, 0.0, m.x) * dx * 0.8);
-  return vec3(m.x * k, abs(k) * 0.34 * w, m.y * k);
+  return vec3(m.x * k, 1.25 * w - sqrt(max(1.5625 * w * w - k * k, 0.0)), m.y * k);
 }
 `;
 const BEZ_VERT = 'if (aDat.z > 0.002) { vec3 bn; transformed += bezOffset((iM * vec4(transformed, 1.0)).xyz, normalize(normal), aDat.z, bn);';

@@ -57,26 +57,26 @@ function hang(mb: MeshBuilder, deco: Rng, x: number, w: number, d: number, tint:
     if (r > 0.35) sheet(x, w, d * 0.42, desen, -0.02, 2 * g, g);
   } else if (r < 0.5) sheet(x, Math.min(w, 0.62), d, DESEN.pestamal, 0.012, 2 * g, 2 * g);
   else if (r < 0.78) {
-    // gömlek: eteğinden mandallı, kolları aşağı sarkar
-    const W = Math.min(w, 0.6);
-    const L = 0.6;
+    // gömlek: omuzlarından mandallı, kolları yanlarında sarkar
+    const W = Math.min(w, 0.62);
+    const L = 0.7;
     mb.cloth(
       (u, v) => {
         const q = 1 - v;
-        const X = x + W * (0.16 + 0.68 * u) + (u - 0.5) * 0.05 * q;
-        const nk = (u - 0.5) / 0.16;
-        return [X, yy(X) - 0.005 - q * (L - 0.07 * Math.exp(-nk * nk)), 0.012 + Math.sin(u * 7 + ph) * 0.022 * (0.4 + q) + s * q];
+        const X = x + W * (0.17 + 0.66 * u) + (u - 0.5) * 0.06 * q;
+        const nk = (u - 0.5) / 0.17;
+        return [X, yy(X) - 0.005 - 0.07 * Math.exp(-nk * nk) * v - q * L, 0.012 + Math.sin(u * 7 + ph) * 0.024 * (0.4 + q) + s * q];
       },
-      2 * g, 2 * g, W * 0.7, L, { tint, desen: r < 0.62 ? DESEN.duz : DESEN.yollu }, (_u, v) => (1 - v) * 0.5,
+      3 * g, 2 * g, W * 0.7, L, { tint, desen: r < 0.62 ? DESEN.duz : DESEN.yollu }, (_u, v) => (1 - v) * 0.56,
     );
     for (const k of [-1, 1])
       mb.cloth(
         (u, v) => {
           const q = 1 - v;
-          const cx = x + W * (0.5 + k * 0.37) + k * q * 0.09;
-          return [cx + (u - 0.5) * 0.14, yy(cx) - L + 0.12 - q * 0.44, 0.014 + s + q * 0.02];
+          const cx = x + W * (0.5 + k * 0.33) + k * q * 0.12;
+          return [cx + (u - 0.5) * (0.17 - 0.05 * q) + k * 0.035, yy(cx) - 0.02 - q * 0.52 - (k * (u - 0.5) + 0.5) * 0.06 * v, 0.002 + s * q * 0.8 + k * 0.004];
         },
-        1, g, 0.14, 0.44, { tint, desen: DESEN.duz }, (_u, v) => 0.42 + (1 - v) * 0.4,
+        1, 2 * g, 0.14, 0.5, { tint, desen: r < 0.62 ? DESEN.duz : DESEN.yollu }, (_u, v) => (1 - v) * 0.42,
       );
   } else {
     // şalvar: uçkurundan asılı, iki paça
