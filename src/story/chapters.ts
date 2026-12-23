@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, lerp, noise2, smooth, wrapPi } from '../core/math';
+import { clamp, damp, dampAngle, lerp, smooth, wrapPi } from '../core/math';
 import { Gate, Stream } from '../fx/gates';
 import { shots, type Shot } from '../game/camera';
 import { T } from '../ui/i18n';
@@ -20,6 +20,15 @@ const roofPerch = (c: Ctx) => {
 const hannaSeat = (c: Ctx) => c.st.cast.hanna.root.localToWorld(V(0.12, 0.47, 0.66));
 const hanSeat = () => V(PLACES.han.x - 3.85, 0, PLACES.han.z + 4.2);
 const melonSeat = () => V(PLACES.boranhane.x + 12.6, 0, PLACES.boranhane.z - 2.6);
+
+/** Anlatılan yerleri gösteren planlar */
+const look = {
+  tas: () => glide([PLACES.minare.x - 15, 2.2, PLACES.minare.z + 19], [PLACES.minare.x - 12, 2.8, PLACES.minare.z + 16], [PLACES.minare.x, 7, PLACES.minare.z], [PLACES.minare.x, 10, PLACES.minare.z], 6, 46, 42),
+  carsi: () => glide([PLACES.han.x + 7, 2.2, PLACES.han.z - 7], [PLACES.han.x + 4, 2.7, PLACES.han.z - 6.4], [PLACES.han.x - 6, 4, PLACES.han.z + 6], [PLACES.han.x - 6, 5, PLACES.han.z + 6], 5, 58, 54),
+  bahce: () => glide([PLACES.boranhane.x + 25, -33, PLACES.boranhane.z + 20], [PLACES.boranhane.x + 21, -31.5, PLACES.boranhane.z + 18], [PLACES.boranhane.x, -32, PLACES.boranhane.z], [PLACES.boranhane.x, -31, PLACES.boranhane.z], 6, 44),
+  su: () => glide([448, -42.4, 930], [440, -42, 934], [350, -40, 978], [345, -39.5, 980], 7, 40, 38),
+  kirklar: () => glide([300, -40, 1010], [296, -39, 1020], [PLACES.kirklar.x, 14, PLACES.kirklar.z], [PLACES.kirklar.x, 18, PLACES.kirklar.z], 8, 40, 37),
+};
 
 /** Bölüm açılışı: karanlık, kart, tünekte kuş, uçuş serbest. */
 async function open(c: Ctx, o: { mood: string; at: THREE.Vector3; yaw: number; voices: number; shot: Shot; music: Parameters<Ctx['music']>[0] }) {
@@ -44,6 +53,49 @@ async function open(c: Ctx, o: { mood: string; at: THREE.Vector3; yaw: number; v
 }
 
 // ==================================================================== 0 · DAM
+/** Elli yıl önceki gece: nehirde yolunu yitiren kelek, burçta tek ateş. */
+async function flashback(c: Ctx) {
+  const { g, st } = c;
+  await c.fade(1, 0.45);
+  const R = st.raft;
+  R.z = -96;
+  R.lat = -6;
+  R.latWant = 8;
+  R.speed = 2.4;
+  R.lit = 1;
+  R.root.visible = true;
+  g.setMood('boran');
+  c.music({ dem: 1, firtina: 0.75 }, 0.6);
+  c.shot((t, o) => {
+    o.p.copy(R.pos).add(V(-9 + t * 0.35, 1.5 + t * 0.06, 13 - t * 0.2));
+    o.l.copy(R.pos).add(V(2, 2.2, -4));
+    o.fov = 44;
+  });
+  await c.wait(0.12);
+  void c.fade(0, 0.5).catch(() => {});
+  g.storm.strikeAt(R.pos.x + 90, R.pos.z - 220, g.cam.position, g.pipe.clouds, g.sky.mood.cloudBase);
+  await c.say('zelal', T('Elli yıl önce böyle bir güz gecesi boran kopmuş. Kelekçiler Dicle’de yolunu yitirmiş.', 'Fifty years ago, on a night like this, a storm broke. The raftsmen lost their way on the Tigris.'));
+  await c.fade(1, 0.3);
+  R.root.visible = false;
+  const K = g.world.walls.towers[37];
+  st.tower();
+  st.cast.zelal.root.visible = false;
+  const f = g.fires.add(K.beacon.clone().add(V(0, -0.5, 0)), 2.6);
+  c.shot(shots.dolly(V(K.x + 40, K.top - 7, K.z + 45), V(K.x + 29, K.top + 1.5, K.z + 33), V(K.x, K.top + 0.5, K.z), V(K.x, K.top + 1.5, K.z), 9, 42, 36));
+  await c.fade(0, 0.4);
+  c.au.play('s_koro', { g: 0.5, rev: 0.9 });
+  c.music({ dem: 1, firtina: 0.35, koro: 0.55 }, 1.5);
+  await c.say('zelal', T('Dedem dört arkadaşıyla Keçi Burcu’na çıkmış. Ateş yakıp türkü söylemişler. Kelekler sese dönmüş.', 'Grandpa and four friends climbed the Goat Tower. They lit a fire and sang, and the rafts turned toward the voices.'), { hold: 0.8 });
+  await c.fade(1, 0.45);
+  f.on = false;
+  g.fires.clear();
+  st.home();
+  g.setMood('safak');
+  g.rainLens = 0;
+  c.music({ dem: 0.75 }, 1.2);
+  void c.fade(0, 0.5).catch(() => {});
+}
+
 const dam: Chapter = async (c) => {
   const { g, st } = c;
   const R = g.world.marks.roof;
@@ -83,9 +135,11 @@ const dam: Chapter = async (c) => {
   await c.wait(2.4);
   c.shot(c.frame('mirza', 'yuz', 1));
   await c.say('zelal', T('Bu şehrin son dengbêjiydi. Kırk gündür tek kelime etmedi.', 'He was the city’s last dengbêj, its singer of stories. Forty days now without a word.'));
-  await c.say('zelal', T('Elli yıl önce böyle bir güz gecesi boran kopmuş. Kelekçiler Dicle’de yolunu yitirmiş.', 'Fifty years ago, on a night like this, a storm broke. The raftsmen lost their way on the Tigris.'), { cam: 'iki', side: -1 });
-  await c.say('zelal', T('Dedem dört arkadaşıyla Keçi Burcu’na çıkmış. Ateş yakıp türkü söylemişler. Kelekler sese dönmüş.', 'Grandpa and four friends climbed the Goat Tower. They lit a fire and sang, and the rafts turned toward the voices.'), { cam: 'yuz', side: -1 });
-  await c.say('zelal', T('Sonra her biri türkünün bir kıtasını saklamış: taş, çarşı, bahçe, su.', 'Afterwards each of them kept one verse: stone, bazaar, gardens, water.'), { cam: 'kus' });
+  await flashback(c);
+  zelal.act = 'hold';
+  zelal.root.rotation.y = 1.15;
+  zelal.root.updateMatrixWorld(true);
+  await c.montage('zelal', T('Sonra her biri türkünün bir kıtasını saklamış: taş, çarşı, bahçe, su.', 'Afterwards each of them kept one verse: stone, bazaar, gardens, water.'), [look.tas(), look.carsi(), look.bahce(), look.su()]);
   await c.say('zelal', T('Babam bu gece kelekle dönüyor. Dedem gökyüzüne bakıp duruyor. O bir şey duyuyor Boran.', 'Father comes home by raft tonight. Grandpa keeps watching the sky. He hears something, Boran.'), { cam: 'yuz' });
   await c.say('zelal', T('Kurdelemin teki sende, teki bende. Hadi git, türküyü topla.', 'You wear one of my ribbons, I wear the other. Go on. Gather the song.'), { cam: 'iki', side: -1 });
   // savuruş
@@ -187,7 +241,7 @@ const tas: Chapter = async (c) => {
   await c.scene(async () => {
     await c.say('hanna', T('Dur hele. Kırmızı kurdele… Mirza’nın torununun kuşusun sen.', 'Hold on. A red ribbon… You’re the bird of Mirza’s granddaughter.'), { cam: 'iki' });
     await c.say('hanna', T('Türküyü mü istiyorsun? Benimki bu taşın içinde. Ben yalnız kabuğunu soydum.', 'You’ve come for the song? Mine is inside this stone. I only peeled the shell off it.'), { cam: 'yuz' });
-    await c.say('hanna', T('Şu minareye bak. Dört ayak üstünde beş yüz yıl. Altından yedi kez geçenin dileği olurmuş.', 'Look at that minaret. Five hundred years on four legs. Pass beneath it seven times, they say, and your wish is granted.'), { cam: 'kus' });
+    await c.say('hanna', T('Şu minareye bak. Dört ayak üstünde beş yüz yıl. Altından yedi kez geçenin dileği olurmuş.', 'Look at that minaret. Five hundred years on four legs. Pass beneath it seven times, they say, and your wish is granted.'), { shot: glide([m.x - 13, 1.1, m.z + 12], [m.x - 11, 1.3, m.z + 10.5], [m.x, 5, m.z], [m.x, 13, m.z], 7, 56, 52) });
     await c.say('hanna', T('Geç bakalım. Her geçişte taş bir nota verir. Yedincide sana güvenir.', 'So pass. The stone gives one note each time. By the seventh it will trust you.'), { cam: 'yuz', side: -1 });
   });
   // --- yedi geçiş
@@ -275,11 +329,34 @@ const carsi: Chapter = async (c) => {
   void c.wait(2).then(() => c.call('zelal', T('Gülistan Teyze handa kahve pişirir. Siyah beyaz avluya in.', 'Aunt Gülistan brews coffee at the inn. Look for the black and white courtyard.'))).catch(() => {});
   const seat = hanSeat();
   seat.y = st.ground(seat.x, seat.z, 2) + 0.53;
-  await c.visit('gulistan', seat, NAMES.gulistan, 13);
+  const over = V(h.x, col.floorAt(h.x + 18, 60, h.z) + 8, h.z);
+  await c.visit('gulistan', seat, NAMES.gulistan, 13, over);
   await c.scene(async () => {
     await c.say('gulistan', T('Hoş geldin gözüm. Mirza’nın kahvesini kırk yıl ben pişirdim.', 'Welcome, dear one. For forty years I brewed Mirza’s coffee.'), { cam: 'iki' });
     await c.say('gulistan', T('Türkünün benim kıtam hanın gümüş çıngırağıyla başlar. O çalmadan ağzım açılmaz.', 'My verse begins with the inn’s silver bell. Until it rings, my lips stay shut.'), { cam: 'yuz' });
-    await c.say('gulistan', T('Çıngırağı da bu sabah saksağan kaptı! İşte, tepemizde sırıtıyor hırsız.', 'And this very morning a magpie took the bell! There he is above us, grinning, the thief.'), { cam: 'kus' });
+    const M0 = st.magpie;
+    M0.p.set(h.x + 12.2, 0, h.z - 3);
+    M0.p.y = col.floorAt(h.x + 18, 60, M0.p.z) + 0.2; // çatı döşemesinin üstü
+    M0.hidden = false;
+    M0.fold = 1;
+    M0.flap = 0;
+    M0.phase = 0;
+    M0.yaw = -0.35;
+    M0.pitch = 0.18;
+    M0.roll = 0;
+    st.bell.visible = true;
+    st.bell.scale.setScalar(0.55);
+    st.bell.position.copy(M0.p).add(V(-0.11, -0.02, -0.33));
+    c.au.play('saksagan', { g: 0.8, rev: 0.4 });
+    await c.say('gulistan', T('Çıngırağı da bu sabah saksağan kaptı! İşte, tepemizde sırıtıyor hırsız.', 'And this very morning a magpie took the bell! There he is above us, grinning, the thief.'), {
+      shot: (t, o) => {
+        o.p.copy(M0.p).add(V(-1.75 + t * 0.03, 0.2, 0.75));
+        o.l.copy(M0.p).add(V(0, 0.06, -0.1));
+        o.fov = 38 - Math.min(4, t * 0.5);
+        o.focus = 1.9;
+        o.aperture = 0.5;
+      },
+    });
   }, { blendOut: 0.01 });
   c.au.play('saksagan', { g: 0.8, rev: 0.4 });
   // --- saksağanın kaçış yolu: damların üstünden, minarenin altından
@@ -315,9 +392,11 @@ const carsi: Chapter = async (c) => {
   const Ltr = track.getLength();
   const M = st.magpie;
   M.hidden = false;
+  M.fold = 0;
+  const perch = M.p.clone();
+  let gone = 0;
   let s = 0;
   let v = 15;
-  M.p.copy(track.getPointAt(0));
   let chase = true;
   let m = 0;
   let cool = 0;
@@ -336,7 +415,10 @@ const carsi: Chapter = async (c) => {
     const want = !moving ? 9 : d > 60 ? 9 : d > 34 ? 13 : d < 7 ? 21.5 : 17.5 + 2.5 * Math.sin(g.time * 0.7);
     v = damp(v, want, 1.4, dt);
     s = (s + v * dt) % Ltr;
-    st.steer(M, track.getPointAt(s / Ltr), dt, 0.75);
+    gone += dt;
+    const on = track.getPointAt(s / Ltr);
+    st.steer(M, gone < 1.8 ? perch.clone().lerp(on, smooth(0, 1.8, gone)).add(V(0, Math.sin(smooth(0, 1.8, gone) * Math.PI) * 3, 0)) : on, dt, 0.75);
+    st.bell.position.copy(M.p).add(V(Math.sin(M.yaw) * 0.34, -0.04, -Math.cos(M.yaw) * 0.34));
     cry -= dt;
     if (cry < 0) {
       cry = 3.5 + Math.random() * 3;
@@ -409,7 +491,7 @@ const carsi: Chapter = async (c) => {
   c.ui.objective(T('Çıngırağı hana götür', 'Take the bell to the inn'));
   c.music({ dem: 0.7, erbane: 0.9 }, 2);
   await c.wait(0.5);
-  await c.visit('gulistan', seat, NAMES.gulistan, 13);
+  await c.visit('gulistan', seat, NAMES.gulistan, 13, over);
   bell.visible = false;
   c.au.play('kanun', { g: 0.6, rate: 2, rev: 0.9 });
   await c.scene(async () => {
@@ -446,7 +528,7 @@ const bahce: Chapter = async (c) => {
   await c.visit('havva', seat, NAMES.havva, 14);
   await c.scene(async () => {
     await c.say('havva', T('Karpuzuma mı kondun yaramaz? Kon kon. Ağırlığını çeker o.', 'Landed on my melon, have you, rascal? Sit, sit. It will hold you.'), { cam: 'iki' });
-    await c.say('havva', T('Bu boranhaneyi kuşlar için yaptık. Onlar gübre verir, bahçe karpuz verir, ben türkü veririm.', 'We built this tower for the pigeons. They give the soil its strength, the garden gives melons, and I give a song.'), { cam: 'genis' });
+    await c.say('havva', T('Bu boranhaneyi kuşlar için yaptık. Onlar gübre verir, bahçe karpuz verir, ben türkü veririm.', 'We built this tower for the pigeons. They give the soil its strength, the garden gives melons, and I give a song.'), { shot: look.bahce() });
     await c.say('havva', T('Ama şahin dadandı. Kuşlar dört bir yana dağıldı. Boş yuvanın yanında türkü söylenmez.', 'But a hawk has been hunting here. The flock is scattered, and nobody sings beside an empty nest.'), { cam: 'yuz' });
     await c.say('havva', T('Topla getir onları. Şahin üstüne gelirse sakın kaçma; tam o anda takla at.', 'Bring them home. If the hawk comes for you, don’t run. Tumble, just as it strikes.'), { cam: 'kus' });
   });
@@ -483,65 +565,92 @@ const bahce: Chapter = async (c) => {
   void c.call('havva', T('Hah! Biri oldu. Seninle uçar onlar artık.', 'Ha! That’s one. They’ll fly with you now.'));
   await c.until(() => got >= 2);
 
-  // --- şahin
+  // --- şahin: hep oyuncunun önünde süzülür, dalışı baştan sona görülür
   const hawk = st.hawk;
   hawk.hidden = false;
   c.defer(() => (hawk.hidden = true));
-  hawk.p.copy(f.pos).add(V(60, 60, -60));
   let phase: 'tur' | 'dalis' | 'cekil' = 'tur';
   let ht = 0;
   let wait = 5;
   let dodge = 0;
   let tries = 0;
-  let ang = 0;
   let saved = false;
-  const from = V();
+  let warned = false;
   let over = false;
-  c.au.play('sahin', { g: 0.8, rev: 0.6 });
-  void c.call('havva', T('Şahin! Tepende!', 'The hawk! Above you!'));
-  c.music({ dem: 0.6, erbane: 0.6, kovala: 0.6 }, 1);
+  // kuşun yönüne göre kutupsal konum: açı, uzaklık, yükseklik
+  const P = { a: 0.9, r: 80, h: 46 };
+  const S = { a: 0, r: 0, h: 0 };
+  let hy = f.yaw;
+  const hawkMark = { p: hawk.p, label: T('Şahin', 'Hawk') };
   const lost: { q: Boid; t: number }[] = [];
+  const three = T('Şahini üç kez boşa düşür', 'Make the hawk miss three times');
+  c.au.play('sahin', { g: 0.8, rev: 0.6 });
+  void c.call('havva', T('Şahin! Karşında!', 'The hawk! Ahead of you!'));
+  c.music({ dem: 0.6, erbane: 0.6, kovala: 0.6 }, 1);
+  const place3 = (dt: number, flap: number) => {
+    const to = V(f.pos.x + Math.sin(hy + P.a) * P.r, f.pos.y + P.h, f.pos.z - Math.cos(hy + P.a) * P.r);
+    to.y = Math.max(to.y, g.world.terrain.height(to.x, to.z) + 1.2);
+    st.steer(hawk, to, dt, flap);
+  };
   c.every((dt) => {
     ht += dt;
+    hy = dampAngle(hy, f.yaw, phase === 'dalis' ? 3.2 : 1.4, dt);
     for (const l of lost) if ((l.t -= dt) < 0) { l.q.mode = 'follow'; l.q.group = -1; }
     lost.splice(0, lost.length, ...lost.filter((l) => l.t >= 0));
     if (over) {
-      st.steer(hawk, hawk.p.clone().add(V(9 * dt, 7 * dt, -14 * dt)), dt, 0.5);
+      P.r += dt * 26;
+      P.h += dt * 13;
+      place3(dt, 0.6);
       if (ht > 9) hawk.hidden = true;
       return ht < 9;
     }
-    const c0 = f.pos.clone();
     if (phase === 'tur') {
-      ang += dt * 0.55;
-      const p = c0.add(V(Math.cos(ang) * 32, 30 + Math.sin(ang * 0.7) * 4, Math.sin(ang) * 32));
-      const cur = hawk.p.clone();
-      const d = p.sub(cur);
-      const l = d.length();
-      st.steer(hawk, cur.addScaledVector(d, Math.min(1, ((14 + l * 0.9) * dt) / Math.max(l, 0.01))), dt, 0.12);
-      if (ht > wait && !f.perched) {
+      const e = 1 - Math.exp(-1.5 * dt);
+      P.a += (Math.sin(ht * 0.8) * 0.42 - P.a) * e;
+      P.r += (34 - P.r) * e;
+      P.h += (10 + Math.sin(ht * 1.3) * 2.4 - P.h) * e;
+      place3(dt, 0.15);
+      if (ht > wait && !f.perched && Math.abs(P.a) < 0.75) {
         phase = 'dalis';
         ht = 0;
-        saved = false;
-        from.copy(hawk.p);
+        saved = warned = false;
+        Object.assign(S, P);
         c.au.play('sahin', { g: 1, rev: 0.5 });
-        c.prompt('takla', T('Şahin vururken takla at', 'Tumble as the hawk strikes'));
+        if (tries === 0) c.prompt('takla', T('Sana vuracağı anda takla at', 'Tumble at the very moment it strikes'));
       }
     } else if (phase === 'dalis') {
-      const D = 2.5;
-      const k = ht / D;
-      const tgt = c0.clone().addScaledVector(f.vel, 0.05).add(V(0, 0.4, 0));
-      st.steer(hawk, from.clone().lerp(tgt, k * k * (3 - 2 * k)), dt, 0);
+      const D = 2.3;
+      const k = Math.min(1, ht / D);
+      P.a = S.a * (1 - k * 0.8);
+      P.r = S.r * Math.pow(1 - k, 1.15) + 0.2;
+      P.h = S.h * Math.pow(1 - k, 1.3) + Math.sin(k * Math.PI) * 3.4 + 0.3;
+      place3(dt, 0);
+      // yüzü avına dönük, kanatları yarı kapalı
+      const d = f.pos.clone().sub(hawk.p).normalize();
+      if (k < 0.97) {
+        hawk.yaw = Math.atan2(d.x, -d.z);
+        hawk.pitch = Math.asin(clamp(d.y, -1, 1));
+        hawk.roll = Math.sin(k * 9) * 0.25;
+        hawk.fold = 0.55 * smooth(0, 0.3, k) * (1 - smooth(0.8, 0.95, k));
+      }
       c.hint = k > 0.66 ? 'takla' : '';
+      if (k > 0.5 && !warned) {
+        warned = true;
+        c.prompt('takla', T('Şimdi!', 'Now!'));
+        c.au.play('whoosh', { g: 0.5, rate: 0.8 });
+      }
       if (k > 0.5 && f.taklaT >= 0) saved = true;
       if (k >= 1) {
         tries++;
         const low = f.pos.y - g.world.terrain.height(f.pos.x, f.pos.z) < 6 && f.speed > 24;
         if (saved || f.tuck > 0.6 || low) {
           dodge++;
+          g.slowmo(0.28, 0.5);
           c.ui.toast(saved ? T('Boşa pençe!', 'Claws on empty air!') : T('Kurtuldun', 'You slipped away'), 1.8);
           c.au.chime(6 + dodge, 0.6);
           c.au.play('whoosh', { g: 0.8 });
           f.boost = 9;
+          g.fx.emit({ kind: 'feather', p: hawk.p, n: 5, spread: 0.3, vel: 2, life: 2.2, size: 0.1, gravity: 0.5, drag: 1.6, color: [0.2, 0.13, 0.08] });
         } else {
           c.au.play('carp', { g: 0.7 });
           g.rig.bump(1);
@@ -552,38 +661,47 @@ const bahce: Chapter = async (c) => {
           fl.forEach((q, i) => { q.mode = 'free'; q.group = -1; q.home.copy(q.p).add(V(0, 6, 0)); q.t = -8; lost.push({ q, t: 5 + i * 0.4 }); });
           c.ui.toast(T('Kuşlar dağıldı, birazdan toparlanır', 'The birds scattered. They will regroup'), 2.2);
         }
+        if (!left.size) c.ui.objective(three, [Math.min(3, dodge), 3]);
         c.prompt(null);
         c.hint = '';
         phase = 'cekil';
         ht = 0;
+        P.a = Math.PI + (Math.random() - 0.5) * 0.8;
+        P.r = 0.6;
+        P.h = 0.2;
         if (dodge >= 3 || tries >= 6) over = true;
       }
     } else {
-      st.steer(hawk, hawk.p.clone().add(V(Math.sin(f.yaw) * 16 * dt, 13 * dt, -Math.cos(f.yaw) * 16 * dt)), dt, 0.8);
-      if (ht > 2.6) {
+      // arkaya sıyrılır, yandan dolanıp yeniden öne geçer
+      P.r = Math.min(30, P.r + dt * 24);
+      P.h = Math.min(12, P.h + dt * 7);
+      if (ht > 1.1) P.a -= Math.sign(P.a) * dt * 1.9;
+      place3(dt, 0.8);
+      if (ht > 1.1 && Math.abs(P.a) < 0.7) {
         phase = 'tur';
         ht = 0;
-        wait = 5.5;
-        ang = Math.atan2(hawk.p.z - f.pos.z, hawk.p.x - f.pos.x);
+        wait = 2.6;
       }
     }
+    if (phase !== 'cekil') c.ui.markers.push(hawkMark);
     return true;
   });
   await c.until(() => got >= 4);
   const nest = V(b.x, g.world.marks.boranhane[0].y + 5, b.z);
   if (!over) {
-    c.ui.objective(T('Şahini üç kez boşa düşür', 'Make the hawk miss three times'));
+    c.ui.objective(three, [dodge, 3]);
     c.aim(nest.clone().add(V(0, 14, 0)));
     let orbit = 0;
     c.every((dt) => {
       if (over) return false;
+      c.ui.markers = [];
       orbit += dt * 0.35;
       c.goal = nest.clone().add(V(Math.cos(orbit) * 60, 16, Math.sin(orbit) * 60)); // otomatik pilot için
       g.thread.target = null;
       return true;
     });
-    c.ui.markers = [];
     await c.until(() => over);
+    c.ui.markers = [];
   }
   void c.call('havva', T('Pes etti! Gördünüz mü, koca şahin pes etti!', 'It gave up! Did you see, that great hawk gave up!'));
   c.music({ dem: 0.8, baglama: 0.9, erbane: 0.6, kaval: 0.6 }, 2);
@@ -641,10 +759,11 @@ const su: Chapter = async (c) => {
     return p;
   })();
   await c.visit('bekir', seat, NAMES.bekir, 15);
+  bekir.act = 'idle';
   await c.scene(async () => {
-    await c.say('bekir', T('Gel otur. Mirza seni yolladıysa vakit daralmış demektir.', 'Come, sit. If Mirza has sent you, then time is short.'), { cam: 'iki', act: 'idle' });
-    await c.say('bekir', T('Şu köprüye on gözlü derler. Dokuzu suya bakar, biri geçmişe.', 'They call this the ten-eyed bridge. Nine eyes watch the water, one watches the past.'), { cam: 'kus' });
-    await c.say('bekir', T('Karşıda Kırklar Dağı. Suzan’ın türküsü bu suda kaldı. Su hiçbir sesi yitirmez, saklar.', 'Across from us, Kırklar Hill. Suzan’s song was left in this water. The river loses no voice. It keeps them.'), { cam: 'yuz' });
+    await c.say('bekir', T('Gel otur. Mirza seni yolladıysa vakit daralmış demektir.', 'Come, sit. If Mirza has sent you, then time is short.'), { cam: 'iki' });
+    await c.say('bekir', T('Şu köprüye on gözlü derler. Dokuzu suya bakar, biri geçmişe.', 'They call this the ten-eyed bridge. Nine eyes watch the water, one watches the past.'), { shot: look.su() });
+    await c.say('bekir', T('Karşıda Kırklar Dağı. Suzan’ın türküsü bu suda kaldı. Su hiçbir sesi yitirmez, saklar.', 'Across from us, Kırklar Hill. Suzan’s song was left in this water. The river loses no voice. It keeps them.'), { shot: look.kirklar(), hold: 0.5 });
     await c.say('bekir', T('On gözden de geç, bir bir uyansınlar. Sonra kanadınla suya yaz; benim kıtam orada yüzer.', 'Fly through all ten, wake them one by one. Then write on the water with your wing. My verse floats there.'), { cam: 'yuz', side: -1 });
   });
   bekir.act = 'mey';
@@ -716,11 +835,14 @@ const su: Chapter = async (c) => {
   c.au.chime(7, 0.6);
   c.ui.objective(T('Bekir Emmi’ye dön', 'Return to Uncle Bekir'));
   await c.visit('bekir', seat, NAMES.bekir, 16);
+  bekir.act = 'idle';
   await c.scene(async () => {
-    await c.say('bekir', T('Yazdın ya, okunur artık. Dinle.', 'You wrote it, so now it can be read. Listen.'), { cam: 'yuz', act: 'idle' });
+    await c.say('bekir', T('Yazdın ya, okunur artık. Dinle.', 'You wrote it, so now it can be read. Listen.'), { cam: 'yuz' });
   }, { leave: true });
+  bekir.act = 'mey';
   await c.verse(3, [c.frame('bekir', 'yuz', 1), glide([250, -43.5, 1010], [262, -43, 1000], [340, -40, 975], [350, -40, 978], 6, 46), c.frame('bekir', 'iki', -1), glide([420, -30, 1080], [440, -24, 1100], [330, -44, 970], [320, -44, 960], 6, 48)], 'bekir', { dem: 0.8, baglama: 0.6, kaval: 0.5, erbane: 0.5, mey: 1 });
   c.ui.voices(4, 3);
+  bekir.act = 'idle';
   // --- hava kararır
   g.setMood({ ...g.moodTarget, ...{ cloudCover: 0.8, cloudDark: 0.6, wind: 1.6, storm: 0.25 } }, 5);
   c.ui.letterbox(true);
@@ -755,7 +877,7 @@ const boran: Chapter = async (c) => {
   Z.look = f.pos;
   await c.scene(async () => {
     await c.say('zelal', T('Boran! Geldin! Babamın keleği hâlâ yok!', 'Boran! You came! Father’s raft still isn’t here!'), { cam: 'iki' });
-    await c.say('hanna', T('Yağmur ateşleri boğuyor. Bir burç yetmez, sur baştan başa yanmalı.', 'The rain is drowning the fires. One tower is not enough. The whole wall must burn.'), { cam: 'yuz' });
+    await c.say('hanna', T('Yağmur ateşleri boğuyor. Bir burç yetmez, sur baştan başa yanmalı.', 'The rain is drowning the fires. One tower is not enough. The whole wall must burn.'), { shot: shots.dolly(V(K.x - 14, K.top + 6, K.z + 9), V(K.x - 6, K.top + 7.5, K.z + 7), V(W[34].x, W[34].top, W[34].z), V(W[33].x, W[33].top + 2, W[33].z), 7, 50, 44) });
     await c.say('gulistan', T('Mahalleli burçlara dağıldı, elleri kibritte. Kırmızı kurdeleyi gören ateşi yakacak.', 'The neighbors are on the towers, matches ready. Whoever sees the red ribbon will light the fire.'), { cam: 'yuz' });
     await c.say('zelal', T('Dedem de burada. Ağzını açıyor ama sesi çıkmıyor… Hadi Boran!', 'Grandpa is here too. He opens his mouth, but no voice comes… Go, Boran!'), { cam: 'yuz', side: -1 });
   });
@@ -984,10 +1106,14 @@ const sabah: Chapter = async (c) => {
   for (let i = 0; i < (g.q.tier === 'low' ? 90 : 220); i++) {
     const a = Math.random() * 6.28;
     const b = F.add(V(R.x + Math.cos(a) * (30 + Math.random() * 60), R.y + 16 + Math.random() * 20, R.z + Math.sin(a) * (30 + Math.random() * 60)), { mode: 'follow', group: -1, t: -99 });
-    b.slot.multiplyScalar(1.7);
+    b.slot.set(b.slot.x * 1.5, b.slot.y * 1.9, b.slot.z * 1.5 - 2);
     extra.push(b);
   }
-  c.defer(() => F.remove((b) => extra.includes(b)));
+  F.swirl = 0.24;
+  c.defer(() => {
+    F.swirl = 0;
+    F.remove((b) => extra.includes(b));
+  });
   c.au.play('kanat', { g: 0.9, rev: 0.4 });
   c.ui.objective(T('Sürüyle uç', 'Fly with the flock'));
   c.prompt('flap', T('Havalan', 'Take off'));
@@ -1025,4 +1151,3 @@ const sabah: Chapter = async (c) => {
 };
 
 export const chapters: Chapter[] = [dam, tas, carsi, bahce, su, boran, sabah];
-void noise2;

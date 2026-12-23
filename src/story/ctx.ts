@@ -113,7 +113,12 @@ export class Ctx {
   }
 
   /** Kişinin yanına varınca kendiliğinden konar. */
-  async visit(id: PersonId, seat: THREE.Vector3, label = NAMES[id], r = 15) {
+  async visit(id: PersonId, seat: THREE.Vector3, label = NAMES[id], r = 15, via?: THREE.Vector3) {
+    if (via && this.bird.pos.distanceTo(seat) > r) {
+      // duvarların ardındaki yere önce üstünden
+      this.aim(via, label);
+      await this.until(() => Math.hypot(this.bird.pos.x - via.x, this.bird.pos.z - via.z) < 13 && this.bird.pos.y > via.y - 9 || this.bird.pos.distanceTo(seat) < r);
+    }
     const p = this.st.cast[id];
     const face = Math.atan2(p.root.position.x - seat.x, -(p.root.position.z - seat.z));
     await this.go(seat, label, r);
@@ -171,19 +176,27 @@ export class Ctx {
     let fov = 36;
     let ap = 0.55;
     if (kind === 'yuz') {
-      from.copy(head).addScaledVector(f, 1.35).addScaledVector(s, 0.62).add(V(0, 0.02, 0));
-      to.copy(head).add(V(0, -0.1, 0));
-      fov = 33;
+      // kuşun gözünden: başını eğse de yüzü görünür
+      const drop = near ? 0.1 + 0.3 * clamp(head.y - bird.y, 0, 1.3) : 0.02;
+      from.copy(head).addScaledVector(near ? toB.clone().lerp(f, 0.5).normalize() : f, 1.3).addScaledVector(s, 0.6).add(V(0, -drop, 0));
+      to.copy(head).add(V(0, -0.09, 0));
+      fov = 34;
     } else if (kind === 'iki') {
       const mid = near ? head.clone().lerp(bird, 0.5) : head.clone().addScaledVector(f, 0.4);
-      from.copy(mid).addScaledVector(V(toB.z, 0, -toB.x), 2.5 * side).add(V(0, 0.28, 0));
-      to.copy(mid).add(V(0, -0.06, 0));
+      const asp = Math.max(1.2, this.g.cam.aspect);
+      const tan = Math.tan((38 * Math.PI) / 360);
+      const wide = near ? Math.hypot(head.x - bird.x, head.z - bird.z) / 2 + 0.5 : 0.8;
+      const tall = near ? Math.abs(head.y - bird.y) / 2 + 0.34 : 0.7;
+      const L = Math.max(2.3, wide / (tan * asp * 0.86), tall / (tan * 0.7));
+      from.copy(mid).addScaledVector(V(toB.z, 0, -toB.x), L * side).add(V(0, 0.1 + L * 0.06, 0));
+      to.copy(mid).add(V(0, -L * 0.035, 0));
       fov = 38;
       ap = 0.25;
     } else if (kind === 'kus') {
-      from.copy(head).addScaledVector(toB, -0.75).addScaledVector(s, 0.5).add(V(0, 0.16, 0));
-      to.copy(bird).add(V(0, 0.05, 0));
-      fov = 34;
+      from.copy(head).addScaledVector(toB, -0.5).addScaledVector(s, 0.78).add(V(0, 0.38, 0));
+      to.copy(bird).lerp(head, 0.16).add(V(0, 0.05, 0));
+      fov = 40;
+      ap = 0.3;
     } else {
       from.copy(head).addScaledVector(f, 5.4).addScaledVector(s, 3.4).add(V(0, 0.9, 0));
       to.copy(head).add(V(0, -0.35, 0));
@@ -203,16 +216,18 @@ export class Ctx {
       out.fov = fov - Math.min(2.5, t * 0.22);
       out.focus = out.p.distanceTo(kind === 'kus' ? bird : head);
       out.aperture = ap;
+      out.fill = kind === 'yuz' ? 1 : kind === 'iki' ? 0.8 : 0.5;
     };
   }
 
   /** Replik. Sahne içinde ilerletilebilir; süre okuma hızına göre. */
-  async say(id: PersonId, t: T, o: { cam?: 'yuz' | 'iki' | 'kus' | 'genis' | null; side?: number; act?: import('../people/people').Act; hold?: number } = {}) {
+  async say(id: PersonId, t: T, o: { cam?: 'yuz' | 'iki' | 'kus' | 'genis' | null; side?: number; act?: import('../people/people').Act; hold?: number; shot?: Shot } = {}) {
     const p = this.st.cast[id];
     if (o.act) p.act = o.act;
     if (o.cam) this.shot(this.frame(id, o.cam, o.side ?? 1));
+    if (o.shot) this.shot(o.shot);
     const s = tx(t);
-    const voice = this.au.speak(VOICE[id], s, p.headPos(V()));
+    const voice = this.au.speak(VOICE[id], s, o.shot ? undefined : p.headPos(V()));
     this.ui.say(NAMES[id], t);
     p.talking = 1;
     const dur = Math.max(voice + 0.5, clamp(1.1 + s.length * 0.058, 1.8, 8.5)) + (o.hold ?? 0);
@@ -225,6 +240,23 @@ export class Ctx {
     p.talking = 0;
     this.ui.say(null, null);
     await this.wait(0.06);
+  }
+  /** Söz sürerken, anlatılan yerlerden peş peşe kısa planlar. */
+  async montage(id: PersonId, t: T, list: Shot[], sec = 1.7) {
+    let i = 0;
+    let el = 0;
+    this.shot(list[0]);
+    this.ui.pluck(0, 0.8);
+    const off = this.every((dt) => {
+      el += dt;
+      const k = Math.min(list.length - 1, Math.floor(el / sec));
+      if (k === i) return;
+      i = k;
+      this.shot(list[k]);
+      this.ui.pluck(k, 0.8);
+    });
+    await this.say(id, t, { hold: Math.max(0, list.length * sec - clamp(1.1 + tx(t).length * 0.058, 1.8, 8.5)) });
+    off();
   }
   /** Uçarken duyulan söz: akışı durdurmaz. */
   call(id: PersonId, t: T) {
@@ -304,7 +336,7 @@ export class Ctx {
     const p = sing ? this.st.cast[sing] : null;
     for (let k = 0; k < L.length; k++) {
       if (k < list.length) this.shot(list[k]);
-      if (p) p.talking = 1;
+      if (p && p.act !== 'mey') p.talking = 1;
       this.ui.verse(L, k + 1);
       this.ui.pluck(Math.min(4, k), 1);
       let el = 0;
