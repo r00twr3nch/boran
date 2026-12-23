@@ -1,5 +1,5 @@
 // Hikâyeyi otomatik pilotla oynar. node tools/e2e.mjs [bölüm,bölüm...] [ust=sn]
-// Her bölüm ayrı tarayıcıda, aynı anda.
+// Her bölüm ayrı sayfada; kol=2 aynı anda kaç bölüm. Oynarken yeni gölgelendirici derlenirse (kare takılır) hata sayılır.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let chromium;
@@ -18,7 +18,11 @@ const one = async (ch) => {
   try {
     await p.goto(`${url}?dev=1&q=low&tex=64`);
     await p.waitForFunction('window.B', null, { timeout: 120000 });
+    const prog = () => p.evaluate('B.g.r.info.programs.length');
+    const n0 = await prog();
     const r = await p.evaluate(([c, m]) => window.B.through(c, m), [ch, +(o.ust ?? 480)]);
+    const late = (await prog()) - n0;
+    if (late > 0) err.push(`${late} gölgelendirici oynarken derlendi`);
     if (!r.done || err.length) bad++;
     console.log(`${r.done ? 'TAMAM ' : 'TAKILDI'} bölüm ${ch}: ${r.sec} sn oyun süresi${r.done ? '' : '\n  ' + JSON.stringify(r.end)}`);
     if (!r.done || o.log) console.log('  ' + r.log.join('\n  '));
@@ -27,6 +31,6 @@ const one = async (ch) => {
   await p.close();
 };
 const q = [...list];
-await Promise.all(Array.from({ length: Math.min(3, q.length) }, async () => { while (q.length) await one(q.shift()); }));
+await Promise.all(Array.from({ length: Math.min(+(o.kol ?? 3), q.length) }, async () => { while (q.length) await one(q.shift()); }));
 await b.close();
 process.exit(bad ? 1 : 0);

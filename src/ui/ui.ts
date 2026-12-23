@@ -445,7 +445,7 @@ export class UI {
     row(['E'], T('Yakındaki dama, dala, burca kon', 'Land on a nearby roof or tower'));
     row(['C'], M.photo);
     row(['Esc'], M.pauseK);
-    const pad = h('p', 'not', tr ? 'Oyun kolu: sol çubuk yön, A kanat, B dalış, Y takla, X kon. Telefonda ekranın sol yarısı yön çubuğudur.' : 'Gamepad: left stick steers, A flaps, B dives, Y tumbles, X lands. On a phone, the left half of the screen is the stick.');
+    const pad = h('p', 'not', tr ? 'Oyun kolu: sol çubuk yön, A kanat, B dalış, Y takla, X kon, Select fotoğraf. Telefonda ekranın sol yarısı yön çubuğudur.' : 'Gamepad: left stick steers, A flaps, B dives, Y tumbles, X lands, Select opens photo mode. On a phone, the left half of the screen is the stick.');
     this.open(M.controls, back, w, pad);
   }
   openSettings(back = () => this.closePanel()) {

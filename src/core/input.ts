@@ -235,6 +235,7 @@ export class Input {
       };
       edge(0, 'PadA');
       edge(1, 'PadB');
+      edge(8, 'KeyC');
       edge(12, 'PadUp');
       edge(13, 'PadDown');
       edge(14, 'PadLeft');
