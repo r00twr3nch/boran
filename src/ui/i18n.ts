@@ -50,6 +50,7 @@ export const M = {
   takla: T('Takla', 'Tumble'),
   land: T('Kon', 'Land'),
   steer: T('Yön', 'Steer'),
+  steerTouch: T('Sol yarıda parmağını sürükle, o yöne uç', 'Drag on the left half to steer'),
   look: T('Bakış ve yön', 'Look and steer'),
   pauseK: T('Mola', 'Pause'),
   far: T('m', 'm'),

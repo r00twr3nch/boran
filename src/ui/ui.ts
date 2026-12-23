@@ -111,8 +111,11 @@ export class UI {
   onSkip: () => void = () => {};
   panelOpen = false;
   menuOpen = false;
+  /** Altında konulacak yer var: telefonda düğmesi görünür */
+  canLand = false;
   private backTo: (() => void) | null = null;
   private v = new THREE.Vector3();
+  private aim = false;
 
   constructor(root: El, private g: Game, private audio: Audio, private save: Save, private act: MenuActions) {
     this.root = root;
@@ -135,18 +138,21 @@ export class UI {
     this.line.setAttribute('aria-live', 'polite');
     this.skipEl.onclick = () => this.onSkip();
     this.buildTouch();
-    i18n.listeners.add(() => this.refresh());
+    i18n.listeners.add(() => {
+      this.refresh();
+      if (this.menuOpen) this.menu();
+    });
     g.input.onDevice = () => this.refresh();
     this.refresh();
   }
 
   // ------------------------------------------------------------------ dil/cihaz değişimi
+  /** Menüye dokunmaz: ilk dokunuşta aygıt değişirken basılan düğme silinmemeli. */
   private refresh() {
     this.drawGoal();
     this.drawTip();
     this.skipEl.innerHTML = this.g.input.device === 'touch' ? tx(M.skip) : `<kbd>${this.g.input.device === 'gamepad' ? 'A' : 'Space'}</kbd>${tx(M.skip)}`;
     this.touch.querySelectorAll<El>('[data-k]').forEach((b) => (b.firstElementChild!.textContent = tx(M[b.dataset.k as 'flap'])));
-    if (this.menuOpen) this.menu();
   }
 
   // ------------------------------------------------------------------ HUD
@@ -174,11 +180,12 @@ export class UI {
   private drawTip() {
     const p = this.tipT;
     this.tip.classList.toggle('gizli', !p);
+    this.touch.querySelectorAll<El>('[data-k]').forEach((b) => b.classList.toggle('vurgu', !!p?.k.includes(b.dataset.k === 'land' ? 'act' : (b.dataset.k as PromptKey))));
     if (!p) return;
     const d = this.g.input.device;
     const name = (s: string) => (s === 'Fare' ? (i18n.lang === 'tr' ? 'Fare' : 'Mouse') : s);
     const btn = d === 'touch' ? '' : p.k.flatMap((k) => KEYS[k][d]).map((s) => `<kbd>${name(s)}</kbd>`).join('');
-    this.tip.innerHTML = `${btn}<span>${esc(tx(p.t))}</span>`;
+    this.tip.innerHTML = `${btn}<span>${esc(tx(d === 'touch' && p.k.includes('steer') ? M.steerTouch : p.t))}</span>`;
   }
   meter(v: number | null, t?: T) {
     this.meterEl.classList.toggle('gizli', v === null);
@@ -267,7 +274,7 @@ export class UI {
     foot.append(this.langPick());
     this.menuEl.replaceChildren(h('div', '', logo()), h('p', 'yer', tx(M.place)), list, foot);
     this.menuEl.classList.remove('gizli');
-    requestAnimationFrame(() => list.querySelector<El>('button')?.focus({ preventScroll: true }));
+    this.focusSoon(() => list.querySelector<El>('button'));
   }
   private langPick() {
     const w = h('div', 'dil');
@@ -283,7 +290,20 @@ export class UI {
     }
     return w;
   }
+  /** Görünürlük geçişi sürerken odak reddedilir; kabul edilene dek kare kare dener. */
+  private focusSoon(pick: () => El | null, tries = 30) {
+    requestAnimationFrame(() => {
+      const e = pick();
+      e?.focus({ preventScroll: true });
+      if (e?.isConnected && document.activeElement !== e && tries > 0) this.focusSoon(pick, tries - 1);
+    });
+  }
+  /** Gizlenen düğmede odak kalırsa boşluk tuşu onu yeniden tıklar. */
+  private drop() {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
   hideMenu() {
+    this.drop();
     this.menuOpen = false;
     this.menuEl.classList.add('gizli');
   }
@@ -297,12 +317,16 @@ export class UI {
     this.backTo = back;
     this.panel.replaceChildren(ic);
     this.panel.classList.remove('gizli');
+    this.menuEl.classList.add('arka');
     this.panelOpen = true;
-    requestAnimationFrame(() => (this.panel.querySelector<El>('.liste button, .geri') ?? this.panel).focus({ preventScroll: true }));
+    this.focusSoon(() => this.panel.querySelector<El>('.liste button, .bolumler button:not(:disabled), .sec button[aria-pressed=true], .geri'));
   }
   closePanel() {
+    this.drop();
     this.panel.classList.add('gizli');
+    this.menuEl.classList.remove('arka');
     this.panelOpen = false;
+    if (this.menuOpen) this.focusSoon(() => this.menuEl.querySelector<El>('.liste button'));
     this.backTo = null;
   }
   /** Esc: bir üst panoya döner, yoksa kapatır. */
@@ -342,7 +366,7 @@ export class UI {
     const row = (keys: string[], t: T) => w.append(h('div', 'k', keys.map((k) => `<kbd>${k}</kbd>`).join('')), h('div', '', tx(t)));
     const tr = i18n.lang === 'tr';
     row([tr ? 'Fare' : 'Mouse'], M.look);
-    row(['W', 'A', 'S', 'D'], T('Yön: W burnu indirir, S kaldırır', 'Steer: W nose down, S nose up'));
+    row(['W', 'A', 'S', 'D'], T('Yön. W yükseltir, S alçaltır', 'Steer. W climbs, S descends'));
     row(['Space'], T('Kanat çırp, yüksel, hızlan. Konmuşken havalan', 'Flap to climb and gain speed. Takes off when perched'));
     row(['Shift'], T('Kanatları topla, dal. Hızı sonra tırmanışa çevir', 'Fold the wings and dive. Trade the speed for height'));
     row(['F'], T('Takla', 'Tumble'));
@@ -437,10 +461,34 @@ export class UI {
     this.touch.append(this.stick);
   }
 
+  /** Menüde ok tuşları ve oyun koluyla gezinme. */
+  private browse() {
+    const i = this.g.input;
+    const box = this.panelOpen ? this.panel : this.menuOpen ? this.menuEl : null;
+    if (!box) return;
+    const all = [...box.querySelectorAll<HTMLElement>('button:not(:disabled), input')];
+    const el = document.activeElement as HTMLElement;
+    const cur = all.indexOf(el);
+    const go = (d: number) => all[cur < 0 ? 0 : (cur + d + all.length) % all.length]?.focus();
+    const up = i.hit('PadUp', 'ArrowUp');
+    const down = i.hit('PadDown', 'ArrowDown');
+    if (up || down) go(up ? -1 : 1);
+    const side = (i.hit('PadRight') ? 1 : 0) - (i.hit('PadLeft') ? 1 : 0);
+    if (side && el instanceof HTMLInputElement) {
+      el.value = String(+el.value + side * 0.1 * (+el.max - +el.min));
+      el.dispatchEvent(new Event('input'));
+    } else if (side) go(side);
+    if (i.hit('PadA') && cur >= 0) el.click();
+    else if (i.hit('PadB')) this.escape();
+  }
+
   // ------------------------------------------------------------------ her kare
   update(dt: number) {
     this.time += dt;
     const g = this.g;
+    this.browse();
+    const wild = g.input.free && !this.menuOpen && !this.panelOpen;
+    if (wild !== this.aim) document.documentElement.classList.toggle('imlec', (this.aim = wild));
     if (this.newsT > 0 && (this.newsT -= dt) <= 0) this.news.classList.add('gizli');
     const f = g.player.flight;
     // nefes: yalnız eksikken görünür
@@ -499,6 +547,7 @@ export class UI {
     const touch = g.input.device === 'touch' && !this.menuOpen && !this.panelOpen;
     this.touch.classList.toggle('gizli', !(touch && g.control && !g.rig.cinematic));
     if (touch) {
+      this.touch.querySelector('.d-act')!.classList.toggle('gizli', !this.canLand && !this.tipT?.k.includes('act'));
       const st = g.input.stick;
       this.stick.classList.toggle('gizli', !st);
       if (st) {

@@ -16,7 +16,7 @@
   --kehribar: #ffc46b;
   --serif: 'Alegreya', 'Iowan Old Style', Georgia, serif;
   --sans: 'Alegreya Sans', 'Optima', 'Segoe UI', sans-serif;
-  --u: clamp(13px, 0.52vw + 0.62vh + 2px, 22px);
+  --u: clamp(13px, 0.5vw + 0.92vh + 2px, 23px);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bazalt); overflow: hidden; overscroll-behavior: none; }
@@ -25,6 +25,7 @@ body { font: 400 var(--u) / 1.4 var(--sans); color: var(--kirec); -webkit-font-s
 #ui { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 #ui > * { position: absolute; }
 button, input, select { font: inherit; color: inherit; }
+.imlec #gl { cursor: crosshair; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 :focus-visible { outline: 2px solid var(--kehribar); outline-offset: 4px; }
 .gizli { opacity: 0 !important; visibility: hidden; pointer-events: none !important; }
@@ -57,6 +58,9 @@ kbd { font: 700 0.86em/1 var(--sans); display: inline-block; min-width: 1.9em; t
 .menu .alt { position: absolute; left: 8vw; right: 8vw; bottom: 4.5vh; display: flex; justify-content: space-between; align-items: baseline; color: var(--kirec); text-shadow: 0 1px 8px rgb(0 0 0 / 0.7); }
 .dil button { padding: 0.5em 0.6em; opacity: 0.72; }
 .dil button[aria-pressed='true'] { opacity: 1; box-shadow: inset 0 -3px var(--kurdele); }
+
+.menu > * { transition: opacity 0.25s; }
+.menu.arka > * { opacity: 0; }
 
 /* ---------------------------------------------------------------- pano: ayarlar, bölümler, mola */
 .pano { inset: 0; pointer-events: auto; background: rgb(14 14 16 / 0.72); display: grid; place-items: center; transition: opacity 0.28s ease, visibility 0.28s; overflow: auto; }
@@ -149,11 +153,24 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
 .dokun .d-act { right: 9.6em; bottom: 9em; width: 4.8em; height: 4.8em; border-color: var(--kehribar); }
 .dokun .d-pause { right: 1.2em; top: 6.6em; width: 2.6em; height: 2.6em; transform: none; border-width: 1px; }
 .dokun .d-pause span { transform: none; }
+.dokun .vurgu { border-color: var(--kehribar); background: rgb(255 196 107 / 0.34); animation: nabiz 1.1s ease-in-out infinite alternate; }
+@keyframes nabiz { to { background: rgb(255 196 107 / 0.1); } }
 .cubuk { width: 8em; height: 8em; margin: -4em 0 0 -4em; border: 2px solid rgb(239 229 208 / 0.4); border-radius: 50%; }
 .cubuk i { position: absolute; left: 50%; top: 50%; width: 3em; height: 3em; margin: -1.5em; border-radius: 50%; background: rgb(239 229 208 / 0.8); }
 
 @media (max-width: 62em) {
   .olcer { top: calc(4.2vh + 5.6em); width: min(20em, 60vw); }
+}
+@media (max-height: 30em) and (min-aspect-ratio: 1/1) {
+  .menu .logo { width: min(24em, 50vw); margin-bottom: 0.7em; }
+  .menu .yer { max-width: none; margin-bottom: 0.9em; }
+  .menu .alt { left: auto; }
+  .menu .alt .kulak { display: none; }
+  .pano { place-items: start center; }
+  .pano .ic { padding: 1.1em 0 1.6em; }
+  .pano h2 { font-size: 1.9em; margin-bottom: 0.5em; }
+  .replik .soz { font-size: 1.3em; }
+  .kita { font-size: 1.45em; }
 }
 @media (max-aspect-ratio: 1/1) {
   .yukle { grid-template-columns: 1fr; grid-template-rows: 34vh 1fr; }
