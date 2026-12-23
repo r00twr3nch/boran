@@ -1,0 +1,333 @@
+import * as THREE from 'three';
+import type { Audio, Levels } from '../audio/audio';
+import { clamp, lerp, smooth } from '../core/math';
+import { Gate } from '../fx/gates';
+import type { Shot } from '../game/camera';
+import type { Game } from '../game/game';
+import type { PersonId } from '../people/people';
+import type { T } from '../ui/i18n';
+import { tx } from '../ui/i18n';
+import type { PromptKey, UI } from '../ui/ui';
+import { NAMES, VERSES, VOICE } from './script';
+import { V, type Stage } from './stage';
+
+export class Cancelled extends Error {}
+interface Waiter { f: (dt: number) => boolean; ok: () => void; no: (e: Error) => void }
+
+/**
+ * Bir bölümün çalışma ortamı. Bölümler düz `async` akış olarak yazılır; beklemeler oyun zamanıyla ilerler
+ * (duraklatınca durur) ve bölüm iptal edilince bütün akış tek yerden çözülür.
+ */
+export class Ctx {
+  alive = true;
+  private waiters: Waiter[] = [];
+  private loops: ((dt: number, t: number) => boolean | void)[] = [];
+  private undo: (() => void)[] = [];
+  /** Oyuncunun gitmesi gereken yer: işaret, altın ip ve otomatik pilot bunu izler. */
+  goal: THREE.Vector3 | null = null;
+  /** Otomatik pilota ipucu */
+  hint: '' | 'takla' | 'dive' | 'skim' | 'act' | 'climb' = '';
+  private callT = 0;
+  private skip = false;
+  private airLine = 0;
+
+  constructor(readonly g: Game, readonly st: Stage, readonly ui: UI, readonly au: Audio, readonly index: number) {}
+
+  // ------------------------------------------------------------------ zaman
+  update(dt: number, t: number) {
+    if (this.g.input.advance) this.skip = true;
+    this.callT += dt;
+    this.loops = this.loops.filter((f) => f(dt, t) !== false);
+    const done: Waiter[] = [];
+    this.waiters = this.waiters.filter((w) => {
+      if (!w.f(dt)) return true;
+      done.push(w);
+      return false;
+    });
+    for (const w of done) w.ok();
+    this.skip = false;
+  }
+  until(f: (dt: number) => boolean): Promise<void> {
+    if (!this.alive) return Promise.reject(new Cancelled());
+    return new Promise((ok, no) => this.waiters.push({ f, ok, no }));
+  }
+  wait(s: number) {
+    return this.until((dt) => (s -= dt) <= 0);
+  }
+  /** Her karede çalışır; false dönerse biter. */
+  every(f: (dt: number, t: number) => boolean | void) {
+    this.loops.push(f);
+    return () => (this.loops = this.loops.filter((x) => x !== f));
+  }
+  defer(f: () => void) {
+    this.undo.push(f);
+  }
+  cancel() {
+    this.alive = false;
+    const w = this.waiters;
+    this.waiters = [];
+    this.loops = [];
+    for (const x of w) x.no(new Cancelled());
+    for (const f of this.undo.reverse()) f();
+    this.undo = [];
+  }
+
+  // ------------------------------------------------------------------ sahne araçları
+  get bird() {
+    return this.g.player.flight;
+  }
+  aim(p: THREE.Vector3 | null, label?: T) {
+    this.goal = p;
+    this.ui.markers = p ? [{ p, label }] : [];
+    this.g.thread.target = p;
+  }
+  /** Hedefe varana dek uçuş. */
+  async go(p: THREE.Vector3, label: T | undefined, r = 14) {
+    this.aim(p, label);
+    await this.until(() => this.bird.pos.distanceTo(p) < r);
+    this.aim(null);
+  }
+  music(l: Levels, sec = 2.5) {
+    this.au.music(l, sec);
+  }
+  async fade(to: number, sec = 0.6) {
+    this.g.fadeTarget = to;
+    this.g.fadeRate = 1 / Math.max(0.05, sec);
+    await this.wait(sec + 0.03);
+  }
+  prompt(k: PromptKey | PromptKey[] | null, t?: T) {
+    this.ui.prompt(k, t);
+  }
+  shot(s: Shot | null, blend = 0) {
+    this.g.rig.play(s, blend);
+    if (blend === 0) this.g.pipe.cut();
+  }
+
+  /** Kuşu tüneğe koyar (kesmeyle). */
+  sit(p: THREE.Vector3, yaw: number) {
+    this.bird.perch(p, yaw);
+    this.g.player.landing = null;
+    this.g.player.setPuppet(null);
+    this.g.rig.snap(this.bird);
+    this.g.cut();
+  }
+
+  /** Kişinin yanına varınca kendiliğinden konar. */
+  async visit(id: PersonId, seat: THREE.Vector3, label = NAMES[id], r = 15) {
+    const p = this.st.cast[id];
+    const face = Math.atan2(p.root.position.x - seat.x, -(p.root.position.z - seat.z));
+    await this.go(seat, label, r);
+    this.g.control = false;
+    this.ui.prompt(null);
+    p.look = this.bird.pos;
+    const f = this.bird;
+    if (f.perched || this.g.player.landing) {
+      await this.fade(1, 0.25);
+      this.sit(seat, face);
+      await this.fade(0, 0.35);
+      return;
+    }
+    this.g.player.land(seat, face);
+    await this.until(() => f.perched);
+    await this.wait(0.25);
+  }
+
+  /** Konuşma sahnesi: perde iner, girdi kapanır; bitince oyuncu tünekte ve serbesttir. */
+  async scene(body: () => Promise<void>, o: { blendIn?: number; blendOut?: number; leave?: boolean } = {}) {
+    this.g.control = false;
+    this.ui.letterbox(true);
+    this.ui.hud(false);
+    this.ui.canSkip(true);
+    this.au.setDuck(0.62);
+    await body();
+    this.ui.say(null, null);
+    this.ui.canSkip(false);
+    this.au.setDuck(1);
+    if (o.leave) return;
+    this.free(o.blendOut ?? 0.9);
+  }
+  /** Kumandayı oyuncuya verir. */
+  free(blend = 0.9) {
+    this.ui.letterbox(false);
+    this.ui.hud(true);
+    this.ui.canSkip(false);
+    this.shot(null, blend || 0.001);
+    this.g.rig.snap(this.bird);
+    this.g.control = true;
+  }
+
+  /** Kişi ile kuş arasındaki çekimler */
+  frame(id: PersonId, kind: 'yuz' | 'iki' | 'kus' | 'genis', side = 1): Shot {
+    const p = this.st.cast[id];
+    p.root.updateMatrixWorld(true);
+    const head = p.headPos(V());
+    const f = V(0, 0, 1).applyQuaternion(p.root.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+    const s = V(f.z, 0, -f.x).multiplyScalar(side);
+    const bird = this.bird.pos.clone().add(V(0, 0.12, 0));
+    const near = bird.distanceTo(head) < 6;
+    const toB = near ? bird.clone().sub(head).setY(0).normalize() : f;
+    const from = V();
+    const to = V();
+    let fov = 36;
+    let ap = 0.55;
+    if (kind === 'yuz') {
+      from.copy(head).addScaledVector(f, 1.35).addScaledVector(s, 0.62).add(V(0, 0.02, 0));
+      to.copy(head).add(V(0, -0.1, 0));
+      fov = 33;
+    } else if (kind === 'iki') {
+      const mid = near ? head.clone().lerp(bird, 0.5) : head.clone().addScaledVector(f, 0.4);
+      from.copy(mid).addScaledVector(V(toB.z, 0, -toB.x), 2.5 * side).add(V(0, 0.28, 0));
+      to.copy(mid).add(V(0, -0.06, 0));
+      fov = 38;
+      ap = 0.25;
+    } else if (kind === 'kus') {
+      from.copy(head).addScaledVector(toB, -0.75).addScaledVector(s, 0.5).add(V(0, 0.16, 0));
+      to.copy(bird).add(V(0, 0.05, 0));
+      fov = 34;
+    } else {
+      from.copy(head).addScaledVector(f, 5.4).addScaledVector(s, 3.4).add(V(0, 0.9, 0));
+      to.copy(head).add(V(0, -0.35, 0));
+      fov = 42;
+      ap = 0.12;
+    }
+    // araya duvar girmesin
+    const d = from.clone().sub(to);
+    const L = d.length();
+    d.normalize();
+    const free = this.g.world.col.cast(to, d, L, 0.15);
+    if (free < L - 0.05) from.copy(to).addScaledVector(d, Math.max(0.8, free - 0.12));
+    const drift = s.clone().multiplyScalar(0.035);
+    return (t, out) => {
+      out.p.copy(from).addScaledVector(drift, t);
+      out.l.copy(to);
+      out.fov = fov - Math.min(2.5, t * 0.22);
+      out.focus = out.p.distanceTo(kind === 'kus' ? bird : head);
+      out.aperture = ap;
+    };
+  }
+
+  /** Replik. Sahne içinde ilerletilebilir; süre okuma hızına göre. */
+  async say(id: PersonId, t: T, o: { cam?: 'yuz' | 'iki' | 'kus' | 'genis' | null; side?: number; act?: import('../people/people').Act; hold?: number } = {}) {
+    const p = this.st.cast[id];
+    if (o.act) p.act = o.act;
+    if (o.cam) this.shot(this.frame(id, o.cam, o.side ?? 1));
+    const s = tx(t);
+    const voice = this.au.speak(VOICE[id], s, p.headPos(V()));
+    this.ui.say(NAMES[id], t);
+    p.talking = 1;
+    const dur = Math.max(voice + 0.5, clamp(1.1 + s.length * 0.058, 1.8, 8.5)) + (o.hold ?? 0);
+    let el = 0;
+    await this.until((dt) => {
+      el += dt;
+      if (el > voice) p.talking = Math.max(0, p.talking - dt * 4);
+      return el >= dur || (el > 0.22 && this.skip);
+    });
+    p.talking = 0;
+    this.ui.say(null, null);
+    await this.wait(0.06);
+  }
+  /** Uçarken duyulan söz: akışı durdurmaz. */
+  call(id: PersonId, t: T) {
+    const n = ++this.airLine;
+    const run = async () => {
+      const s = tx(t);
+      this.au.speak(VOICE[id], s);
+      this.ui.say(NAMES[id], t);
+      this.au.setDuck(0.7);
+      await this.wait(clamp(1.5 + s.length * 0.06, 2.4, 8));
+      if (n === this.airLine) {
+        this.ui.say(null, null);
+        this.au.setDuck(1);
+      }
+      await this.wait(0.15);
+    };
+    const p = run();
+    p.catch(() => {});
+    return p;
+  }
+
+  /** Halkalı rota. Atlanan halkalar affedilir; ileridekinden geçmek yeter. */
+  async course(pts: THREE.Vector3[], o: { r?: number; label?: T; count?: (n: number, all: number) => void; each?: (i: number) => void; show?: number; dirs?: THREE.Vector3[]; max?: number; color?: [number, number, number] } = {}) {
+    const n = pts.length;
+    const dir = (i: number) => o.dirs?.[i] ?? (i < n - 1 ? pts[i + 1].clone().sub(i ? pts[i - 1] : this.bird.pos) : pts[i].clone().sub(pts[i - 1] ?? this.bird.pos)).normalize();
+    const made: (Gate | null)[] = pts.map(() => null);
+    let next = 0;
+    let hits = 0;
+    let time = 0;
+    this.defer(() => this.g.clearGates());
+    const show = () => {
+      for (let i = next; i < Math.min(n, next + (o.show ?? 3)); i++) made[i] ??= this.g.addGate(new Gate(pts[i], dir(i), o.r ?? 4.2, o.color));
+      made.forEach((g, i) => g && (g.active = i === next));
+      if (next < n) this.aim(pts[next], o.label);
+    };
+    show();
+    await this.until((dt) => {
+      time += dt;
+      const p = this.bird.pos;
+      for (let i = next; i < Math.min(n, next + (o.show ?? 3)); i++) {
+        const g = made[i];
+        if (!g) continue;
+        // halkanın hemen yanından geçildiyse de say: akış kopmasın
+        const ok = g.test(p) || p.distanceTo(g.p) < g.r * 0.8;
+        if (!ok) continue;
+        for (let k = next; k < i; k++) made[k] && (made[k]!.passed = true);
+        g.pass(this.g.fx);
+        hits++;
+        this.au.chime(Math.min(10, hits - 1 + Math.max(0, 8 - n)));
+        this.ui.pluck(hits % 5, 0.8);
+        this.g.rig.bump(0.12);
+        this.bird.boost = Math.max(this.bird.boost, 4);
+        next = i + 1;
+        o.count?.(next, n);
+        o.each?.(i);
+        show();
+        break;
+      }
+      return next >= n || (o.max !== undefined && time > o.max);
+    });
+    for (const g of made) if (g && !g.passed) g.passed = true;
+    this.aim(null);
+    return hits;
+  }
+
+  /** Kıtanın söylenişi: dizeler ekranda, çalgı katmana katılır. */
+  async verse(i: number, shot: Shot | Shot[], sing: PersonId | null, lv: Levels) {
+    const L = VERSES[i];
+    this.g.control = false;
+    this.ui.hud(false);
+    this.ui.letterbox(true);
+    this.ui.canSkip(true);
+    this.music(lv, 1.2);
+    this.au.play('perde', { g: 0.75, rev: 0.6 });
+    this.ui.verse(L, 0);
+    const list = Array.isArray(shot) ? shot : [shot];
+    const p = sing ? this.st.cast[sing] : null;
+    for (let k = 0; k < L.length; k++) {
+      if (k < list.length) this.shot(list[k]);
+      if (p) p.talking = 1;
+      this.ui.verse(L, k + 1);
+      this.ui.pluck(Math.min(4, k), 1);
+      let el = 0;
+      await this.until((dt) => (el += dt) > (k === L.length - 1 ? 4.6 : 3.2) || (el > 0.9 && this.skip));
+    }
+    if (p) p.talking = 0;
+    this.ui.verse(null);
+    this.ui.canSkip(false);
+    await this.wait(0.5);
+  }
+  async card(i: string, name: T, sub: T) {
+    void i;
+    this.ui.title(name, sub);
+    this.au.play('perde', { g: 0.8, rev: 0.7 });
+    await this.wait(3.4);
+    this.ui.title(null);
+    await this.wait(0.5);
+  }
+}
+/** Dünyada iki nokta arasında kayan çekim */
+export const glide = (a: number[], b: number[], la: number[], lb: number[], dur: number, fa: number, fb = fa): Shot => (t, o) => {
+  const k = lerp(clamp(t / dur, 0, 1), smooth(0, 1, clamp(t / dur, 0, 1)), 0.5);
+  o.p.set(lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k));
+  o.l.set(lerp(la[0], lb[0], k), lerp(la[1], lb[1], k), lerp(la[2], lb[2], k));
+  o.fov = lerp(fa, fb, k);
+};
