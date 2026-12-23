@@ -151,6 +151,7 @@ export class UI {
   private refresh() {
     this.drawGoal();
     this.drawTip();
+    this.root.dataset.aygit = this.g.input.device;
     this.skipEl.innerHTML = this.g.input.device === 'touch' ? tx(M.skip) : `<kbd>${this.g.input.device === 'gamepad' ? 'A' : 'Space'}</kbd>${tx(M.skip)}`;
     this.touch.querySelectorAll<El>('[data-k]').forEach((b) => (b.firstElementChild!.textContent = tx(M[b.dataset.k as 'flap'])));
   }
@@ -318,6 +319,7 @@ export class UI {
     this.panel.replaceChildren(ic);
     this.panel.classList.remove('gizli');
     this.menuEl.classList.add('arka');
+    this.root.classList.add('panolu');
     this.panelOpen = true;
     this.focusSoon(() => this.panel.querySelector<El>('.liste button, .bolumler button:not(:disabled), .sec button[aria-pressed=true], .geri'));
   }
@@ -325,6 +327,7 @@ export class UI {
     this.drop();
     this.panel.classList.add('gizli');
     this.menuEl.classList.remove('arka');
+    this.root.classList.remove('panolu');
     this.panelOpen = false;
     if (this.menuOpen) this.focusSoon(() => this.menuEl.querySelector<El>('.liste button'));
     this.backTo = null;
