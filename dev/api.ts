@@ -12,10 +12,12 @@ export function install(a: App) {
   const { g } = a;
   const r = g.r;
   g.autoScale = false;
+  document.head.insertAdjacentHTML('beforeend', '<style>*{transition:none!important}</style>');
   const V = (p: number[]) => new THREE.Vector3(p[0], p[1], p[2]);
   const draw = (n: number) => {
     for (let i = 0; i < n; i++) {
       g.simulate(1 / 60);
+      a.ui.update(1 / 60);
       g.render();
     }
     r.getContext().finish();
@@ -134,6 +136,7 @@ export function install(a: App) {
       const n = Math.round(sec * 30);
       for (let i = 0; i < n; i++) {
         g.simulate(1 / 30);
+        a.ui.update(1 / 30);
         g.fade = g.fadeTarget;
         await Promise.resolve();
         await Promise.resolve();
