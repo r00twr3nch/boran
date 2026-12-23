@@ -114,6 +114,8 @@ export class Flock {
   /** Tünekteki kuşlar ürkünce çağrılır (ses için) */
   onScare: (p: THREE.Vector3, n: number) => void = () => {};
   private scareCool = 0;
+  /** Takipçilerin kuş çevresinde ağır ağır burgulanması (rad/sn) */
+  swirl = 0;
 
   constructor(readonly max: number, private air: Air) {
     const g = birdGeometry();
@@ -153,7 +155,7 @@ export class Flock {
     const r = this.rng;
     const b: Boid = {
       p: p.clone(), v: new THREE.Vector3(r.gauss(), 0, r.gauss()).multiplyScalar(6), seed: r.next(), tone: r.chance(0.12) ? TONE.beyaz : r.chance(0.14) ? TONE.kahve : TONE.boz, scale: r.range(1.35, 1.6), mode: 'free', phase: r.next(), flap: 0, fold: 0,
-      yaw: r.range(0, 6.28), pitch: 0, roll: 0, group: 0, home: p.clone(), slot: new THREE.Vector3(r.gauss() * 4.6, r.gauss() * 1.7 + 0.4, r.range(2.5, 11)), t: r.range(0, 10), hidden: false, ...o,
+      yaw: r.range(0, 6.28), pitch: 0, roll: 0, group: 0, home: p.clone(), slot: new THREE.Vector3((r.chance(0.5) ? 1 : -1) * (2.1 + Math.abs(r.gauss()) * 3.4), r.gauss() * 1.5 + 0.5, r.range(-8.5, 4.5)), t: r.range(0, 10), hidden: false, ...o,
     };
     this.birds.push(b);
     return b;
@@ -214,8 +216,22 @@ export class Flock {
         const br = 1 + 0.35 * Math.sin(t * 0.7 + b.seed * 20);
         const lx = s.x * br + Math.sin(t * 1.1 + b.seed * 50) * 0.8;
         const lz = s.z + Math.sin(t * 0.8 + b.seed * 30) * 1.2;
-        w.set(L.pos.x + cy * lx - sy * lz, L.pos.y + s.y + Math.sin(t * 1.3 + b.seed * 70) * 0.5, L.pos.z + sy * lx + cy * lz);
-        vmax = Math.max(18, lv * 1.35 + 4);
+        if (L.active) {
+          let ly = s.y;
+          let lxx = lx;
+          if (this.swirl) {
+            const a = Math.sin(t * this.swirl + b.seed * 0.9) * 0.9;
+            lxx = lx * Math.cos(a) - s.y * 1.6 * Math.sin(a);
+            ly = lx * Math.sin(a) * 0.62 + s.y * Math.cos(a);
+          }
+          w.set(L.pos.x + cy * lxx - sy * lz, L.pos.y + ly + Math.sin(t * 1.3 + b.seed * 70) * 0.5, L.pos.z + sy * lxx + cy * lz);
+        } else {
+          // öncü konmuş: çevresinde dönerek bekle
+          const a = t * 0.8 + b.seed * 6.28;
+          const R = 11 + b.seed * 9 + Math.abs(s.x);
+          w.set(L.pos.x + Math.cos(a) * R, L.pos.y + 7 + s.y * 1.6, L.pos.z + Math.sin(a) * R);
+        }
+        vmax = Math.max(18, lv * 1.3 + 9);
         k = 2.4;
       } else if (b.group >= 0 && this.groups[b.group]) {
         const g = this.groups[b.group];
@@ -242,6 +258,7 @@ export class Flock {
         }
       }
       const a = this.acc.copy(w).sub(b.p).multiplyScalar(k);
+      if (b.mode === 'follow' && L.active) a.add(L.vel);
       const al = a.length();
       if (al > vmax) a.multiplyScalar(vmax / al);
       a.sub(b.v).multiplyScalar(b.mode === 'follow' ? 3.2 : 1.6);
