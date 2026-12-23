@@ -124,6 +124,9 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
 .bulundu { left: calc(3.2vw + var(--sol)); top: calc(4.2vh + 7.4em); display: grid; padding: 0.3em 2.6em 0.35em 1.1em; border-left: 3px solid var(--kehribar); background: linear-gradient(90deg, rgb(14 14 16 / 0.58), rgb(14 14 16 / 0.34) 55%, rgb(14 14 16 / 0)); text-shadow: 0 1px 3px rgb(0 0 0 / 0.75), 0 0 10px rgb(0 0 0 / 0.45); transition: opacity 0.4s; }
 .bulundu b { font: 500 1.4em/1.2 var(--serif); }
 .gorev b em { display: inline-block; font-style: normal; min-width: 4.2em; color: var(--kehribar); }
+.gorev b i { font-style: normal; font-size: 0.72em; margin: 0 0.8em 0 0.3em; opacity: 0.92; }
+.gorev b i.iyi { color: #a9cf9a; }
+.gorev b i.geri { color: var(--kirec, #efe5d0); }
 .teller { right: calc(3.2vw + var(--sag)); top: 3.4vh; width: 9.2em; height: 4.2em; overflow: visible; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
 .isaret { left: 0; top: 0; will-change: transform; transition: opacity 0.3s; text-align: center; font-weight: 700; text-shadow: 0 1px 3px rgb(0 0 0 / 0.8), 0 0 8px rgb(0 0 0 / 0.5); }
 .isaret i { display: block; width: 0.82em; height: 0.82em; margin: 0 auto 0.3em; background: var(--kurdele); border: 2px solid var(--kirec); transform: rotate(45deg); }

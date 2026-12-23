@@ -1,5 +1,6 @@
 import type { Tier } from './quality';
 import type { Lang } from '../ui/i18n';
+import type { Iz } from '../story/rakip';
 import { PLACES, type PlaceId } from '../world/layout';
 
 export interface Settings {
@@ -25,10 +26,12 @@ export interface SaveData {
   places: PlaceId[];
   /** yarışların en iyi süreleri (sn) */
   best: Record<string, number>;
+  /** o sürelerin uçuş kaydı */
+  iz: Record<string, Iz>;
   settings: Settings;
 }
 const KEY = 'boran.kayit';
-export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], places: [], best: {}, settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, rumble: true, lang: null } });
+export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], places: [], best: {}, iz: {}, settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, rumble: true, lang: null } });
 
 const num = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
 /** Bozuk ya da eski kayıt oyunu kilitlememeli: her alan ayrı ayrı doğrulanır. */
@@ -48,6 +51,9 @@ export function parseSave(raw: string | null, chapters = 7): SaveData {
   if (Array.isArray(o.towers)) d.towers = [...new Set(o.towers.filter((n) => Number.isInteger(n) && n >= 0 && n < 200))];
   if (Array.isArray(o.places)) d.places = [...new Set(o.places.filter((p) => typeof p === 'string' && Object.hasOwn(PLACES, p)))];
   if (o.best && typeof o.best === 'object') for (const [k, v] of Object.entries(o.best)) if (/^[a-z]{1,12}$/.test(k) && typeof v === 'number' && v > 0 && v < 3600) d.best[k] = v;
+  if (o.iz && typeof o.iz === 'object')
+    for (const [k, v] of Object.entries(o.iz))
+      if (k in d.best && Array.isArray(v?.s) && v.s.length < 80 && v.s.every((n) => typeof n === 'number' && Number.isFinite(n)) && typeof v.p === 'string' && v.p.length < 30000 && /^[A-Za-z0-9+/]+=*$/.test(v.p)) d.iz[k] = { s: v.s, p: v.p };
   const s = (o.settings ?? {}) as Partial<Settings>;
   const t = d.settings;
   if (['auto', 'low', 'medium', 'high', 'ultra'].includes(s.tier as string)) t.tier = s.tier!;

@@ -153,11 +153,12 @@ export function install(a: App) {
       void a.story.play(ch);
       await Promise.resolve();
     },
-    /** Serbest uçuşta bir yarışı otomatik pilotla uçar; süreyi ve takılınan yerleri verir. */
-    async race(id: RaceId, max = 260) {
+    /** Serbest uçuşta bir yarışı otomatik pilotla uçar; süreyi ve takılınan yerleri verir. tut: eski süre ve kaydı kalsın */
+    async race(id: RaceId, max = 260, tut = false) {
       a.ui.hideMenu();
       a.save.data.done = true;
-      delete a.save.data.best[id];
+      const eski = a.save.data.best[id];
+      if (!tut) delete a.save.data.best[id];
       g.pilot = pilot;
       best = 1e9;
       a.story.free();
@@ -179,7 +180,7 @@ export function install(a: App) {
       g.pilot = () => ({ turn: 0, pitch: 0, lookX: 0, lookY: 0, flap: true, dive: false, takla: false });
       await api.run(2.2);
       g.pilot = pilot;
-      const sec = await api.run(max, () => id in a.save.data.best);
+      const sec = await api.run(max, () => a.save.data.best[id] !== undefined && (!tut || a.save.data.best[id] !== eski));
       g.player.onEvent = old;
       return { id, sec: a.save.data.best[id] ?? null, sim: +sec.toFixed(1), hits, at: at.slice(0, 12), len: Math.round(pts.slice(1).reduce((s, p, i) => s + p.distanceTo(pts[i]), 0)), n: pts.length, state: api.state() };
     },
