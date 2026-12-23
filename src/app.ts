@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import { Audio } from './audio/audio';
+import { detectTier, type Tier } from './core/quality';
+import { Save } from './core/save';
+import { Game } from './game/game';
+import { CHAPTERS } from './story/script';
+import { Stage } from './story/stage';
+import { Story } from './story/story';
+import { M, T, i18n, tx } from './ui/i18n';
+import { Loader, UI } from './ui/ui';
+
+/** Oyunun kurulumu: yükleme, menü, mola ve olayların sese bağlanması. */
+export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}) {
+  const root = document.getElementById('ui')!;
+  const save = new Save();
+  i18n.set(save.data.settings.lang ?? 'tr');
+  const loader = new Loader(root);
+  loader.set(0.01, 'tex');
+  const audio = new Audio();
+  audio.preload();
+  const canvas = document.getElementById('gl') as HTMLCanvasElement;
+  let r: THREE.WebGLRenderer;
+  try {
+    r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: !!o.keep });
+  } catch (e) {
+    loader.fail(tx(M.noGl));
+    throw e;
+  }
+  const s = save.data.settings;
+  const tier = o.tier ?? (s.tier === 'auto' ? detectTier(r.getContext() as WebGL2RenderingContext) : s.tier);
+  const g = new Game(canvas, r, tier, o.tex);
+  const pause = () => new Promise<void>((ok) => setTimeout(ok, 0));
+  let stage: Stage;
+  try {
+    await document.fonts?.ready;
+    await g.load(async (f, l) => {
+      loader.set(f * 0.9, l);
+      await pause();
+    });
+    stage = await Stage.create(g, async (f) => {
+      loader.set(0.9 + f * 0.09, 'kuslar');
+      await pause();
+    });
+  } catch (e) {
+    loader.fail(tx(M.loadFail));
+    throw e;
+  }
+
+  let story: Story;
+  const setPause = (on: boolean) => {
+    if (on === g.paused) return;
+    g.paused = on;
+    if (on) {
+      g.input.unlock();
+      ui.openPause();
+    } else {
+      ui.closePanel();
+      if (g.input.device === 'keyboard') g.input.lock();
+    }
+  };
+  const enter = () => {
+    g.paused = false;
+    if (g.input.device === 'keyboard') g.input.lock();
+  };
+  const ui: UI = new UI(root, g, audio, save, {
+    chapters: CHAPTERS,
+    start: (c) => {
+      enter();
+      void story.play(c);
+    },
+    free: () => {
+      enter();
+      story.free();
+    },
+    toMenu: () => toMenu(),
+    restart: () => {
+      enter();
+      story.restart();
+    },
+    resume: () => setPause(false),
+  });
+  story = new Story(g, stage, ui, audio, save);
+  const toMenu = () => {
+    g.paused = false;
+    g.input.unlock();
+    story.menu();
+    ui.menu();
+  };
+  story.onMenu = toMenu;
+  g.systems.unshift(story);
+  ui.applySettings();
+  ui.onSkip = () => g.input.touchButton('act', true);
+
+  // --- ses bağlamı ilk dokunuşta açılır
+  const wake = () => void audio.unlock();
+  for (const e of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(e, wake, { passive: true });
+
+  // --- uçuş olayları → ses, sarsıntı
+  const p = g.player;
+  p.onEvent = (e) => {
+    if (e.t === 'flap') audio.flap(0.5 + e.power * 0.5);
+    else if (e.t === 'takla') {
+      audio.play('whoosh', { g: 0.55, rate: 1.15 });
+      audio.play('flap2', { g: 0.4, rate: 1.5, delay: 0.25 });
+    } else if (e.t === 'bump') {
+      audio.play('carp', { g: Math.min(0.8, 0.2 + e.v * 0.03) });
+      g.rig.bump(Math.min(1, e.v * 0.05));
+    } else if (e.t === 'graze') audio.play('whoosh', { g: 0.16 + 0.14 * e.v, rate: 1.4 });
+    else if (e.t === 'splash') audio.play('cirpi', { g: 0.5 });
+    else if (e.t === 'land') audio.play('flap3', { g: 0.35, rate: 0.8 });
+    else if (e.t === 'takeoff') audio.play('kanat', { g: 0.4, rate: 1.1, dur: 0.6 });
+    else if (e.t === 'current') audio.play('whoosh', { g: 0.4, rate: 0.7 });
+  };
+  g.life.flock.onScare = (at, n) => audio.play('kanat', { g: Math.min(0.9, 0.3 + n * 0.08), at, ref: 9, rev: 0.2 });
+  g.storm.onThunder = (d, near) => audio.play(near > 0.6 ? 'gok1' : 'gok2', { g: 0.4 + near * 0.6, delay: d, rate: 0.9 + Math.random() * 0.2, rev: 0.3 });
+
+  // --- konma ipucu, mola
+  let landTip = false;
+  g.onFrame = (dt) => {
+    const i = g.input;
+    if (i.pause) {
+      if (ui.menuOpen) ui.panelOpen && ui.escape();
+      else if (g.paused) ui.escape();
+      else setPause(true);
+    }
+    if (!g.paused && g.control && !g.rig.cinematic && i.act && !p.landing) {
+      const at = p.findPerch();
+      if (at) p.land(at);
+    }
+    void landTip;
+    ui.update(dt);
+    audio.update(g, dt);
+  };
+  g.input.onUnlock = () => {
+    // fare kilidi Esc ile bırakıldı: molaya geç
+    if (!ui.menuOpen && !g.paused && g.control) setPause(true);
+  };
+  canvas.addEventListener('click', () => {
+    if (!ui.menuOpen && !g.paused && !g.input.locked && g.input.device === 'keyboard') g.input.lock();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !ui.menuOpen && !g.paused) setPause(true);
+    if (audio.ctx) void (document.hidden ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {});
+  });
+
+  // ilk kareler gölgelendirici derler: perde kapalıyken çiz
+  story.menu();
+  g.simulate(1 / 60);
+  g.render();
+  await pause();
+  g.simulate(1 / 60);
+  g.render();
+  loader.done();
+  ui.menu();
+  return { g, ui, audio, story, stage, save };
+}
+export { T };
