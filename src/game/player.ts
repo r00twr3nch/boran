@@ -1,0 +1,195 @@
+import * as THREE from 'three';
+import { clamp, damp, dampAngle, easeInOut, lerp, noise2, sat, smooth, wrapPi } from '../core/math';
+import { Bird } from '../bird/bird';
+import { FLIGHT, Flight, type Air, type FlightEvent, type Stick } from '../bird/flight';
+import { Trail } from '../fx/ribbon';
+import type { Particles } from '../fx/particles';
+import type { Water } from '../world/water';
+
+/** Oyuncunun kuşu: uçuş modeli, görsel poz, konma/kalkma ve iz efektleri. */
+export class Player {
+  readonly flight: Flight;
+  readonly bird = new Bird();
+  readonly trails = [new Trail(), new Trail()];
+  landing: { t: number; dur: number; a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; yaw: number; yaw0: number } | null = null;
+  /** Senaryonun kuşu elle sürdüğü yol (sinematik) */
+  puppet: ((t: number, dt: number) => { p: THREE.Vector3; yaw: number; pitch: number; roll: number; speed: number; flap: boolean; tuck?: number; perched?: boolean }) | null = null;
+  private puppetT = 0;
+  private fold = 0;
+  private brake = 0;
+  private hy = 0;
+  private hp = 0;
+  private headT = 0;
+  private hy1 = 0;
+  private hp1 = 0;
+  private flap = 0;
+  private bank = 0;
+  private pose = new THREE.Vector3();
+  private time = 0;
+  onEvent: (e: FlightEvent) => void = () => {};
+
+  constructor(private air: Air, private fx: Particles, private water: Water | null) {
+    this.flight = new Flight(air);
+  }
+  get pos() {
+    return this.flight.pos;
+  }
+
+  /** Yakında konulabilecek yer var mı? */
+  findPerch(): THREE.Vector3 | null {
+    const f = this.flight;
+    if (f.perched || this.landing || f.speed > 34) return null;
+    const p = f.pos;
+    for (const ahead of [clamp(f.speed * 0.42, 3, 9), 2, 0]) {
+      const x = p.x + f.dir.x * ahead;
+      const z = p.z + f.dir.z * ahead;
+      const y = this.air.floorAt(x, p.y, z);
+      if (y <= this.air.waterY + 0.2 || p.y - y > 11 || p.y - y < 0.2) continue;
+      // çevresi düz mü?
+      let ok = true;
+      for (const [dx, dz] of [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) if (Math.abs(this.air.floorAt(x + dx, p.y, z + dz) - y) > 0.35) ok = false;
+      if (ok) return new THREE.Vector3(x, y, z);
+    }
+    return null;
+  }
+  land(at: THREE.Vector3, yaw?: number) {
+    const f = this.flight;
+    const to = at.clone();
+    const L = f.pos.distanceTo(to);
+    const y1 = yaw ?? f.yaw;
+    const mid = f.pos.clone().addScaledVector(f.dir, L * 0.42);
+    mid.y = Math.max(mid.y, to.y + 0.9);
+    this.landing = { t: 0, dur: clamp(0.55 + L / Math.max(9, f.speed), 0.7, 1.7), a: f.pos.clone(), b: mid, c: to, yaw: y1, yaw0: f.yaw };
+  }
+  setPuppet(p: Player['puppet']) {
+    this.puppet = p;
+    this.puppetT = 0;
+  }
+
+  update(s: Stick, dt: number) {
+    const f = this.flight;
+    this.time += dt;
+    let brakeWant = 0;
+    let tuck = f.tuck;
+    if (this.puppet) {
+      this.puppetT += dt;
+      const o = this.puppet(this.puppetT, dt);
+      f.pos.copy(o.p);
+      f.yaw = f.aimYaw = o.yaw;
+      f.pitch = o.pitch;
+      f.aimPitch = clamp(o.pitch, -0.6, 0.5);
+      f.roll = o.roll;
+      f.speed = o.speed;
+      f.perched = !!o.perched;
+      f.dir.set(Math.sin(o.yaw) * Math.cos(o.pitch), Math.sin(o.pitch), -Math.cos(o.yaw) * Math.cos(o.pitch));
+      f.vel.copy(f.dir).multiplyScalar(o.speed);
+      f.flapping = damp(f.flapping, o.flap ? 0.85 : 0, 6, dt);
+      if (f.flapping > 0.04) f.phase += 5.4 * dt;
+      else f.phase = 0.75;
+      f.tuck = tuck = damp(f.tuck, o.tuck ?? 0, 6, dt);
+      f.stamina = 1;
+    } else if (this.landing) {
+      const l = this.landing;
+      f.look(s, dt);
+      l.t += dt / l.dur;
+      const k = 1 - Math.pow(1 - Math.min(1, l.t), 1.9);
+      const p = f.pos.clone();
+      f.pos.set(0, 0, 0).addScaledVector(l.a, (1 - k) ** 2).addScaledVector(l.b, 2 * k * (1 - k)).addScaledVector(l.c, k * k);
+      const v = f.pos.clone().sub(p).divideScalar(Math.max(dt, 1e-3));
+      f.speed = Math.min(30, v.length());
+      f.vel.copy(v);
+      f.yaw = dampAngle(f.yaw, l.yaw, 5, dt);
+      f.pitch = damp(f.pitch, 0.5 * (1 - smooth(0.85, 1, l.t)), 7, dt);
+      f.roll = damp(f.roll, 0, 6, dt);
+      f.tuck = tuck = 0;
+      f.flapping = damp(f.flapping, l.t > 0.25 ? 0.95 : 0, 10, dt);
+      f.phase += 7.4 * dt;
+      brakeWant = smooth(0.05, 0.45, l.t);
+      if (l.t >= 1) {
+        const [ay, ap] = [f.aimYaw, f.aimPitch];
+        f.perch(l.c, f.yaw);
+        f.aimYaw = ay;
+        f.aimPitch = ap;
+        this.landing = null;
+      }
+    } else {
+      if (f.perched && (s.flap || s.takla)) f.takeOff(f.aimYaw, 0.55);
+      f.update(s, dt);
+    }
+
+    // --- görsel poz
+    const perched = f.perched;
+    this.fold = damp(this.fold, perched ? 1 : 0, perched ? 7 : 16, dt);
+    this.brake = damp(this.brake, brakeWant, 8, dt);
+    this.flap = damp(this.flap, f.flapping, 14, dt);
+    this.bank = damp(this.bank, clamp(f.roll / 1.1, -1, 1), 8, dt);
+    this.headT -= dt;
+    if (this.headT <= 0) {
+      // güvercin bakışı: ani, kesik kesik
+      this.headT = perched ? 0.35 + Math.random() * 1.6 : 1.2;
+      this.hy1 = perched ? (Math.random() * 2 - 1) * 1.1 : 0;
+      this.hp1 = perched ? (Math.random() * 2 - 1) * 0.3 : 0;
+    }
+    this.hy = damp(this.hy, perched ? this.hy1 : clamp(wrapPi(f.aimYaw - f.yaw) * 0.7, -0.6, 0.6), 18, dt);
+    this.hp = damp(this.hp, perched ? this.hp1 : clamp((f.aimPitch - f.pitch) * 0.6, -0.5, 0.5), 16, dt);
+    const c = f.phase * Math.PI * 2;
+    const bob = -Math.sin(c) * 0.055 * this.flap;
+    let pitch = f.pitch * 0.92 + 0.06 + this.flap * 0.07 + this.brake * 0.45;
+    let roll = f.roll;
+    if (f.taklaT >= 0) pitch += easeInOut(f.taklaT) * Math.PI * 2;
+    if (f.tumble > 0) roll += Math.sin(this.time * 26) * f.tumble * 0.9;
+    const p = this.pose.copy(f.pos);
+    if (perched) {
+      p.y += 0.112 + 0.004 * Math.sin(this.time * 3.1);
+      pitch = 0.3 + 0.03 * noise2(this.time * 0.7, 3);
+      roll = 0;
+    } else p.y += bob;
+    this.bird.set(p, f.yaw, pitch, roll);
+    this.bird.update({ phase: f.phase, flap: this.flap * lerp(1, 0.7, this.brake), tuck: Math.max(tuck, f.taklaT >= 0 ? Math.sin(f.taklaT * Math.PI) * 0.8 : 0), fold: this.fold, bank: this.bank, brake: this.brake, headYaw: this.hy, headPitch: this.hp - (perched ? 0.25 : 0), legs: Math.max(this.fold, this.brake), speed: f.speed }, dt);
+
+    // --- kanat ucu buğusu
+    const vap = f.perched ? 0 : sat(smooth(23, 38, f.speed) * 0.55 + smooth(0.75, 1.2, Math.abs(f.roll)) * smooth(17, 26, f.speed) * 0.5 + (f.taklaT >= 0 ? 0.7 : 0) + f.rush * 0.25);
+    const mw = this.bird.root.matrixWorld;
+    this.trails[0].push(this.bird.tipL.clone().applyMatrix4(mw), vap);
+    this.trails[1].push(this.bird.tipR.clone().applyMatrix4(mw), vap);
+
+    // --- olaylar ve izler
+    for (const e of f.drain()) {
+      this.effects(e);
+      this.onEvent(e);
+    }
+    if (this.water && !perched) {
+      const h = f.pos.y - this.air.waterY;
+      if (h < 2.2 && h > 0 && f.speed > 11 && f.nearWater) {
+        const k = 1 - h / 2.2;
+        this.rip -= dt * f.speed;
+        if (this.rip <= 0) {
+          this.rip = 1.5;
+          this.water.ripple(f.pos.x, f.pos.z, 0.35 + k * 0.9);
+          if (h < 1.1) {
+            const at = f.pos.clone().setY(this.air.waterY + 0.05).addScaledVector(f.dir, -0.6);
+            this.fx.emit({ kind: 'drop', p: at, v: new THREE.Vector3(f.vel.x * 0.35, 2.4, f.vel.z * 0.35), n: 5, spread: 0.15, vel: 0.9, life: 0.55, size: 0.028, gravity: 9, drag: 0.6, color: [0.9, 0.95, 1] });
+          }
+        }
+      }
+    }
+  }
+  private rip = 0;
+
+  private effects(e: FlightEvent) {
+    const f = this.flight;
+    const feather = (n: number, vel: number) => this.fx.emit({ kind: 'feather', p: f.pos, n, spread: 0.12, vel, v: f.vel.clone().multiplyScalar(0.12), life: 2.6, size: 0.07, gravity: 0.5, drag: 1.7, color: [0.42, 0.46, 0.52] });
+    if (e.t === 'bump') feather(Math.round(4 + e.v * 0.4), 1.6);
+    else if (e.t === 'takla') feather(3, 0.9);
+    else if (e.t === 'takeoff') {
+      feather(1, 0.5);
+      this.fx.emit({ kind: 'smoke', p: f.pos, n: 5, spread: 0.2, vel: 0.5, life: 0.9, size: 0.2, drag: 2, color: [0.6, 0.52, 0.42] });
+    } else if (e.t === 'land') this.fx.emit({ kind: 'smoke', p: f.pos, n: 4, spread: 0.15, vel: 0.4, life: 0.8, size: 0.16, drag: 2, color: [0.6, 0.52, 0.42] });
+    else if (e.t === 'splash') {
+      const p = f.pos.clone().setY(this.air.waterY + 0.05);
+      this.water?.ripple(p.x, p.z, 1.5);
+      this.fx.emit({ kind: 'drop', p, v: new THREE.Vector3(f.vel.x * 0.4, 3, f.vel.z * 0.4), n: 10, spread: 0.2, vel: 1.2, life: 0.7, size: 0.035, gravity: 9, drag: 0.5, color: [0.9, 0.95, 1] });
+    }
+  }
+}
+export { FLIGHT };

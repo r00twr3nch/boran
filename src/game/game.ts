@@ -1,0 +1,267 @@
+import * as THREE from 'three';
+import { clamp, damp, sat, smooth } from '../core/math';
+import { Input } from '../core/input';
+import { makeQuality, type Quality, type Tier } from '../core/quality';
+import { Pipeline } from '../render/pipeline';
+import { U } from '../render/shared';
+import { MOODS, Sky, lerpMood, type Mood, type MoodName } from '../render/sky';
+import { bakeLeaves, bakeNoise, bakeSurfaces } from '../render/textures';
+import { World } from '../world/world';
+import { RIVER_F, WATER_Y } from '../world/layout';
+import { Particles } from '../fx/particles';
+import { Ambient } from '../fx/ambient';
+import { Fires } from '../fx/fire';
+import { Storm } from '../fx/storm';
+import { Gate, Thread } from '../fx/gates';
+import { NO_STICK, type Stick } from '../bird/flight';
+import { CameraRig } from './camera';
+import { Player } from './player';
+
+export interface System {
+  update(dt: number, t: number): void;
+}
+
+/** Bütün sistemlerin toplandığı yer: sahne, döngü, hava geçişleri, dinamik çözünürlük. */
+export class Game {
+  readonly scene = new THREE.Scene();
+  readonly cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.2, 14000);
+  readonly input: Input;
+  readonly q: Quality;
+  sky!: Sky;
+  pipe!: Pipeline;
+  world!: World;
+  player!: Player;
+  rig!: CameraRig;
+  fx = new Particles();
+  ambient!: Ambient;
+  fires!: Fires;
+  storm = new Storm();
+  thread = new Thread();
+  gates: Gate[] = [];
+  systems: System[] = [];
+  time = 0;
+  timeScale = 1;
+  paused = false;
+  running = false;
+  /** Menü ve sinematikte oyuncu girdisi kapalıdır. */
+  control = false;
+  /** Test/otomatik pilot: verilirse gerçek girdinin yerine geçer. */
+  pilot: ((dt: number) => Stick) | null = null;
+  fade = 0;
+  fadeTarget = 0;
+  fadeRate = 1;
+  rainLens = 0;
+  private moodA: Mood = { ...MOODS.safak };
+  private moodB: Mood = { ...MOODS.safak };
+  private moodT = 1;
+  private moodDur = 1;
+  private skyAge = 0;
+  private last = 0;
+  private avg = 16;
+  private slow = 0;
+  private fast = 0;
+  autoScale = true;
+  onFrame: (dt: number) => void = () => {};
+  readonly focus = new THREE.Vector3();
+  private occl = 1;
+  private occlT = 0;
+  private frustum = new THREE.Frustum();
+  private vm = new THREE.Matrix4();
+
+  constructor(readonly canvas: HTMLCanvasElement, readonly r: THREE.WebGLRenderer, tier: Tier, texSize?: number) {
+    this.q = makeQuality(tier);
+    if (texSize) this.q.texture = texSize;
+    this.input = new Input(canvas);
+    r.autoClear = false;
+    r.toneMapping = THREE.NoToneMapping;
+    r.info.autoReset = false;
+  }
+
+  async load(progress: (f: number, label: string) => Promise<void>) {
+    const { r, q, scene } = this;
+    U.uNoise.value = bakeNoise(r);
+    const tex = await bakeSurfaces(r, q.texture, (f) => progress(f * 0.12, 'tex'));
+    this.sky = new Sky(r, scene);
+    this.sky.apply(this.moodA, 0, true);
+    this.pipe = new Pipeline(r, scene, this.cam, q, WATER_Y);
+    this.world = new World(q);
+    await this.world.build(tex, bakeLeaves(r), this.pipe.reflection, (f, l) => progress(0.12 + f * 0.7, l ?? ''));
+    scene.add(this.world.root);
+    this.pipe.casters = this.world.casters;
+    this.player = new Player(this.world.col, this.fx, this.world.water);
+    this.pipe.casters.push(...this.player.bird.casters);
+    this.rig = new CameraRig(this.cam, this.world.col);
+    this.ambient = new Ambient(q.tier === 'low' ? 160 : 420, q.tier === 'low' ? 1400 : q.tier === 'medium' ? 3000 : 5200);
+    this.fires = new Fires(140, q.tier === 'low' ? 1 : q.tier === 'ultra' ? 4 : 3);
+    scene.add(this.player.bird.root, this.player.bird.ribbonMesh, ...this.player.trails.map((t) => t.strip.mesh), this.fx.mesh, this.ambient.root, this.fires.root, this.storm.root, this.thread.strip.mesh);
+    this.resize();
+    addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    const w = Math.max(1, innerWidth);
+    const h = Math.max(1, innerHeight);
+    this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
+    this.pipe.setSize(w, h);
+  }
+
+  /** Havayı ve ışığı `sec` saniyede hedefe taşır. */
+  setMood(name: MoodName | Mood, sec = 0) {
+    const m = typeof name === 'string' ? MOODS[name] : name;
+    this.moodA = sec > 0 ? this.mood : m;
+    this.moodB = m;
+    this.moodDur = Math.max(0.001, sec);
+    this.moodT = sec > 0 ? 0 : 1;
+    if (sec <= 0) {
+      this.sky.apply(m, 0, true);
+      this.pipe.cut();
+    }
+  }
+  get mood(): Mood {
+    return this.moodT >= 1 ? this.moodB : lerpMood(this.moodA, this.moodB, smooth(0, 1, this.moodT));
+  }
+  get moodTarget() {
+    return this.moodB;
+  }
+  addGate(g: Gate) {
+    this.gates.push(g);
+    this.scene.add(g.root);
+    return g;
+  }
+  clearGates() {
+    for (const g of this.gates) this.scene.remove(g.root);
+    this.gates.length = 0;
+  }
+  cut() {
+    this.pipe.cut();
+    this.player.trails.forEach((t) => t.reset());
+  }
+
+  start() {
+    this.running = true;
+    this.last = performance.now();
+    const loop = (now: number) => {
+      if (!this.running) return;
+      requestAnimationFrame(loop);
+      const raw = now - this.last;
+      this.last = now;
+      if (document.hidden) return;
+      this.tune(raw);
+      this.frame(Math.min(raw / 1000, 1 / 18));
+    };
+    requestAnimationFrame(loop);
+  }
+
+  /** Kare süresi uzarsa iç çözünürlüğü düşürür; uzun süre rahat kalırsa geri açar. */
+  private tune(ms: number) {
+    if (!this.autoScale || ms > 250) return;
+    this.avg = this.avg * 0.95 + ms * 0.05;
+    this.slow = this.avg > 21 ? this.slow + ms : 0;
+    this.fast = this.avg < 17.2 ? this.fast + ms : 0;
+    if (this.slow > 1600 && this.pipe.scale > 0.5) {
+      this.pipe.scale = Math.max(0.5, this.pipe.scale * (this.avg > 33 ? 0.78 : 0.88));
+      this.slow = -1500;
+      this.resize();
+    } else if (this.fast > 25000 && this.pipe.scale < 1) {
+      this.pipe.scale = Math.min(1, this.pipe.scale * 1.1);
+      this.fast = 0;
+      this.resize();
+    }
+  }
+
+  frame(dtReal: number) {
+    this.input.update();
+    this.onFrame(dtReal);
+    const dt = this.paused ? 0 : dtReal * this.timeScale;
+    if (dt > 0) this.simulate(dt);
+    this.fade = this.fadeTarget > this.fade ? Math.min(this.fadeTarget, this.fade + dtReal * this.fadeRate) : Math.max(this.fadeTarget, this.fade - dtReal * this.fadeRate);
+    this.render();
+    this.input.endFrame();
+  }
+
+  simulate(dt: number) {
+    this.time += dt;
+    U.uTime.value = this.time;
+    const i = this.input;
+    const live = this.control && !this.rig.cinematic;
+    const s: Stick = this.pilot ? this.pilot(dt) : live ? { turn: i.turn, pitch: i.pitch, lookX: i.lookX, lookY: i.lookY, flap: i.flap, dive: i.dive, takla: i.takla } : { ...NO_STICK };
+    // hava
+    if (this.moodT < 1) {
+      this.moodT = Math.min(1, this.moodT + dt / this.moodDur);
+      this.skyAge += dt;
+      if (this.skyAge > 0.12 || this.moodT >= 1) {
+        this.sky.apply(this.mood, this.skyAge, this.moodT >= 1);
+        this.skyAge = 0;
+      }
+    }
+    const m = this.sky.mood;
+    U.uCloudSh.value.z += dt * 0.0035 * m.wind;
+    U.uCloudSh.value.w += dt * 0.0012 * m.wind;
+    if (this.pipe.clouds) {
+      this.pipe.clouds.drift.x += dt * 9 * m.wind;
+      this.pipe.clouds.drift.y += dt * 3 * m.wind;
+    }
+    // fırtına rüzgârı kuşu savurur
+    const f = this.player.flight;
+    const g = m.storm;
+    f.wind.set(Math.sin(this.time * 0.9) * 3.1 + Math.sin(this.time * 2.3) * 1.7, Math.sin(this.time * 1.4 + 1) * 1.5, Math.cos(this.time * 0.7) * 2.6 + Math.sin(this.time * 2.9) * 1.4).multiplyScalar(g);
+    for (const y of this.systems) y.update(dt, this.time);
+    this.player.update(s, dt);
+    this.rig.update(f, dt, g, f.rush);
+    this.gates = this.gates.filter((x) => {
+      const keep = x.update(dt, m.exposure);
+      if (!keep) this.scene.remove(x.root);
+      return keep;
+    });
+    this.fx.update(dt);
+    this.storm.rate = g > 0.6 ? 1 : 0;
+    this.storm.update(dt, this.cam.position, this.pipe.clouds, m.cloudBase);
+    this.fires.update(this.cam.position, dt, m.exposure, this.time);
+    const aboveClouds = smooth(m.cloudBase - 20, m.cloudBase + 60, this.cam.position.y);
+    const rain = sat((m.storm - 0.35) / 0.65) * (1 - aboveClouds);
+    this.rainLens = damp(this.rainLens, rain * (this.rig.cinematic ? 0.4 : 1), 1.5, dt);
+    this.ambient.update(this.cam.position, dt, rain, (1 - rain) * (m.night > 0.5 ? 0.35 : 1));
+    this.thread.update(f.pos, f.dir, this.time, dt, m.exposure);
+    this.occlT -= dt;
+    if (this.occlT <= 0) {
+      this.occlT = 0.07;
+      this.occl = this.world.col.cast(this.cam.position, U.uSunDir.value, 420, 0) >= 419 ? 1 : 0;
+    }
+    const p = this.pipe.post;
+    p.flare = damp(p.flare, this.occl * (1 - m.storm), 9, dt);
+    p.rain = this.rainLens;
+    const sp = f.perched ? 0 : smooth(24, 52, f.speed) * 0.85 + f.rush * 0.18 + (f.taklaT >= 0 ? 0.15 : 0);
+    p.speed = damp(p.speed, this.rig.cinematic ? 0 : sp, 5, dt);
+    p.focus = this.rig.focus;
+    p.aperture = this.rig.aperture;
+  }
+
+  private waterSeen() {
+    const c = this.cam;
+    if (this.q.reflection <= 0 || c.position.y > 420) return false;
+    this.frustum.setFromProjectionMatrix(this.vm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    const s = new THREE.Sphere(new THREE.Vector3(), 60);
+    for (const p of RIVER_F) {
+      if (Math.abs(p[1] - c.position.z) > 1300) continue;
+      s.center.set(p[0], WATER_Y, p[1]);
+      s.radius = p[2] + 40;
+      if (this.frustum.intersectsSphere(s)) return true;
+    }
+    return false;
+  }
+
+  render() {
+    const c = this.cam;
+    c.updateMatrixWorld();
+    c.matrixWorldInverse.copy(c.matrixWorld).invert();
+    if (this.rig.cinematic) this.focus.copy(c.position).addScaledVector(c.getWorldDirection(new THREE.Vector3()), 9);
+    else this.focus.copy(this.player.flight.pos);
+    U.uFocus.value.copy(this.rig.cinematic ? this.focus : this.player.flight.pos);
+    this.world.update(c.position, this.focus);
+    this.pipe.post.fade = clamp(this.fade, 0, 1);
+    this.r.info.reset();
+    this.pipe.render(this.sky.mood, this.focus, this.waterSeen());
+    this.world.water.update(this.pipe.reflection);
+  }
+}
