@@ -71,13 +71,29 @@ export const EDGE: P2[] = [
 ];
 export const EAST_EDGE_W = 430;
 
-export const ROADS: { p: P2[]; w: number }[] = [
+/** Yolların dönüm noktaları; dünyada `ROADS` olarak yumuşatılmış hâli kullanılır. */
+const ROAD_PLAN: { p: P2[]; w: number }[] = [
   { p: [[6, -395], [0, -520], [-60, -760], [-140, -1200], [-120, -2000]], w: 5 },
   { p: [[-495, 12], [-640, 30], [-860, -20], [-1300, 60], [-2200, 40]], w: 5 },
   { p: [[44, 376], [60, 430], [130, 520], [120, 640], [180, 760], [236, 880], [262, 950]], w: 4.5 },
   { p: [[415, -8], [470, 20], [500, 90], [540, 180], [560, 300], [500, 460], [420, 620], [330, 800], [262, 950]], w: 3 },
   { p: [[428, 1018], [540, 1060], [760, 1100], [1200, 1060], [2200, 1300]], w: 5 },
 ];
+
+/** Catmull-Rom ile kıvrımı yumuşatılmış yollar (8–10 m'de bir nokta). */
+export const ROADS: { p: P2[]; w: number }[] = ROAD_PLAN.map(({ p, w }) => {
+  const out: P2[] = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const [a, b, c, d] = [p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(p.length - 1, i + 2)]];
+    const n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 14));
+    for (let k = 0; k < n; k++) {
+      const u = k / n;
+      out.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u)) as P2);
+    }
+  }
+  out.push(p[p.length - 1]);
+  return { p: out, w };
+});
 
 export const riverAt = (x: number, z: number): { d: number; w: number; t: number } => {
   let d = 1e9;
@@ -137,9 +153,9 @@ export const edgeDist = (x: number, z: number) => {
   }
   return d * s;
 };
-export const roadDist = (x: number, z: number) => {
+export const roadDist = (x: number, z: number, plan = false) => {
   let d = 1e9;
-  for (const r of ROADS)
+  for (const r of plan ? ROAD_PLAN : ROADS)
     for (let i = 0; i < r.p.length - 1; i++) {
       const a = r.p[i];
       const b = r.p[i + 1];

@@ -5,6 +5,7 @@ import { applyWorld, depthMaterial } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { TreeSpot } from './city';
 import { WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
+import { CROP, GLSL_PARCEL } from './parcel';
 import { REGION, type Terrain } from './terrain';
 
 type Kind = TreeSpot['kind'];
@@ -162,7 +163,7 @@ export class Foliage {
       for (let k = 0; k < n; k++) {
         const px = x + Math.cos(a) * k * st + r.gauss() * 0.4;
         const pz = z - Math.sin(a) * k * st + r.gauss() * 0.4;
-        if (t.maskAt(px, pz, 0) < 0.6 || roadDist(px, pz) < 2) continue;
+        if (t.maskAt(px, pz, 0) < 0.6 || roadDist(px, pz, true) < 2) continue;
         put(px, pz, r.range(0.72, 1.15), 'kavak');
       }
     }
@@ -170,7 +171,7 @@ export class Foliage {
       const x = r.range(420, 790);
       const z = r.range(-360, 880);
       const m = t.maskAt(x, z, 0);
-      if (m < 0.55 || roadDist(x, z) < 1.5) continue;
+      if (m < 0.55 || roadDist(x, z, true) < 1.5) continue;
       const g = noise2(x * 0.021 + 40, z * 0.021);
       if (g < 0.5) continue;
       put(x, z, r.range(0.55, 1.1), r.chance(0.82) ? 'dut' : 'cali');
@@ -319,21 +320,28 @@ export class Grass {
     const m = applyWorld(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9 }), {
       key: 'grass',
       uniforms: { tH: { value: t.heightTex }, tM: { value: t.maskTex } },
-      vertexPars: `uniform sampler2D tH; uniform sampler2D tM; uniform sampler2D uNoise; varying vec3 vG;
+      vertexPars: `uniform sampler2D tH; uniform sampler2D tM; uniform sampler2D uNoise; varying vec4 vG;
+        ${GLSL_PARCEL}
         vec2 huv(vec2 p){ return ((p-vec2(${REGION.x0}.0,${REGION.z0}.0))/${REGION.step}.0+0.5)/vec2(textureSize(tH,0)); }`,
       vertex: `{
         vec2 o=instanceMatrix[3].xz; vec2 c=uFocus.xz; vec2 p=c+mod(o-c+${R}.0,${R * 2}.0)-${R}.0; iM=mat4(1.0);
         float yaw=instanceMatrix[3].y; float cs=cos(yaw),sn=sin(yaw); float d=length(p-c);
         vec4 mk=texture(tM,huv(p)); float h=texture(tH,huv(p)).r; float n=texture(uNoise,p*0.021).r, n2=texture(uNoise,p*0.13).g; float rnd=fract(sin(dot(o,vec2(12.98,78.23)))*43758.5);
-        float hs=mix(0.34+0.3*n2,0.42+0.5*n,mk.r); float keep=(1.0-mk.a)*(1.0-smoothstep(0.15,0.5,mk.b))*(1.0-smoothstep(0.35,0.8,mk.g)*0.8)*step(-46.1,h)*step(rnd,mix(smoothstep(0.30,0.6,n)*0.85,0.95,mk.r));
+        // ovada otun boyunu tarlanın hâli belirler: sürülmüşte yok, anızda kısa ve sıra sıra, sınırda uzun ve kuru
+        float ova=1.0-mk.r, sap=0.0, kisa=1.0, sik=smoothstep(0.30,0.6,n)*0.85;
+        if(ova>0.5&&mk.a<0.5){ vec4 pc=parcel(p,150.0); float ks=smoothstep(3.0,1.6,pc.w);
+          if(ks<0.5){ sap=step(${CROP.surulu.toFixed(2)},pc.z)*step(pc.z,${CROP.aniz.toFixed(2)}); float ek=step(${CROP.nadas.toFixed(2)},pc.z); sik=pc.z<${CROP.surulu.toFixed(2)}?0.0:sap>0.5?0.95:ek>0.5?0.7:0.5;
+            if(sap+ek>0.5){ float ry=dot(p,vec2(-pc.y,pc.x))/0.38; float fr=(floor(ry)+0.5-ry)*0.38*0.82; p+=vec2(-pc.y,pc.x)*fr; kisa=sap>0.5?0.62:0.36; } }
+          else { sik=0.9; kisa=1.25; } }
+        float hs=mix(0.34+0.3*n2,0.42+0.5*n,mk.r)*kisa; float keep=(1.0-mk.a)*(1.0-smoothstep(0.15,0.5,mk.b))*(1.0-smoothstep(0.35,0.8,mk.g)*0.8)*step(-46.1,h)*step(rnd,mix(sik,0.95,mk.r));
         float fade=1.0-smoothstep(${R * 0.6},${R}.0,d); float s=hs*keep*fade*(0.65+0.7*rnd);
-        vec3 q=transformed; q.xz=mat2(cs,-sn,sn,cs)*q.xz*(0.5+s); q.y*=s; vec3 w=vec3(p.x,h-0.03,p.y)+q;
+        vec3 q=transformed; q.xz=mat2(cs,-sn,sn,cs)*q.xz*mix(0.5+s,1.25,sap); q.y*=s; vec3 w=vec3(p.x,h-0.03,p.y)+q;
         vec3 wo=windOffset(w,0.55*transformed.y*s); 
         vec3 df=w-uFocus; float dl=length(df); wo+=normalize(vec3(df.x,0.001,df.z))*smoothstep(3.4,0.4,dl)*transformed.y*s*0.9; wo.y-=smoothstep(3.0,0.4,dl)*transformed.y*s*0.5;
-        transformed=s<0.03?vec3(0.0,-999.0,0.0):w+wo; vG=vec3(transformed.y<-900.0?0.0:position.y,n,mk.r+rnd*0.001);
+        transformed=s<0.03?vec3(0.0,-999.0,0.0):w+wo; vG=vec4(transformed.y<-900.0?0.0:position.y,n,mk.r+rnd*0.001,sap);
         mat4 I=mat4(1.0); }`,
-      fragPars: 'varying vec3 vG;',
-      surface: `float hv=vG.z; vec3 dry=mix(vec3(0.30,0.24,0.125),vec3(0.55,0.46,0.27),vG.x), wet=mix(vec3(0.075,0.125,0.028),vec3(0.27,0.36,0.10),vG.x); diffuseColor.rgb=mix(dry,wet,hv)*(0.8+0.5*vG.y); boranAO=0.35+0.65*vG.x; normal=normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz);`,
+      fragPars: 'varying vec4 vG;',
+      surface: `float hv=vG.z; vec3 dry=mix(vec3(0.30,0.24,0.125),vec3(0.55,0.46,0.27),vG.x); dry=mix(dry,mix(vec3(0.36,0.25,0.105),vec3(0.66,0.49,0.22),vG.x),vG.w); vec3 wet=mix(vec3(0.075,0.125,0.028),vec3(0.27,0.36,0.10),vG.x); diffuseColor.rgb=mix(dry,wet,hv)*(0.8+0.5*vG.y); boranAO=0.35+0.65*vG.x; normal=normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz);`,
       translucency: 0.55,
     });
     const obc = m.onBeforeCompile;

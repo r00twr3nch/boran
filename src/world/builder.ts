@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { applyWorld, depthMaterial } from '../render/materials';
-import { DETAIL_SIZE, GLSL_DETAIL, TEX, TEX_SIZE, type SurfaceTextures } from '../render/textures';
+import { DETAIL_SIZE, GLSL_DETAIL, TEX, TEX_COUNT, TEX_SIZE, type SurfaceTextures } from '../render/textures';
 import type { P2 } from '../core/math';
 
 /** Dokusuz özel katman kodları (gölgelendiricide çözülür). */
@@ -555,7 +555,7 @@ export function stoneMaterial(tex: SurfaceTextures) {
     vertex: `vCol = aCol; vDat = aDat; vTuv = uv; ${BEZ_VERT} vNormal = normalize(normalMatrix * bn); }`,
     fragPars: /* glsl */ `
       ${GLSL_DETAIL}
-      const float SZ[14]=float[14](${TEX_SIZE.map((v) => v.toFixed(2)).join(',')}); const float DZ[4]=float[4](${DETAIL_SIZE.map((v) => (1 / v).toFixed(4)).join(',')});
+      const float SZ[${TEX_COUNT}]=float[${TEX_COUNT}](${TEX_SIZE.map((v) => v.toFixed(2)).join(',')}); const float DZ[4]=float[4](${DETAIL_SIZE.map((v) => (1 / v).toFixed(4)).join(',')});
       uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; varying vec4 vCol; varying vec4 vDat; varying vec2 vTuv;
       float gl(vec2 p){ // yazı kuşağı: köşeli kufi benzeri desen
         vec2 c=floor(p*vec2(5.0,7.0)); float v=step(0.42,fract(sin(dot(floor(c/vec2(1.0,3.0)),vec2(12.98,78.2)))*43758.5)); float b=step(c.y,1.5)*step(0.5,c.y); float st=step(0.5,mod(c.x,2.0))*v; return max(b,st)*step(0.5,c.y)*step(c.y,5.5); }

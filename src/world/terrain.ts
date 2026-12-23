@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { clamp, fbm2, lerp, noise2, ridge2, sat, smooth } from '../core/math';
-import { RESERVED, RIVER_F, WATER_Y, cityDist, edgeDist, hevselMask, riverAt, roadDist } from './layout';
+import { RESERVED, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, hevselMask, riverAt } from './layout';
 import { applyWorld } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { SurfaceTextures } from '../render/textures';
 import { DETAIL_SIZE, GLSL_DETAIL, TEX, TEX_SIZE } from '../render/textures';
+import { CROP, GLSL_PARCEL } from './parcel';
 
 export const REGION = { x0: -1000, z0: -1100, x1: 1300, z1: 1900, step: 4 };
 const NX = (REGION.x1 - REGION.x0) / REGION.step + 1;
 const NZ = (REGION.z1 - REGION.z0) / REGION.step + 1;
 
-function plateau(x: number, z: number) {
-  const c = cityDist(x, z);
+function plateau(x: number, z: number, c: number) {
   const calm = smooth(-160, 10, c);
   const base = (fbm2(x * 0.0021 + 5, z * 0.0021 + 9, 4) - 0.5) * 26 + (fbm2(x * 0.012, z * 0.012, 3) - 0.5) * 3;
   const inner = (px: number, pz: number) => (fbm2(px * 0.004, pz * 0.004, 2) - 0.5) * 2 - pz * 0.003;
@@ -25,12 +25,15 @@ function plateau(x: number, z: number) {
   return lerp(base - 1, c2, calm);
 }
 
+/** Son rawHeight çağrısının ara uzaklıkları: maske aynı hesabı yinelemesin. */
+const near = { e: 0, c: 0, r: { d: 0, w: 0, t: 0 } };
 /** Ham yükseklik fonksiyonu — yalnız pişirme sırasında çağrılır. */
 export function rawHeight(x: number, z: number): number {
-  const e = edgeDist(x, z);
-  const r = riverAt(x, z);
+  const e = (near.e = edgeDist(x, z));
+  const r = (near.r = riverAt(x, z));
+  const c = (near.c = cityDist(x, z));
   const n = fbm2(x * 0.018 + 3, z * 0.018 - 7, 4) - 0.5;
-  let h = plateau(x, z);
+  let h = plateau(x, z, c);
   // Batı yamaç: şehrin doğusunda dik bazalt falez, güneyde yumuşayan bayır
   const steep = smooth(520, 200, z) * smooth(-1000, -520, z);
   const width = lerp(120, 44, steep);
@@ -67,6 +70,8 @@ function riverSide(x: number, z: number, t: number) {
   return (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0 ? 1 : -1;
 }
 
+const t255 = (a: Uint8Array, i: number, v: number) => (a[i] = Math.round(255 * sat(v)));
+
 export class Terrain {
   readonly h = new Float32Array(NX * NZ);
   readonly heightTex: THREE.DataTexture;
@@ -74,6 +79,9 @@ export class Terrain {
   /** Bölge maskeleri (r: Hevsel, g: çakıl, b: yol/toprak, a: şehir) */
   readonly mask = new Uint8Array(NX * NZ * 4);
   readonly maskTex: THREE.DataTexture;
+  /** Yol alanı (r: ortadan işaretli uzaklık, g: yakınlık, b: yarı genişlik, a: sur dibi toprağı) */
+  readonly road = new Uint8Array(NX * NZ * 4);
+  readonly roadTex: THREE.DataTexture;
 
   static async create(tick: (f: number) => Promise<void>) {
     const t = new Terrain();
@@ -83,22 +91,55 @@ export class Terrain {
         const z = REGION.z0 + j * REGION.step;
         const k = j * NX + i;
         t.h[k] = rawHeight(x, z);
-        const e = edgeDist(x, z);
-        const r = riverAt(x, z);
-        const road = roadDist(x, z);
-        const c = cityDist(x, z);
+        const { e, c, r } = near;
         const jit = (noise2(x * 0.06, z * 0.06) - 0.5) * 12;
         t.mask[k * 4] = 255 * hevselMask(x, z, e + jit, r.d + jit, r.w);
         t.mask[k * 4 + 1] = 255 * smooth(r.w + 20 + jit * 1.4, r.w + 3 + jit, r.d);
-        t.mask[k * 4 + 2] = 255 * Math.max(smooth(2.6, -0.6, road), smooth(-13, -5, c) * smooth(16, 8, c) * 0.9);
+        t.road[k * 4] = 128;
+        t.road[k * 4 + 3] = 255 * smooth(-13, -5, c) * smooth(16, 8, c) * 0.9;
+        t.mask[k * 4 + 2] = t.road[k * 4 + 3];
         t.mask[k * 4 + 3] = 255 * smooth(4, 9, c);
       }
       if (j % 40 === 0) await tick(j / NZ);
     }
+    t.roads();
     (t.heightTex.image as { data: Float32Array }).data = t.h;
     t.heightTex.needsUpdate = true;
     t.maskTex.needsUpdate = true;
+    t.roadTex.needsUpdate = true;
     return t;
+  }
+  /** Yolları alana işler. İşaretli uzaklık doğrusal olduğundan 4 m'lik ızgarada bile kenar ve teker izi pürüzsüz çıkar. */
+  private roads() {
+    const R = 20;
+    const S = REGION.step;
+    const best = new Float32Array(NX * NZ).fill(R);
+    for (const { p, w } of ROADS)
+      for (let i = 0; i < p.length - 1; i++) {
+        const [a, b] = [p[i], p[i + 1]];
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const l = dx * dx + dz * dz;
+        const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - R - REGION.x0) / S));
+        const i1 = Math.min(NX - 1, Math.ceil((Math.max(a[0], b[0]) + R - REGION.x0) / S));
+        const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - R - REGION.z0) / S));
+        const j1 = Math.min(NZ - 1, Math.ceil((Math.max(a[1], b[1]) + R - REGION.z0) / S));
+        for (let j = j0; j <= j1; j++)
+          for (let q = i0; q <= i1; q++) {
+            const x = REGION.x0 + q * S - a[0];
+            const z = REGION.z0 + j * S - a[1];
+            const u = sat((x * dx + z * dz) / l);
+            const d = Math.hypot(x - dx * u, z - dz * u);
+            const k = j * NX + q;
+            if (d >= best[k]) continue;
+            best[k] = d;
+            const sg = dx * z - dz * x < 0 ? -1 : 1;
+            t255(this.road, k * 4, 0.5 + (sg * d) / 40);
+            t255(this.road, k * 4 + 1, smooth(16, 9, d));
+            t255(this.road, k * 4 + 2, w / 8);
+            this.mask[k * 4 + 2] = Math.max(this.road[k * 4 + 3], 255 * smooth(6.4, 3, d));
+          }
+      }
   }
   private constructor() {
     const mk = (d: Float32Array | Uint8Array, f: THREE.PixelFormat, ty: THREE.TextureDataType) => {
@@ -108,6 +149,7 @@ export class Terrain {
     };
     this.heightTex = mk(this.h, THREE.RedFormat, THREE.FloatType);
     this.maskTex = mk(this.mask, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.roadTex = mk(this.road, THREE.RGBAFormat, THREE.UnsignedByteType);
   }
 
   height(x: number, z: number): number {
@@ -133,7 +175,7 @@ export class Terrain {
   }
 
   build(tex: SurfaceTextures) {
-    const mat = terrainMaterial(tex, this.maskTex);
+    const mat = terrainMaterial(tex, this.maskTex, this.roadTex);
     const S = 8;
     const CH = 48; // parça başına hücre
     const W = CH * S;
@@ -231,52 +273,55 @@ export class Terrain {
   }
 }
 
-/** Parsel deseni: kuş bakışı tarlaları ayırır. xy: yerel yön, z: kimlik, w: sınır uzaklığı */
-export const GLSL_PARCEL = /* glsl */ `
-float ph(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-vec4 parcel(vec2 w, float size){
-  vec2 q=w/size; q+=(texture(uNoise,w*0.0016).rg-0.5)*1.1; q=mat2(0.9,-0.436,0.436,0.9)*q; float r=floor(q.y); q.x+=ph(vec2(r,3.0))*3.0; q.x*=0.62+0.75*ph(vec2(r,9.0)); vec2 c=floor(q); vec2 f=fract(q);
-  float id=ph(c+0.5); float sp=ph(c+7.5); if(sp>0.55){ float k=0.35+0.3*ph(c+2.5); if(f.y<k){ f.y/=k; id=fract(id+0.37); } else { f.y=(f.y-k)/(1.0-k); id=fract(id+0.71); } }
-  vec2 e=min(f,1.0-f); float an=(id>0.5?0.0:1.5708)+0.451; return vec4(cos(an),sin(an),id,min(e.x,e.y)*size); }
-`;
-
-function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture) {
+function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   const s = (i: number) => (1 / TEX_SIZE[i]).toFixed(5);
   return applyWorld(m, {
     key: 'terrain',
-    uniforms: { tA: { value: tex.albedo }, tN: { value: tex.normal }, tMask: { value: mask } },
+    uniforms: { tA: { value: tex.albedo }, tN: { value: tex.normal }, tMask: { value: mask }, tYol: { value: road } },
     fragPars: /* glsl */ `
-      uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; uniform sampler2D tMask;
+      uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; uniform sampler2D tMask; uniform sampler2D tYol;
       ${GLSL_DETAIL}
       ${GLSL_PARCEL}
       vec3 gA; vec4 gN; float gW; float gH;
       void lay(float id, vec2 uv, vec3 tint, float w, vec2 dx, vec2 dy, float k){
         if(w<0.012) return; vec4 a=textureGrad(tA,vec3(uv,id),dx,dy); vec4 n=textureGrad(tN,vec3(uv,id),dx,dy);
         float ww=w*(0.25+a.a*1.5)*w; gA+=a.rgb*tint*ww; gN+=vec4((n.xy*2.0-1.0)*k,n.z,n.w)*ww; gW+=ww; }
+      // geniş tarlalar: uzakta aynı doku dört kat iri de okunur ki karelerin yinelenmesi göze çarpmasın
+      void layF(float id, vec2 uv, vec3 tint, float w, vec2 dx, vec2 dy, float k, float far){
+        if(w<0.012) return; vec4 a=textureGrad(tA,vec3(uv,id),dx,dy); vec4 n=textureGrad(tN,vec3(uv,id),dx,dy);
+        if(far>0.02){ vec3 u2=vec3(uv*0.217+0.31,id); a=mix(a,textureGrad(tA,u2,dx*0.217,dy*0.217),far*0.62); n=mix(n,textureGrad(tN,u2,dx*0.217,dy*0.217),far*0.62); }
+        float ww=w*(0.25+a.a*1.5)*w; gA+=a.rgb*tint*ww; gN+=vec4((n.xy*2.0-1.0)*k,n.z,n.w)*ww; gW+=ww; }
     `,
     surface: /* glsl */ `
       {
         vec3 wp=vWPos; vec2 xz=wp.xz; vec2 ddx=dFdx(xz), ddy=dFdy(xz); float dist=length(cameraPosition-wp);
         vec2 muv=(xz-vec2(${REGION.x0}.0,${REGION.z0}.0))/vec2(${(NX - 1) * REGION.step}.0,${(NZ - 1) * REGION.step}.0); 
-        vec4 M=texture(tMask,(muv*vec2(${NX - 1}.0,${NZ - 1}.0)+0.5)/vec2(${NX}.0,${NZ}.0)); if(any(lessThan(muv,vec2(0.0)))||any(greaterThan(muv,vec2(1.0)))) M=vec4(0.0);
+        muv=(muv*vec2(${NX - 1}.0,${NZ - 1}.0)+0.5)/vec2(${NX}.0,${NZ}.0); vec4 M=texture(tMask,muv), Y=texture(tYol,muv); if(any(lessThan(muv,vec2(0.0)))||any(greaterThan(muv,vec2(1.0)))){ M=vec4(0.0); Y=vec4(0.5,0.0,0.0,0.0); }
         vec3 gn=normalize(boranN); float slope=1.0-gn.y; vec4 nz=texture(uNoise,xz*0.011); vec4 nz2=texture(uNoise,xz*0.0017+0.3);
         float rock=smoothstep(0.17,0.34,slope+(nz.g-0.5)*0.22);
-        float hev=M.r, grav=M.g, road=M.b, city=M.a;
+        float hev=M.r, grav=M.g, city=M.a;
+        // araba yolu: iki teker izi, arada kuru ot, kenarı düzensiz
+        float far=smoothstep(24.0,130.0,dist); vec4 nzf=texture(uNoise,xz*0.09); float yd=abs((Y.r-0.5)*40.0+(nz.b-0.5)*1.3), yw=1.35+Y.b*3.4+(nz.r-0.5)*1.1+(nzf.g-0.5)*1.1;
+        float yol=Y.g*smoothstep(yw+0.55,yw-0.35,yd), iz=yol*smoothstep(0.62,0.22,abs(yd-0.92)), orta=yol*smoothstep(0.46,0.14,yd+(nzf.r-0.5)*0.5), road=max(yol*(1.0-orta*0.72),smoothstep(0.26,0.60,Y.a+(nz.b-0.5)*0.42));
         gA=vec3(0.0); gN=vec4(0.0); gW=0.0;
         float open=(1.0-rock)*(1.0-grav)*(1.0-road)*(1.0-city);
-        // Bozkır tarlaları
+        // Ova tarlaları: sürülmüş toprak, anız, nadas, yeni ekin
         vec4 pc=parcel(xz,150.0); vec4 pg=parcel(xz+37.0,34.0);
         float dry=open*(1.0-hev);
-        float wheat=step(0.42,pc.z), green=step(0.93,pc.z);
-        vec2 ruv=mat2(pc.x,-pc.y,pc.y,pc.x)*xz; vec2 rdx=mat2(pc.x,-pc.y,pc.y,pc.x)*ddx, rdy=mat2(pc.x,-pc.y,pc.y,pc.x)*ddy;
-        float edge=smoothstep(3.5,1.2,pc.w+(nz.b-0.5)*2.5);
-        float wild=smoothstep(0.50,0.62,nz2.r+(nz.r-0.5)*0.4);
-        vec3 stub=mix(vec3(1.86,1.30,0.84),vec3(2.35,1.70,1.12),fract(pc.z*7.0));
-        lay(${TEX.TARLA}.0,ruv*${s(TEX.TARLA)},mix(vec3(1.05,1.05,1.0),vec3(1.4,1.36,1.22),fract(pc.z*13.0)),dry*(1.0-wheat)*(1.0-edge)*(1.0-wild),rdx*${s(TEX.TARLA)},rdy*${s(TEX.TARLA)},1.0);
-        lay(${TEX.CIM}.0,ruv*${s(TEX.CIM)},mix(stub,vec3(0.85,1.0,0.75),green*0.75),dry*wheat*(1.0-edge)*(1.0-wild),rdx*${s(TEX.CIM)},rdy*${s(TEX.CIM)},0.8);
-        lay(${TEX.CIM}.0,xz*${s(TEX.CIM)},mix(vec3(1.84,1.32,0.90),vec3(1.40,1.12,0.84),nz.r),dry*max(edge,wild)*(0.4+0.6*nz.g),ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0);
-        lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.12,1.0,0.86),dry*max(edge*0.3,wild*0.75)*(1.2-nz.g),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
+        if(dry>0.012){
+          float pid=pc.z, tone=fract(pid*13.0); mat2 rm=mat2(pc.x,-pc.y,pc.y,pc.x); vec2 ruv=rm*xz, rdx=rm*ddx, rdy=rm*ddy;
+          float band=0.84+0.34*texture(uNoise,vec2(ruv.y*0.019+pid*7.0,ruv.x*0.0011)).r+0.10*(nz2.b-0.5);
+          float edge=smoothstep(3.2,1.3,pc.w+(nz.b-0.5)*2.0);
+          float tasli=smoothstep(0.62,0.74,nz2.r+(nz.r-0.5)*0.35);
+          float body=dry*(1.0-edge)*(1.0-tasli);
+          float sur=step(pid,${CROP.surulu.toFixed(2)}), ekin=step(${CROP.nadas.toFixed(2)},pid), nad=step(${CROP.aniz.toFixed(2)},pid)*(1.0-ekin), an=1.0-sur-ekin-nad;
+          layF(${TEX.TARLA}.0,ruv*${s(TEX.TARLA)},mix(vec3(0.98,0.80,0.68),vec3(1.34,1.20,1.04),tone)*band,body*(sur+ekin*0.7),rdx*${s(TEX.TARLA)},rdy*${s(TEX.TARLA)},1.0,far);
+          layF(${TEX.ANIZ}.0,ruv*${s(TEX.ANIZ)},mix(vec3(0.94,0.90,0.86),vec3(1.12,1.04,0.92),tone)*band,body*an,rdx*${s(TEX.ANIZ)},rdy*${s(TEX.ANIZ)},1.0,far);
+          layF(${TEX.CIM}.0,ruv*${s(TEX.CIM)},vec3(0.86,1.12,0.80)*band,body*ekin*(0.45+0.55*smoothstep(0.2,0.7,0.5+0.5*sin(ruv.y*5.2))),rdx*${s(TEX.CIM)},rdy*${s(TEX.CIM)},0.8,far);
+          layF(${TEX.CIM}.0,xz*${s(TEX.CIM)},mix(vec3(1.92,1.34,1.90),vec3(1.30,1.08,1.30),smoothstep(0.3,0.7,nz.r)),dry*max(max(edge,tasli),nad*0.62)*(0.45+0.55*nz.g),ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0,far);
+          layF(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.10,0.98,0.84),dry*max(max(edge*0.35,tasli*0.8),nad*0.75)*(1.2-nz.g),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0,far);
+        }
         // Hevsel parselleri
         vec2 huv=mat2(pg.x,-pg.y,pg.y,pg.x)*xz; vec2 hdx=mat2(pg.x,-pg.y,pg.y,pg.x)*ddx, hdy=mat2(pg.x,-pg.y,pg.y,pg.x)*ddy; float he=smoothstep(1.7,0.5,pg.w+(nz.b-0.5)*1.4);
         float H=open*hev; float crop=fract(pg.z*5.0); float rows=smoothstep(0.15,0.75,0.5+0.5*sin(huv.y*3.9)); rows=mix(rows,0.62,smoothstep(60.0,240.0,dist));
@@ -287,7 +332,7 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture) {
         lay(${TEX.CIM}.0,xz*${s(TEX.CIM)},vec3(0.85,1.0,0.7),H*he,ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0);
         lay(${TEX.KUM}.0,xz*${s(TEX.KUM)},vec3(1.0),grav*(1.0-rock)*(1.0-smoothstep(0.52,0.72,nz.r)*0.8),ddx*${s(TEX.KUM)},ddy*${s(TEX.KUM)},1.0);
         lay(${TEX.CIM}.0,xz*${s(TEX.CIM)},vec3(0.80,1.02,0.66),grav*(1.0-rock)*smoothstep(0.50,0.70,nz.r)*0.8,ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0);
-        lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.15,1.05,0.92),road*(1.0-city)*(1.0-rock),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
+        lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},mix(vec3(1.16,1.06,0.93),vec3(1.40,1.29,1.13),iz)*(0.88+0.24*nzf.b),road*(1.0-city)*(1.0-rock),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
         lay(${TEX.KALDIRIM}.0,xz*${s(TEX.KALDIRIM)},vec3(1.12,1.06,0.98),city*(0.35+0.65*smoothstep(0.35,0.6,nz.r)),ddx*${s(TEX.KALDIRIM)},ddy*${s(TEX.KALDIRIM)},1.0);
         lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.05,1.0,0.94),city*(1.0-smoothstep(0.35,0.6,nz.r))*0.8,ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
         { float scr=(1.0-rock)*(1.0-city)*(1.0-road)*smoothstep(0.07,0.20,slope+(nz.r-0.5)*0.10); lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(0.92,0.84,0.74),scr*0.85,ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0); } // yamaç döküntüsü

@@ -17,10 +17,11 @@ export const TEX = {
   CIM: 11,
   TARLA: 12,
   KUM: 13,
+  ANIZ: 14, // biçilmiş buğday: sıra sıra sap dibi, dökülmüş saman
 } as const;
-export const TEX_COUNT = 14;
+export const TEX_COUNT = 15;
 /** Bir doku karesinin kapladığı metre. */
-export const TEX_SIZE = [4.6, 3.4, 3.2, 4, 5, 2, 3.2, 6, 4, 9, 2.2, 5, 7, 5];
+export const TEX_SIZE = [4.6, 3.4, 3.2, 4, 5, 2, 3.2, 6, 4, 9, 2.2, 5, 7, 5, 4.2];
 
 const NOISE_LIB = /* glsl */ `
 float h11(float n){ return fract(sin(n * 127.1) * 43758.5453); }
@@ -195,12 +196,19 @@ void kum(vec2 uv, out float h, out vec3 a, out float r){
   float p1=smoothstep(0.42,0.12,v.x)*step(0.45,v.z), p2=smoothstep(0.4,0.1,v2.x);
   h=max(p1*(0.5+0.4*v.z),p2*0.35)+0.15*f; a=mix(vec3(0.60,0.525,0.41),vec3(0.71,0.645,0.525),f); a=mix(a,mix(vec3(0.36,0.35,0.345),vec3(0.72,0.68,0.60),v2.z),p2*0.65); a=mix(a,mix(vec3(0.29,0.285,0.29),vec3(0.66,0.61,0.54),fract(v.z*7.0)),p1*0.9); r=0.85;
 }
+void aniz(vec2 uv, out float h, out vec3 a, out float r){
+  float f=fbm(uv*6.0,6.0,5), g=fbm(uv*64.0,64.0,3); float ry=uv.y*22.0+(fbm(uv*9.0,9.0,2)-0.5)*0.5; float id=mod(floor(ry),22.0), fy=fract(ry);
+  float n=vn(vec2(uv.x*190.0,id*3.0+h11(id)*40.0),190.0), k2=vn(vec2(uv.x*74.0,id*5.0+h11(id+9.0)*50.0),74.0); float stub=smoothstep(0.46,0.10,abs(fy-0.5+(k2-0.5)*0.42)*(0.8+0.6*k2))*smoothstep(0.30,0.66,n)*smoothstep(0.16,0.34,k2);
+  float st=0.0; for(int i=0;i<90;i++){ float fi=float(i); vec2 c=vec2(h11(fi+1.0),h11(fi+140.0)); float an=(h11(fi+280.0)-0.5)*2.6; vec2 d=fract(uv-c+0.5)-0.5; vec2 q=vec2(cos(an)*d.x+sin(an)*d.y,-sin(an)*d.x+cos(an)*d.y); st=max(st,smoothstep(0.0034,0.0010,abs(q.y))*smoothstep(0.042,0.034,abs(q.x))); }
+  h=0.30+0.25*f+0.12*g+0.42*stub+0.25*st; a=mix(vec3(0.47,0.375,0.255),vec3(0.60,0.495,0.345),f)*(0.86+0.26*g);
+  a=mix(a,vec3(0.80,0.665,0.395)*(0.74+0.42*n),stub*0.86); a=mix(a,vec3(0.86,0.745,0.49),st*0.8); a=mix(a,vec3(0.72,0.60,0.37),smoothstep(0.45,0.8,fbm(uv*5.0+3.0,5.0,4))*0.4); r=0.94;
+}
 void evalLayer(int l, vec2 uv, out float h, out vec3 a, out float r){
   h=0.5;a=vec3(0.5);r=0.9;
   if(l==0) bazalt(uv,h,a,r); else if(l==1) ev(uv,h,a,r); else if(l==2) kalker(uv,h,a,r); else if(l==3) siva(uv,h,a,r);
   else if(l==4) dam(uv,h,a,r); else if(l==5) ahsap(uv,h,a,r); else if(l==6) kaldirim(uv,h,a,r); else if(l==7) toprak(uv,h,a,r);
   else if(l==8) kursun(uv,h,a,r); else if(l==9) kaya(uv,h,a,r); else if(l==10) kilim(uv,h,a,r); else if(l==11) cim(uv,h,a,r);
-  else if(l==12) tarla(uv,h,a,r); else kum(uv,h,a,r);
+  else if(l==12) tarla(uv,h,a,r); else if(l==13) kum(uv,h,a,r); else aniz(uv,h,a,r);
 }
 `;
 
@@ -209,7 +217,7 @@ export interface SurfaceTextures {
   normal: THREE.DataArrayTexture; // xy: normal, z: pürüz, w: oyuk gölgesi
 }
 
-const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 9.0, 1.6, 4.0, 4.2, 4.6];
+const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 9.0, 1.6, 4.0, 4.2, 4.6, 3.6];
 
 export async function bakeSurfaces(r: THREE.WebGLRenderer, size: number, tick: (f: number) => Promise<void>): Promise<SurfaceTextures> {
   const uL = { value: 0 };
