@@ -429,10 +429,11 @@ const carsi: Chapter = async (c) => {
   c.prompt('flap', T('Kanat çırparak yetiş', 'Flap to catch up'));
   c.music({ dem: 0.5, erbane: 1, kovala: 0.85 }, 0.8);
   c.goal = M.p;
-  const mark = { p: M.p, label: T('Saksağan', 'Magpie') };
+  const mark = { p: V(), label: T('Saksağan', 'Magpie') };
   c.ui.markers = [mark];
   c.every((dt) => {
     if (!chase) return false;
+    mark.p.copy(M.p).y += 0.35 + 0.03 * M.p.distanceTo(g.cam.position);
     const d = M.p.distanceTo(f.pos);
     const moving = !f.perched;
     const want = !moving ? 9 : d > 60 ? 9 : d > 34 ? 13 : d < 7 ? 21.5 : 17.5 + 2.5 * Math.sin(g.time * 0.7);
@@ -591,7 +592,7 @@ const bahce: Chapter = async (c) => {
   // --- şahin: hep oyuncunun önünde süzülür, dalışı baştan sona görülür
   const hawk = st.hawk;
   hawk.hidden = false;
-  c.defer(() => (hawk.hidden = true));
+  c.defer(() => { hawk.hidden = true; g.rig.glance = null; });
   let phase: 'tur' | 'dalis' | 'cekil' = 'tur';
   let ht = 0;
   let wait = 5;
@@ -604,7 +605,7 @@ const bahce: Chapter = async (c) => {
   const P = { a: 0.9, r: 80, h: 46 };
   const S = { a: 0, r: 0, h: 0 };
   let hy = f.yaw;
-  const hawkMark = { p: hawk.p, label: T('Şahin', 'Hawk') };
+  const hawkMark = { p: V(), label: T('Şahin', 'Hawk') };
   const lost: { q: Boid; t: number }[] = [];
   const three = T('Şahini üç kez boşa düşür', 'Make the hawk miss three times');
   c.au.play('sahin', { g: 0.8, rev: 0.6 });
@@ -631,12 +632,13 @@ const bahce: Chapter = async (c) => {
       const e = 1 - Math.exp(-1.5 * dt);
       P.a += (Math.sin(ht * 0.8) * 0.42 - P.a) * e;
       P.r += (34 - P.r) * e;
-      P.h += (10 + Math.sin(ht * 1.3) * 2.4 - P.h) * e;
+      P.h += (8 + Math.sin(ht * 1.3) * 2 - P.h) * e;
       place3(dt, 0.15);
       if (ht > wait && !f.perched && Math.abs(P.a) < 0.75) {
         phase = 'dalis';
         ht = 0;
         saved = warned = false;
+        g.rig.glance = hawk.p;
         Object.assign(S, P);
         c.au.play('sahin', { g: 1, rev: 0.5 });
         if (tries === 0) c.prompt('takla', T('Sana vuracağı anda takla at', 'Tumble at the very moment it strikes'));
@@ -646,7 +648,7 @@ const bahce: Chapter = async (c) => {
       const k = Math.min(1, ht / D);
       P.a = S.a * (1 - k * 0.8);
       P.r = S.r * Math.pow(1 - k, 1.15) + 0.2;
-      P.h = S.h * Math.pow(1 - k, 1.3) + Math.sin(k * Math.PI) * 3.4 + 0.3;
+      P.h = S.h * Math.pow(1 - k, 1.3) + Math.sin(k * Math.PI) * 1.5 + 0.3;
       place3(dt, 0);
       // yüzü avına dönük, kanatları yarı kapalı
       const d = f.pos.clone().sub(hawk.p).normalize();
@@ -654,7 +656,8 @@ const bahce: Chapter = async (c) => {
         hawk.yaw = Math.atan2(d.x, -d.z);
         hawk.pitch = Math.asin(clamp(d.y, -1, 1));
         hawk.roll = Math.sin(k * 9) * 0.25;
-        hawk.fold = 0.55 * smooth(0, 0.3, k) * (1 - smooth(0.8, 0.95, k));
+        hawk.fold = 0.55 * smooth(0, 0.3, k) * (1 - smooth(0.62, 0.86, k));
+        st.strike = smooth(0.62, 0.88, k);
       }
       c.hint = k > 0.66 ? 'takla' : '';
       if (k > 0.5 && !warned) {
@@ -688,6 +691,7 @@ const bahce: Chapter = async (c) => {
         c.prompt(null);
         c.hint = '';
         phase = 'cekil';
+        g.rig.glance = null;
         ht = 0;
         P.a = Math.PI + (Math.random() - 0.5) * 0.8;
         P.r = 0.6;
@@ -698,6 +702,7 @@ const bahce: Chapter = async (c) => {
       // arkaya sıyrılır, yandan dolanıp yeniden öne geçer
       P.r = Math.min(30, P.r + dt * 24);
       P.h = Math.min(12, P.h + dt * 7);
+      st.strike = Math.max(0, 1 - ht * 2.4);
       if (ht > 1.1) P.a -= Math.sign(P.a) * dt * 1.9;
       place3(dt, 0.8);
       if (ht > 1.1 && Math.abs(P.a) < 0.7) {
@@ -706,6 +711,7 @@ const bahce: Chapter = async (c) => {
         wait = 2.6;
       }
     }
+    hawkMark.p.copy(hawk.p).y += 0.6 + 0.03 * hawk.p.distanceTo(g.cam.position);
     if (phase !== 'cekil') c.ui.markers.push(hawkMark);
     return true;
   });

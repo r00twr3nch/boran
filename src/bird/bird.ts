@@ -31,6 +31,26 @@ function magpieSdf(x: number, y: number, z: number) {
   return d;
 }
 
+/** Kızıl şahin: geniş göğüs, çengel gaga, gözün üstünde sert kaş. */
+function hawkSdf(x: number, y: number, z: number) {
+  let d = ellipsoid(x, y, z, 0, -0.002, -0.024, 0.048, 0.046, 0.086);
+  d = smin(d, ellipsoid(x, y, z, 0, 0.003, 0.05, 0.035, 0.031, 0.094), 0.05);
+  d = smin(d, limb(x, y, z, [0, 0.01, -0.076], [0, 0.03, -0.116], 0.033, 0.0255), 0.045);
+  d = smin(d, ellipsoid(x, y, z, 0, 0.0395, -0.136, 0.0255, 0.0215, 0.028), 0.02);
+  d = smin(d, limb(x, y, z, [0, 0.039, -0.156], [0, 0.0362, -0.172], 0.0094, 0.0062), 0.008);
+  d = smin(d, limb(x, y, z, [0, 0.0362, -0.172], [0, 0.0262, -0.1775], 0.0056, 0.0024), 0.004);
+  for (const s of [-1, 1]) d = smin(d, limb(x, y, z, [s * 0.0165, 0.051, -0.159], [s * 0.0215, 0.0525, -0.14], 0.0036, 0.003), 0.006);
+  return d;
+}
+
+export type Kind = 'boran' | 'saksagan' | 'sahin';
+/** Türlerin ölçüleri: aynı iskelet, başka oranlar (metre). */
+const BUILD: Record<Kind, { sdf: typeof bodySdf; cell: number; scale: number; bone: number; prim: number; peak: number; primW: number; sec: number; secW: number; cov: number; tail: number; step: number; tailW: number; fan: number; leg: [number, number, number]; legC: number[]; iris: number[]; lid: number; eye: number[] }> = {
+  boran: { sdf: bodySdf, cell: 0.0027, scale: 1.5, bone: 1, prim: 0.2, peak: 0.14, primW: 0.031, sec: 0.126, secW: 0.034, cov: 1, tail: 0.136, step: 0.006, tailW: 0.028, fan: 0, leg: [1, 1, 1], legC: [0.52, 0.12, 0.09], iris: [0.62, 0.16, 0.02], lid: 0.1, eye: [0.0172, 0.0495, -0.1495] },
+  saksagan: { sdf: magpieSdf, cell: 0.003, scale: 1.5, bone: 0.94, prim: 0.176, peak: 0.42, primW: 0.033, sec: 0.128, secW: 0.035, cov: 1, tail: 0.3, step: 0.13, tailW: 0.028, fan: 0.05, leg: [1, 1.75, 1.1], legC: [0.02, 0.019, 0.022], iris: [0.03, 0.018, 0.012], lid: 0.012, eye: [0.0183, 0.0492, -0.1465] },
+  sahin: { sdf: hawkSdf, cell: 0.003, scale: 2.05, bone: 1.36, prim: 0.25, peak: 0.36, primW: 0.043, sec: 0.176, secW: 0.05, cov: 1.36, tail: 0.17, step: 0.012, tailW: 0.04, fan: 0.24, leg: [1.7, 1.35, 1.7], legC: [0.55, 0.36, 0.05], iris: [0.42, 0.21, 0.03], lid: 0.05, eye: [0.0212, 0.0442, -0.1475] },
+};
+
 /** Tek tüy: z boyunca 0..1, x −1..1 genişlik. */
 function featherGeometry() {
   const g = new THREE.BufferGeometry();
@@ -89,7 +109,7 @@ const COUNT = PER_WING * 2 + N_TAIL + 6;
 /**
  * Boran: gövdesi mesafe alanından, tüyleri tek tek örneklenmiş, kemik zinciriyle açılıp kapanan
  * kanatları olan boz güvercin. Hiçbir hazır animasyon yok; her poz parametrelerden hesaplanır.
- * Aynı iskelet, başka renk ve kuyrukla saksağanın yakın çekiminde de kullanılır.
+ * Aynı iskelet başka oranlar ve renklerle yakındaki saksağanla şahini de çizer.
  */
 export class Bird {
   readonly root = new THREE.Group();
@@ -104,12 +124,12 @@ export class Bird {
   private pose: BirdPose = { phase: 0, flap: 0, tuck: 0, fold: 0, bank: 0, brake: 0, headYaw: 0, headPitch: 0, legs: 0, tail: 0, speed: 14 };
   private tailYaw = 0;
   private m = new THREE.Matrix4();
-  static readonly SCALE = 1.5;
 
-  constructor(readonly kind: 'boran' | 'saksagan' = 'boran') {
+  constructor(readonly kind: Kind = 'boran') {
     const pica = kind === 'saksagan';
-    const S = Bird.SCALE;
-    this.root.scale.setScalar(S);
+    const buteo = kind === 'sahin';
+    const K = BUILD[kind];
+    this.root.scale.setScalar(K.scale);
     this.root.rotation.order = 'YXZ';
     // gölge ve yansıma seyrek kopyayla çizilir; orta kademe, yüksekten uçarken yere düşen küçük gölge içindir
     const layers = (o: THREE.Mesh) => {
@@ -127,11 +147,26 @@ export class Bird {
     };
 
     // --- gövde
-    const body = sdfMesh(pica ? magpieSdf : bodySdf, [-0.066, -0.07, -0.2], [0.066, 0.08, 0.155], 0.0027, (p, n) => {
+    const body = sdfMesh(K.sdf, [-0.066, -0.07, -0.2], [0.066, 0.08, 0.155], K.cell, (p, n) => {
       if (pica) {
         // kara baş, göğüs ve sırt; keskin sınırla ak karın
         const w = smooth(-0.052, -0.044, p.z + Math.max(0, p.y) * 0.8) * (1 - smooth(0.004, 0.011, p.y - p.z * 0.06)) * (1 - smooth(0.098, 0.108, p.z));
         return [lerp(0.009, 0.68, w), lerp(0.01, 0.68, w), lerp(0.016, 0.66, w), 0];
+      }
+      if (buteo) {
+        const under = smooth(0.25, -0.35, n.y);
+        const face = smooth(-0.1, -0.125, p.z);
+        const belly = smooth(0.0, 0.05, p.z) * under;
+        const streak = 0.5 + 0.5 * Math.sin(Math.atan2(p.x, p.y) * 26 + Math.sin(p.z * 160) * 1.4);
+        const c = [lerp(0.13, 0.5, under), lerp(0.074, 0.385, under), lerp(0.04, 0.255, under)];
+        const to = (q: number[], k: number) => q.forEach((v, i) => (c[i] = lerp(c[i], v, k)));
+        to([0.46, 0.33, 0.2], face * 0.85);
+        to([0.21, 0.095, 0.042], belly * 0.8);
+        to([0.17, 0.09, 0.045], streak * (1 - belly) * smooth(-0.13, -0.07, p.z) * under * 0.6);
+        to([0.09, 0.052, 0.032], smooth(0.011, 0.005, Math.abs(p.y - 0.0435 + (p.z + 0.147) * 0.3)) * smooth(-0.142, -0.13, p.z) * (1 - smooth(-0.122, -0.108, p.z)) * smooth(0.012, 0.018, Math.abs(p.x)) * 0.8);
+        to([0.6, 0.4, 0.05], smooth(-0.1585, -0.1605, p.z));
+        to([0.026, 0.026, 0.03], smooth(-0.1645, -0.167, p.z));
+        return [c[0], c[1], c[2], 0];
       }
       const neck = smooth(-0.045, -0.085, p.z) * (1 - smooth(-0.122, -0.136, p.z - (p.y - 0.036) * 0.4));
       const head = smooth(-0.112, -0.13, p.z);
@@ -182,7 +217,7 @@ export class Bird {
     // --- gözler (başla birlikte döner)
     const eye = applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.12 }), {
       key: 'birdeye',
-      uniforms: { uHead: this.uHead, uIris: { value: pica ? new THREE.Color(0.03, 0.018, 0.012) : new THREE.Color(0.62, 0.16, 0.02) }, uLid: { value: pica ? 0.012 : 0.1 } },
+      uniforms: { uHead: this.uHead, uIris: { value: new THREE.Color(...(K.iris as [number, number, number])) }, uLid: { value: K.lid } },
       vertexPars: 'varying vec3 vO; uniform vec4 uHead; attribute float aS; varying float vS;',
       vertex: `vO=normal; vS=aS; { vec3 pv=vec3(0.0,0.016,-0.092); vec3 q=transformed-pv; float a=uHead.x,b=uHead.y; float ca=cos(a),sa=sin(a),cb=cos(b),sb=sin(b); q=vec3(ca*q.x+sa*q.z,q.y,-sa*q.x+ca*q.z); q=vec3(q.x,cb*q.y-sb*q.z,sb*q.y+cb*q.z); transformed=pv+q+vec3(0.0,uHead.z,uHead.w); }`,
       fragPars: 'varying vec3 vO; varying float vS; uniform vec3 uIris; uniform float uLid;',
@@ -191,9 +226,8 @@ export class Bird {
     const eg = new THREE.BufferGeometry();
     {
       const a = new THREE.SphereGeometry(0.0056, 16, 12);
-      const at = pica ? [0.0183, 0.0492, -0.1465] : [0.0172, 0.0495, -0.1495];
-      const l = a.clone().translate(-at[0], at[1], at[2]);
-      const r = a.clone().translate(at[0], at[1], at[2]);
+      const l = a.clone().translate(-K.eye[0], K.eye[1], K.eye[2]);
+      const r = a.clone().translate(K.eye[0], K.eye[1], K.eye[2]);
       const cat = (n: string) => new THREE.BufferAttribute(new Float32Array([...(l.getAttribute(n).array as Float32Array), ...(r.getAttribute(n).array as Float32Array)]), l.getAttribute(n).itemSize);
       eg.setAttribute('position', cat('position'));
       eg.setAttribute('normal', cat('normal'));
@@ -213,7 +247,7 @@ export class Bird {
     const mFe = applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.66, side: THREE.DoubleSide }), {
       key: 'feather',
       post: MOONRIM,
-      uniforms: { uPica: { value: pica ? 1 : 0 }, uFold: this.uFold },
+      uniforms: { uPica: { value: pica ? 1 : buteo ? 2 : 0 }, uFold: this.uFold },
       vertexPars: 'attribute vec4 aF; varying vec4 vF; varying vec2 vQ;',
       vertex: 'vF=aF; vQ=uv;',
       fragPars: 'varying vec4 vF; varying vec2 vQ; uniform float uPica, uFold;',
@@ -225,7 +259,15 @@ export class Bird {
         else if(ty<2.5){ c=vec3(0.19,0.22,0.27); c=mix(c,vec3(0.016,0.017,0.022),smoothstep(0.70,0.75,t)*(1.0-smoothstep(0.93,0.97,t))*step(0.5,vF.z)); }
         else if(ty<3.5){ c=vec3(0.18,0.208,0.255)*(0.86+0.2*t); }
         else { c=mix(vec3(0.125,0.142,0.178),vec3(0.015,0.016,0.021),smoothstep(0.74,0.80,t)); c=mix(c,vec3(0.085,0.092,0.11),smoothstep(0.955,0.98,t)); }
-        if(uPica>0.5){ // yeşil–mavi harelenen kara, omuzda ve el tüylerinde ak
+        if(uPica>1.5){ // kızıl şahin: üstü kahve, altı ak; uçlar ve bilek kara, kuyruk tarçın
+          bool top=gl_FrontFacing; float bar=smoothstep(0.35,0.65,0.5+0.5*sin(t*44.0+vF.y*2.0));
+          if(ty<0.5){ c=top?mix(vec3(0.155,0.10,0.065),vec3(0.022,0.018,0.017),smoothstep(0.30,0.62,t)):mix(vec3(0.60,0.56,0.50),vec3(0.020,0.018,0.018),smoothstep(0.56,0.66,t)); if(top) c=mix(c,vec3(0.36,0.31,0.25),(1.0-out1)*0.5*(1.0-smoothstep(0.2,0.5,t))); }
+          else if(ty<1.5){ c=top?mix(vec3(0.15,0.086,0.050),vec3(0.055,0.034,0.024),0.55*bar*smoothstep(0.2,0.4,t)):mix(vec3(0.58,0.53,0.46),vec3(0.42,0.36,0.29),0.5*bar); c=mix(c,vec3(0.030,0.024,0.021),smoothstep(0.84,0.93,t)); }
+          else if(ty<2.5){ c=top?mix(vec3(0.115,0.064,0.036),vec3(0.36,0.23,0.13),smoothstep(0.72,0.95,max(t,abs(vQ.x)))*0.7):vec3(0.52,0.44,0.34); }
+          else if(ty<3.5){ c=top?mix(vec3(0.17,0.088,0.046),vec3(0.44,0.29,0.165),smoothstep(0.55,0.95,max(t,abs(vQ.x)))*0.75):mix(vec3(0.42,0.27,0.155),vec3(0.030,0.021,0.017),smoothstep(0.56,0.64,vF.z)*(1.0-smoothstep(0.80,0.90,vF.z))); }
+          else c=mix(vec3(0.46,0.30,0.17),vec3(0.40,0.165,0.062),smoothstep(0.25,0.8,t))*(top?1.0:1.35);
+          c*=1.2; }
+        else if(uPica>0.5){ // yeşil–mavi harelenen kara, omuzda ve el tüylerinde ak
           float nv=clamp(dot(normal,normalize(vViewPosition)),0.0,1.0); vec3 ink=vec3(0.008,0.009,0.014), blu=mix(vec3(0.010,0.035,0.13),vec3(0.008,0.085,0.10),smoothstep(0.35,0.95,nv));
           if(ty<0.5) c=mix(vec3(0.62),ink,max(uFold,max(smoothstep(0.80,0.88,t),smoothstep(0.30,0.55,u)))); else if(ty<1.5) c=blu*1.25; else if(ty<2.5) c=mix(ink,blu,0.75);
           else if(ty<3.5) c=vF.z<0.42?vec3(0.72,0.72,0.70):ink; else c=mix(vec3(0.008,0.075,0.060),vec3(0.045,0.016,0.075),smoothstep(0.62,0.92,t));
@@ -258,7 +300,7 @@ export class Bird {
     for (let k = 0; k < 6; k++) info.set([3, (k * 0.33) % 1, 1, 1], i++ * 4);
 
     // --- bacaklar
-    const pink = applyWorld(new THREE.MeshStandardMaterial({ color: pica ? new THREE.Color(0.02, 0.019, 0.022) : new THREE.Color(0.52, 0.12, 0.09), roughness: 0.55 }), { key: 'leg' });
+    const pink = applyWorld(new THREE.MeshStandardMaterial({ color: new THREE.Color(...(K.legC as [number, number, number])), roughness: 0.55 }), { key: 'leg' });
     const legSdf = (x: number, y: number, z: number) => {
       let d = limb(x, y, z, [0, 0.0, 0.004], [0, -0.034, 0.0], 0.0062, 0.0032);
       for (const [ax, az] of [[0, -0.026], [0.012, -0.021], [-0.012, -0.021], [0, 0.016]]) d = smin(d, limb(x, y, z, [0, -0.034, 0], [ax, -0.0375, az], 0.003, 0.0017), 0.004);
@@ -267,7 +309,7 @@ export class Bird {
     const lg = sdfMesh(legSdf, [-0.018, -0.044, -0.032], [0.018, 0.01, 0.022], 0.0016);
     for (const s of [-1, 1]) {
       const g = new THREE.Group();
-      if (pica) g.scale.set(1, 1.75, 1.1);
+      g.scale.set(...K.leg);
       g.position.set(s * 0.021, -0.036, 0.012);
       const m = new THREE.Mesh(lg, pink);
       layers(m);
@@ -275,7 +317,7 @@ export class Bird {
       this.legs.push(g);
       this.root.add(g);
     }
-    if (pica) {
+    if (kind !== 'boran') {
       this.update({}, 0);
       return;
     }
@@ -307,7 +349,7 @@ export class Bird {
 
   update(patch: Partial<BirdPose>, dt: number) {
     const o = Object.assign(this.pose, patch);
-    const pica = this.kind === 'saksagan';
+    const B = BUILD[this.kind];
     const TAU = Math.PI * 2;
     const c = o.phase * TAU;
     // aşağı vuruş hızlı, yukarı toparlanma kısa: asimetrik çevrim
@@ -334,9 +376,9 @@ export class Bird {
       const S = V(side * lerp(0.031, 0.036, F), lerp(0.022, 0.0215, F), -0.052);
       const seg = (a: number, el: number, len: number) => V(side * Math.cos(a) * Math.cos(el) * len, Math.sin(el) * Math.cos(a) * len, -Math.sin(a) * len);
       const nrm = (el: number, t: number) => V(-side * Math.sin(el), Math.cos(el), 0).applyAxisAngle(V(side, 0, 0), side * t).normalize();
-      const Lh = 0.062;
-      const Lu = 0.078;
-      const Lm = 0.066;
+      const Lh = 0.062 * B.bone;
+      const Lu = 0.078 * B.bone;
+      const Lm = 0.066 * B.bone;
       const E = S.clone().add(seg(a0, el0, Lh));
       const W = E.clone().add(seg(a1, el1, Lu));
       const T = W.clone().add(seg(a2, el2, Lm));
@@ -354,8 +396,8 @@ export class Bird {
         const b = T.clone().lerp(W, t * 0.98).addScaledVector(n2, -0.0012 * (k * 0.4));
         const spread = P3(-0.26 - t * 1.12 - up * 0.55 * (1 - t), -1.08 - t * 0.4, -1.545 + t * 0.03);
         const d = plan(spread, el2 + (1 - t) * (0.1 * glide - Math.cos(c) * 0.14 * amp), n2);
-        const len = 0.2 - Math.abs(t - 0.14) * 0.082;
-        this.feather(fi++, b, d, n2.clone().addScaledVector(V(side, 0, 0), 0.1).normalize(), 0.031, len);
+        const len = B.prim * (1 - Math.abs(t - B.peak) * 0.41);
+        this.feather(fi++, b, d, n2.clone().addScaledVector(V(side, 0, 0), 0.1).normalize(), B.primW, len);
       }
       // kol uçma tüyleri (secondaries): dış → gövde
       for (let k = 0; k < N_SEC; k++) {
@@ -365,7 +407,7 @@ export class Bird {
         const n = n1.clone().lerp(n0, smooth(0.6, 1, t)).normalize();
         b.addScaledVector(n, 0.0004 * k - 0.001);
         const d = plan(P3(-1.4 - t * 0.16, -1.5, -1.53), lerp(el1, el0, t) * 0.3, n);
-        this.feather(fi++, b, d, n, 0.034, 0.126 - 0.012 * t + 0.022 * smooth(0.7, 1, t));
+        this.feather(fi++, b, d, n, B.secW, (B.sec / 0.126) * (0.126 - 0.012 * t + 0.022 * smooth(0.7, 1, t)));
       }
       const rows: [number, number, number, number, number][] = [
         [N_COV1, 0.081, 0.03, 0.0042, 0.004],
@@ -395,13 +437,13 @@ export class Bird {
           const a = P3(-1.52 + smooth(0.62, 1, t) * 0.95, -1.5 + smooth(0.62, 1, t) * 0.25, -1.54);
           const d = plan(a, el * 0.5, n);
           b.addScaledVector(n, lift - t * 0.0022).addScaledVector(d, fwd);
-          this.feather(fi++, b, d.addScaledVector(n, -0.05).normalize(), n, w * (1 - t * 0.12), len * (1 - smooth(0.7, 1, t) * 0.25));
+          this.feather(fi++, b, d.addScaledVector(n, -0.05).normalize(), n, B.cov * w * (1 - t * 0.12), B.cov * len * (1 - smooth(0.7, 1, t) * 0.25));
         }
       (side > 0 ? this.tipR : this.tipL).copy(T).addScaledVector(plan(P3(-0.26, -1.08, -1.545), el2, n2), 0.17);
     }
     // --- kuyruk
     this.tailYaw = damp(this.tailYaw, o.bank * 0.22, 6, dt || 1);
-    const spread = lerp(0.12 + 0.16 * Math.abs(o.bank) + 0.1 * o.flap, 0.62, o.brake) * (1 - o.tuck * 0.6) * (1 - o.fold * 0.75);
+    const spread = lerp(0.12 + B.fan + 0.16 * Math.abs(o.bank) + 0.1 * o.flap, 0.62, o.brake) * (1 - o.tuck * 0.6) * (1 - o.fold * 0.75);
     const tp = o.tail - 0.05 - o.brake * 0.55 + Math.sin(c + 1) * 0.05 * o.flap;
     for (let k = 0; k < N_TAIL; k++) {
       const u = (k / (N_TAIL - 1)) * 2 - 1;
@@ -409,7 +451,7 @@ export class Bird {
       const d = V(Math.sin(a), Math.sin(tp) - Math.abs(u) * 0.03, Math.cos(a) * Math.cos(tp)).normalize();
       const n = V(0, 1, 0).addScaledVector(V(1, 0, 0), u * 0.12 + o.bank * 0.35);
       n.addScaledVector(d, -n.dot(d)).normalize();
-      this.feather(fi++, V(u * 0.014, 0.006 + (1 - Math.abs(u)) * 0.0035, 0.092), d, n, 0.028, pica ? 0.3 - Math.abs(u) * 0.13 : 0.136 - Math.abs(u) * 0.006);
+      this.feather(fi++, V(u * 0.014, 0.006 + (1 - Math.abs(u)) * 0.0035, 0.092), d, n, B.tailW, B.tail - Math.abs(u) * B.step);
     }
     for (let k = 0; k < 6; k++) {
       const u = (k / 5) * 2 - 1;
@@ -423,7 +465,7 @@ export class Bird {
     u.set(-o.headYaw, o.headPitch, -Math.abs(s1) * 0.0015 * o.flap + o.fold * 0.006, o.fold * 0.012);
     this.uFold.value = o.fold;
     // saksağan öne eğilirken ayakları yerde dik kalır
-    this.legs.forEach((l) => (l.rotation.x = lerp(1.35, pica ? -this.root.rotation.x : 0, o.legs)));
+    this.legs.forEach((l) => (l.rotation.x = lerp(1.35, this.kind === 'saksagan' ? -this.root.rotation.x : 0, o.legs)));
     this.root.updateMatrixWorld(true);
     if (this.ribbon) this.ribbon.update(V(0.004, -0.02, 0.004).applyMatrix4(this.legs[1].matrixWorld), dt);
   }

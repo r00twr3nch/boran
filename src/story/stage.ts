@@ -99,8 +99,11 @@ export class Stage {
   readonly raft: Raft;
   readonly saz: THREE.Group;
   readonly magpie: Boid;
-  /** Saksağanın yakın çekim modeli */
+  /** Yakındaki saksağan ve şahin bu ayrıntılı modellerle çizilir */
   readonly thief = new Bird('saksagan');
+  readonly raptor = new Bird('sahin');
+  /** Şahin pençelerini uzatmış: 0..1 */
+  strike = 0;
   readonly hawk: Boid;
   readonly bell: THREE.Group;
   /** null: havada sallanır; sayı: yerde durur, bu kadar yatıktır */
@@ -164,9 +167,11 @@ export class Stage {
     own(this.bell);
 
     const F = g.life.flock;
-    this.thief.root.visible = false;
-    g.scene.add(this.thief.root);
-    casters.push(...(this.thief.casters as THREE.Mesh[]));
+    for (const b of [this.thief, this.raptor]) {
+      b.root.visible = false;
+      g.scene.add(b.root);
+      casters.push(...(b.casters as THREE.Mesh[]));
+    }
     this.magpie = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.saksagan, scale: 1.75, hidden: true });
     this.hawk = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.sahin, scale: 2.7, hidden: true });
 
@@ -225,7 +230,8 @@ export class Stage {
     this.cast.haydar.act = 'pole';
     this.raft.root.visible = false;
     this.bell.visible = false;
-    this.thief.root.visible = false;
+    this.thief.root.visible = this.raptor.root.visible = false;
+    this.strike = 0;
     this.bellTilt = null;
     this.magpie.hidden = this.hawk.hidden = true;
     this.saz.visible = true;
@@ -247,6 +253,14 @@ export class Stage {
     return V(k.x, y, k.z);
   }
 
+  private closeUp(b: Boid, h: Bird, dt: number, strike = 0) {
+    const on = !b.hidden && b.p.distanceToSquared(this.g.cam.position) < 5600;
+    if (on !== !!b.own) h.root.visible = b.own = on;
+    if (!on) return;
+    h.set(b.p, b.yaw, b.pitch, b.roll);
+    h.update({ phase: b.phase, flap: b.flap, tuck: clamp(b.fold / 0.55, 0, 1), fold: 0, bank: clamp(b.roll * 0.8, -1, 1), brake: strike, legs: 0.5 * strike, headYaw: 0, headPitch: -b.pitch * 0.35, tail: 0, speed: b.v.length() }, dt);
+  }
+
   private wp = new THREE.Vector3();
   update(dt: number, t: number) {
     const cam = this.g.cam.position;
@@ -258,6 +272,8 @@ export class Stage {
       if (d < 90) p.update(dt, t);
     }
     this.raft.update(dt, t);
+    this.closeUp(this.magpie, this.thief, dt);
+    this.closeUp(this.hawk, this.raptor, dt, this.strike);
     if (this.bellTilt !== null) this.bell.rotation.set(this.bellTilt, 0.6, this.bellTilt * 0.4);
     else if (this.bell.visible) this.bell.rotation.set(Math.sin(t * 5) * 0.5, t * 2.2, Math.cos(t * 4.3) * 0.5);
   }

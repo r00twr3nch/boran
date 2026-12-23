@@ -98,6 +98,8 @@ export interface Boid {
   slot: THREE.Vector3;
   t: number;
   hidden: boolean;
+  /** Ayrıntılı modelle çiziliyor: sürü çizimine girmez */
+  own?: boolean;
 }
 export interface Group {
   center: THREE.Vector3;
@@ -326,7 +328,7 @@ export class Flock {
     let f = 0;
     const cap = this.mesh.instanceMatrix.count;
     for (const b of this.birds) {
-      if (b.hidden || n + f >= this.max) continue;
+      if (b.hidden || b.own || n + f >= this.max) continue;
       const near = n < cap && b.p.distanceToSquared(this.eye) < 2700;
       const i = near ? n++ : f++;
       this.E.set(b.pitch, -b.yaw, -b.roll);

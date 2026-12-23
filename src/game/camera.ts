@@ -27,6 +27,11 @@ export class CameraRig {
   dist = 3;
   /** Diyalog sırasında kuşun yanında bir noktaya bakmak için */
   lookAt: THREE.Vector3 | null = null;
+  /** Uçarken göz ucuyla izlenen nokta (dalan şahin gibi): dümeni bozmadan yalnız bakışı hafifçe çevirir */
+  glance: THREE.Vector3 | null = null;
+  private glanceW = 0;
+  private glanceYaw = 0;
+  private glancePitch = 0;
   private lookW = 0;
   private lookYaw = 0;
   private lookPitch = 0;
@@ -74,6 +79,7 @@ export class CameraRig {
     this.room = 3;
     this.roll = 0;
     this.lookW = 0;
+    this.glanceW = 0;
   }
   bump(v: number) {
     this.shake = Math.min(1.4, Math.max(this.shake, v));
@@ -117,6 +123,19 @@ export class CameraRig {
     const n = (k: number) => noise2(this.t * 9 + k * 31, k * 17.3) * 2 - 1;
     const buzz = smooth(30, 54, sp) * 0.0045 + storm * 0.0035 * (1 - perch) + this.shake * 0.045 * (this.shakeOn ? 1 : 0.12);
     this.e.set(clamp(cp, -1.45, 1.3) + n(1) * buzz, -yaw + n(2) * buzz, -this.roll + n(3) * buzz * 1.6);
+    this.glanceW = damp(this.glanceW, this.glance ? 1 : 0, 3, dt);
+    if (this.glance) {
+      const gx = this.glance.x - pos.x;
+      const gz = this.glance.z - pos.z;
+      const gy = wrapPi(Math.atan2(gx, -gz) - yaw);
+      const front = smooth(1.9, 1.2, Math.abs(gy));
+      this.glanceYaw = damp(this.glanceYaw, clamp(gy * 0.5, -0.3, 0.3) * front, 4.5, dt);
+      this.glancePitch = damp(this.glancePitch, clamp((Math.atan2(this.glance.y - pos.y, Math.hypot(gx, gz)) - cp) * 0.5, -0.14, 0.26) * front, 4.5, dt);
+    }
+    if (this.glanceW > 0.001) {
+      this.e.x = clamp(this.e.x + this.glancePitch * this.glanceW, -1.5, 1.5);
+      this.e.y -= this.glanceYaw * this.glanceW;
+    }
     this.q0.setFromEuler(this.e);
     const fov = (perch ? 58 : 63) + smooth(15, 52, sp) * 24 + rush * 4 + this.fovBias;
     this.fov = damp(this.fov, fov, 4, dt);
