@@ -191,10 +191,18 @@ void tarla(vec2 uv, out float h, out vec3 a, out float r){
   float f=fbm(uv*8.0,8.0,5), g=fbm(uv*50.0,50.0,3); float row=0.5+0.5*sin((uv.y*12.0+(f-0.5)*0.35)*6.2831853);
   h=row*0.55+0.25*f+0.2*g; a=mix(vec3(0.33,0.225,0.145),vec3(0.53,0.40,0.275),row*0.55+f*0.45); a*=0.82+0.32*g; r=0.98;
 }
+float kubbe(float d, float R){ return sqrt(max(1.0-d*d/(R*R),0.0)); }
 void kum(vec2 uv, out float h, out vec3 a, out float r){
-  float f=fbm(uv*5.0,5.0,5); vec3 v=voro(uv*30.0,30.0,1.0), v2=voro(uv*76.0,76.0,1.0);
-  float p1=smoothstep(0.42,0.12,v.x)*step(0.45,v.z), p2=smoothstep(0.4,0.1,v2.x);
-  h=max(p1*(0.5+0.4*v.z),p2*0.35)+0.15*f; a=mix(vec3(0.60,0.525,0.41),vec3(0.71,0.645,0.525),f); a=mix(a,mix(vec3(0.36,0.35,0.345),vec3(0.72,0.68,0.60),v2.z),p2*0.65); a=mix(a,mix(vec3(0.29,0.285,0.29),vec3(0.66,0.61,0.54),fract(v.z*7.0)),p1*0.9); r=0.85;
+  // ince kum üstünde su dalgacıkları; aralarda her boydan çakıl öbekleri
+  float f=fbm(uv*5.0,5.0,5), g=fbm(uv*110.0,110.0,3), cak=smoothstep(0.45,0.63,fbm(uv*4.0+2.0,4.0,5));
+  float rp=0.5+0.5*sin((uv.y*19.0+uv.x*4.0+(fbm(uv*5.0+6.0,5.0,3)-0.5)*4.6)*6.2831853); rp*=(1.0-cak)*smoothstep(0.30,0.60,fbm(uv*3.0+8.0,3.0,3));
+  vec3 v=voro(uv*21.0,21.0,1.0), v2=voro(uv*56.0+0.3,56.0,1.0), v3=voro(uv*130.0+0.7,130.0,1.0); float i1=fract(v.z*13.0), i2=fract(v2.z*17.0);
+  float p1=kubbe(v.x,mix(0.16,0.40,i1))*step(0.93-0.42*cak,v.z), p2=kubbe(v2.x,mix(0.20,0.44,i2))*step(0.90-0.62*cak,v2.z), p3=kubbe(v3.x,0.42)*step(0.86-0.5*cak,v3.z);
+  h=0.22+0.16*f+0.07*g+0.09*rp+max(max(p1*(0.34+0.22*i1),p2*0.24),p3*0.10);
+  a=mix(vec3(0.60,0.52,0.40),vec3(0.71,0.64,0.515),f)*(0.90+0.20*g)*(0.95+0.08*rp); a=mix(a,a*vec3(0.80,0.78,0.76),cak*0.7);
+  a=mix(a,mix(vec3(0.38,0.36,0.34),vec3(0.74,0.69,0.60),fract(v3.z*31.0)),step(0.05,p3)*0.55);
+  a=mix(a,mix(vec3(0.31,0.30,0.30),vec3(0.70,0.64,0.55),fract(v2.z*41.0)),smoothstep(0.0,0.35,p2)*0.85);
+  a=mix(a,mix(vec3(0.27,0.265,0.27),mix(vec3(0.68,0.63,0.55),vec3(0.52,0.39,0.31),step(0.7,fract(v.z*53.0))),fract(v.z*29.0)),smoothstep(0.0,0.35,p1)*0.92); r=0.90;
 }
 void aniz(vec2 uv, out float h, out vec3 a, out float r){
   float f=fbm(uv*6.0,6.0,5), g=fbm(uv*64.0,64.0,3); float ry=uv.y*22.0+(fbm(uv*9.0,9.0,2)-0.5)*0.5; float id=mod(floor(ry),22.0), fy=fract(ry);
@@ -217,7 +225,7 @@ export interface SurfaceTextures {
   normal: THREE.DataArrayTexture; // xy: normal, z: pürüz, w: oyuk gölgesi
 }
 
-const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 9.0, 1.6, 4.0, 4.2, 4.6, 3.6];
+const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 9.0, 1.6, 4.0, 4.2, 3.8, 3.6];
 
 export async function bakeSurfaces(r: THREE.WebGLRenderer, size: number, tick: (f: number) => Promise<void>): Promise<SurfaceTextures> {
   const uL = { value: 0 };

@@ -80,7 +80,7 @@ export class World {
       this.grass = new Grass(this.terrain, this.q.grass);
       this.root.add(this.grass.mesh);
     }
-    this.water = new Water(this.terrain, refl, this.marks.piers);
+    this.water = new Water(this.terrain, refl, this.marks.piers, this.q.tier === 'low' ? 1 : this.q.tier === 'medium' ? 3 : 5);
     this.root.add(this.water.mesh);
     await tick(0.95, 'gardens');
   }

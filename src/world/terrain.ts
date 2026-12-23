@@ -340,7 +340,7 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
         lay(${TEX.CIM}.0,huv*${s(TEX.CIM)},lush,H*(1.0-he)*mix(1.0,rows,0.72)*(1.0-bare*0.86),hdx*${s(TEX.CIM)},hdy*${s(TEX.CIM)},1.1);
         lay(${TEX.TARLA}.0,huv*${s(TEX.TARLA)},vec3(0.80,0.76,0.70),H*(1.0-he)*max((1.0-rows)*0.8,bare),hdx*${s(TEX.TARLA)},hdy*${s(TEX.TARLA)},1.0);
         lay(${TEX.CIM}.0,xz*${s(TEX.CIM)},vec3(0.85,1.0,0.7),H*he,ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0);
-        lay(${TEX.KUM}.0,xz*${s(TEX.KUM)},vec3(1.0),grav*(1.0-rock)*(1.0-smoothstep(0.52,0.72,nz.r)*0.8),ddx*${s(TEX.KUM)},ddy*${s(TEX.KUM)},1.0);
+        layF(${TEX.KUM}.0,mat2(0.92,0.39,-0.39,0.92)*xz*${s(TEX.KUM)},vec3(0.93+0.14*nz.b),grav*(1.0-rock)*(1.0-smoothstep(0.52,0.72,nz.r)*0.8),mat2(0.92,0.39,-0.39,0.92)*ddx*${s(TEX.KUM)},mat2(0.92,0.39,-0.39,0.92)*ddy*${s(TEX.KUM)},1.0,smoothstep(14.0,70.0,dist)*1.3);
         lay(${TEX.CIM}.0,xz*${s(TEX.CIM)},vec3(0.80,1.02,0.66),grav*(1.0-rock)*smoothstep(0.50,0.70,nz.r)*0.8,ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0);
         lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},mix(vec3(1.16,1.06,0.93),vec3(1.40,1.29,1.13),iz)*(0.88+0.24*nzf.b),road*(1.0-city)*(1.0-rock),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0);
         lay(${TEX.KALDIRIM}.0,xz*${s(TEX.KALDIRIM)},vec3(1.12,1.06,0.98),city*(0.35+0.65*smoothstep(0.35,0.6,nz.r)),ddx*${s(TEX.KALDIRIM)},ddy*${s(TEX.KALDIRIM)},1.0);
@@ -352,9 +352,9 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
         float yk=yakinlik(dist); if(yk>0.004){ bool tas=city*smoothstep(0.35,0.6,nz.r)>0.5||rock>0.5; float ds=tas?${(1 / DETAIL_SIZE[0]).toFixed(4)}:${(1 / DETAIL_SIZE[2]).toFixed(4)}; bool ax=abs(gn.x)>abs(gn.z); vec2 mq=rock>0.5?(ax?wp.zy:wp.xy):xz;
           vec4 dt=yakinDoku(tas?0.0:2.0,mq*ds,dFdx(mq)*ds,dFdy(mq)*ds); gA*=mix(1.0,dt.z,yk); gA=mix(gA,tas?gA*1.8+0.02:vec3(0.58,0.46,0.28),dt.w*yk*(tas?0.3:0.45)); gN.xy+=dt.xy*yk; }
         float macro=0.80+0.42*nz2.g*0.9+0.20*(nz.r-0.5); diffuseColor.rgb=gA*macro; roughnessFactor=clamp(gN.z,0.3,1.0); boranAO=mix(1.0,gN.w,0.8);
-        float nf=1.0/(1.0+dist*0.006); vec3 wn=normalize(gn+vec3(gN.x,0.0,gN.y)*nf*0.85); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);
+        float alt=smoothstep(${WATER_Y.toFixed(1)},${(WATER_Y - 0.5).toFixed(1)},wp.y), nf=(1.0-0.9*alt)/(1.0+dist*0.006); vec3 wn=normalize(gn+vec3(gN.x,0.0,gN.y)*nf*0.85); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);
         // nehir kıyısı ıslak çamur
-        float wetb=smoothstep(${(-46 + 0.9).toFixed(1)},${(-46 - 0.1).toFixed(1)},wp.y); diffuseColor.rgb*=mix(vec3(1.0),vec3(0.50,0.47,0.42),wetb); roughnessFactor=mix(roughnessFactor,0.35,wetb*0.7);
+        float wetb=smoothstep(${(-46 + 0.9).toFixed(1)},${(-46 - 0.1).toFixed(1)},wp.y); diffuseColor.rgb*=mix(vec3(1.0),vec3(0.50,0.47,0.42),wetb); roughnessFactor=mix(roughnessFactor,0.35+0.6*alt,wetb*0.7); diffuseColor.rgb*=1.0-0.5*alt;
       }
     `,
   });

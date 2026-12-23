@@ -6,6 +6,7 @@ import { makeQuality, type Quality, type Tier } from '../core/quality';
 import { Pipeline } from '../render/pipeline';
 import { U } from '../render/shared';
 import { MOODS, Sky, lerpMood, type Mood, type MoodName } from '../render/sky';
+import { bakeWaves } from '../render/waves';
 import { bakeDetail, bakeLeaves, bakeNoise, bakeSurfaces } from '../render/textures';
 import { World } from '../world/world';
 import { RIVER_F, WATER_Y, cityDist } from '../world/layout';
@@ -85,6 +86,7 @@ export class Game {
   async load(progress: (f: number, label: string) => Promise<void>) {
     const { r, q, scene } = this;
     U.uNoise.value = bakeNoise(r);
+    U.uWave.value = bakeWaves(r, q.texture < 512 ? 256 : 512, q.tier === 'low' ? 4 : 8);
     U.uDetail.value = bakeDetail(r, q.tier === 'low' ? 256 : 512);
     const tex = await bakeSurfaces(r, q.texture, (f) => progress(f * 0.12, 'tex'));
     this.sky = new Sky(r, scene);

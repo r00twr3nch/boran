@@ -19,6 +19,7 @@ export const U = {
   uSkyLUT: { value: null as THREE.Texture | null },
   uNoise: { value: null as THREE.Texture | null },
   uDetail: { value: null as THREE.Texture | null },
+  uWave: { value: null as THREE.Texture | null }, // su kırışığı
   uShadow0: { value: null as THREE.Texture | null },
   uShadow1: { value: null as THREE.Texture | null },
   uShadow2: { value: null as THREE.Texture | null },
