@@ -167,11 +167,32 @@ export class Pipeline {
          vec3 L=uSunColor*(0.05+0.26*lit*(1.0-0.55*thick)+0.10*top+(0.8*pow(mu,16.0)+0.16*pow(mu,3.0))*(1.0-0.85*thick))*(1.0-uFlat.z*0.55)+mix(hor,up,0.4)*mix(1.05,0.60,thick*(1.0-top))*(1.0-uFlat.z*0.55);
          if(uFlat.w>0.01){ float lump=smoothstep(th+0.04,th+0.30,cloudN(P.xz*1.7+900.0,lod)); L*=mix(1.0,0.35+1.5*lump*lump+0.5*lit*top,uFlat.w); }
          L+=vec3(0.62,0.70,1.0)*uFlash*0.5*lit; float ft=fogTrans(uCam,P)*exp(-tp*0.000085); a*=smoothstep(13000.0,6000.0,tp)*0.97; return vec4(mix(fogColor3(rd),L,ft)*a,1.0-a); }
+       // Kapalı gökte örtünün üstü kabartmadır: yükseklik alanı ışınla taranır, yumuşak kabuğunda birikir
+       float nz(vec2 q,float l){ float S=256.0/exp2(l); vec2 x=q*S+0.5, i=floor(x), f=x-i; return textureLod(uNoise,(i+f*f*(3.0-2.0*f)-0.5)/S,l).r*2.0-1.0; }
+       float puff(vec2 p,bool det){ vec2 q=(p+uDrift)*0.00046; float a=nz(q,2.0), b=nz(q*2.7+0.31,2.0); float h=0.64*smoothstep(0.0,0.50,sqrt(a*a+0.003))+0.27*smoothstep(0.0,0.50,sqrt(b*b+0.002));
+         if(det){ float d=nz(q*7.9+0.7,2.0); h+=0.11*smoothstep(0.0,0.5,abs(d)); } return h; }
+       float surf(vec2 p,bool det){ return mix(uSlab.x+(uSlab.y-uSlab.x)*0.36,uSlab.y+6.0,puff(p,det)); }
+       vec4 relief(vec3 rd,float rl){
+         float t=uCam.y>uSlab.y?(uSlab.y-uCam.y)/rd.y:0.0; if(t<0.0||t>9000.0) return vec4(0.0,0.0,0.0,1.0); t+=ign(gl_FragCoord.xy)*(4.0+t*0.004);
+         float sl=length(rd.xz)*1.15-rd.y; float T=1.0, hn=0.0; vec3 S=vec3(0.0), L=vec3(0.0); bool lit=false; float mu=max(dot(rd,uSunDir),0.0);
+         vec3 amb=mix(skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0),skyRadiance(vec3(0.0,1.0,0.0),4.0),0.6);
+         for(int i=0;i<46;i++){ vec3 P=uCam+rd*t; if(P.y>uSlab.y+8.0||t>9000.0||t>rl) break; float h=surf(P.xz,t<1800.0); float g=P.y-h;
+           if(g>0.0){ t+=max(g/sl,3.0+t*0.005); lit=false; continue; }
+           if(!lit){ lit=true; float e=16.0+t*0.012; vec3 N=normalize(vec3(h-surf(P.xz+vec2(e,0.0),false),e,h-surf(P.xz+vec2(0.0,e),false)));
+             hn=clamp((h-uSlab.x)/(uSlab.y-uSlab.x),0.0,1.0); float sh=0.0; for(int k=1;k<4;k++){ vec3 q=P+uSunDir*float(k*k)*24.0; sh=max(sh,smoothstep(-20.0,70.0,surf(q.xz,false)-q.y)); }
+             float w=clamp(dot(N,uSunDir)*0.6+0.4,0.0,1.0)*(1.0-0.8*sh); L=uSunColor*(0.015+0.30*w+0.55*pow(mu,5.0)*(1.0-0.75*sh))+amb*(0.08+0.72*hn*hn)+vec3(0.62,0.70,1.0)*uFlash*0.4*hn;
+             float ft=fogTrans(uCam,P)*exp(-t*0.00012); L=mix(fogColor3(rd),L,ft); }
+           float ds=9.0+t*0.008; float st=exp(-ds*0.055*clamp(-g/46.0,0.04,1.0)); S+=T*(1.0-st)*L; T*=st; if(T<0.02){ T=0.0; break; } t+=ds; }
+         return vec4(S,T); }
        void main(){ vec3 c=texture(tCol,vUv).rgb; c=min(max(c,0.0),vec3(900.0)); if(any(isnan(c))) c=vec3(0.0); float d=texture(tDepth,vUv).r; vec4 w=uInvVP*vec4(vUv*2.0-1.0,d*2.0-1.0,1.0); vec3 P=w.xyz/w.w; bool sky=d>=0.99999;
          if(uOn.x>0.5&&!sky){ float z=lin(d)/uNF.y; float s=0.0,ws=0.0; for(int i=0;i<4;i++){ vec2 o=(vec2(i&1,i>>1)-0.5)*uAoPx; vec2 q=texture(tAO,vUv+o).rg; float g=1.0/(abs(q.g-z)/z*60.0+0.02); s+=q.r*g; ws+=g; } float ao=s/ws; float ft=fogTrans(uCam,P); float lum=dot(c,vec3(0.3,0.5,0.2)); ao=mix(1.0,ao,ft*0.92); vec3 mb=max(vec3(ao),ao*(ao*(ao*0.35+0.15)+0.55)); c*=mix(vec3(ao*ao*0.35+ao*0.65),vec3(1.0),0.0); }
          if(uOn.z>0.5){ bool can=sky||uCam.y>uSlab.x-4.0||P.y>uSlab.x; if(can){ vec4 k=texture(tCloud,vUv); float rl=length(P-uCam);
            ${this.clouds ? `if(!sky&&rl<${CLOUD_NEAR}.0){ float q=0.0; for(int i=0;i<3;i++) q+=shapeD(uCam+(P-uCam)*(float(i)+0.5)/3.0,0.0,true); float T=exp(-q/3.0*0.034*rl); c=c*T+(k.a<0.99?k.rgb/(1.0-k.a):vec3(0.0))*(1.0-T); } else` : ''}
            c=c*k.a+k.rgb; } }
+         else if(uFlat.x>0.66&&uCam.y>uSlab.x){ vec3 rv=P-uCam; float rl=sky?1e9:length(rv); vec3 rd=normalize(rv); float top=surf(uCam.xz,true);
+           if(uCam.y>top){ if(rd.y<0.06){ vec4 k=relief(rd,rl); c=c*k.a+k.rgb; } }
+           // bulutun içi: çıkışa yaklaştıkça açılan sis
+           float dp=max(top-uCam.y,0.0)+12.0*smoothstep(12.0,-6.0,uCam.y-top); float ex=rd.y>0.02?dp/rd.y:900.0; ex=min(min(ex,rl),900.0); vec3 hz=mix(skyRadiance(rd,4.0),skyRadiance(vec3(0.0,1.0,0.0),4.0),0.6)*0.72+uSunColor*0.03+vec3(0.62,0.70,1.0)*uFlash*0.5; c=mix(hz,c,uCam.y>top+12.0?1.0:exp(-ex*0.014*smoothstep(uSlab.x,uSlab.x+50.0,uCam.y))); }
          else if(uFlat.x>0.001){ vec3 rv=P-uCam; float rl=length(rv); vec3 rd=rv/rl; float dy=uFlat.y-uCam.y; float tp=dy/rd.y; if(tp>0.0&&tp<13000.0&&(sky||rl>tp)){ vec4 k=sheet(rd,tp); c=c*k.a+k.rgb; }
            if(abs(dy)<90.0){ float th=mix(0.62,0.36,uFlat.x)-uFlat.w*0.13; float in1=smoothstep(90.0,10.0,abs(dy))*smoothstep(th-0.05,th+0.12,cloudN(uCam.xz,0.0)); vec3 hz=mix(skyRadiance(rd,4.0),skyRadiance(vec3(0.0,1.0,0.0),4.0),0.5)*0.9+uSunColor*0.05; c=mix(c,hz,in1*(1.0-exp(-min(rl,400.0)*0.02))); } }
          if(uOn.y>0.5) c+=texture(tSh,vUv).rgb;
