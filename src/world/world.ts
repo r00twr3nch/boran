@@ -1,0 +1,107 @@
+import * as THREE from 'three';
+import type { Quality } from '../core/quality';
+import { LAYER } from '../render/shared';
+import type { SurfaceTextures } from '../render/textures';
+import { MeshBuilder, stoneMaterial } from './builder';
+import { City } from './city';
+import { Collision } from './collision';
+import { Landmarks } from './landmarks';
+import { WATER_Y } from './layout';
+import { Terrain } from './terrain';
+import { Foliage, Grass } from './foliage';
+import { Water } from './water';
+import type { Reflection } from '../render/pipeline';
+import { CityWalls } from './walls';
+
+export type Tick = (f: number, label?: string) => Promise<void>;
+
+/** Statik dünyanın tamamı: arazi, surlar, şehir, anıtlar. */
+export class World {
+  readonly root = new THREE.Group();
+  readonly casters: THREE.Object3D[] = [];
+  terrain!: Terrain;
+  col!: Collision;
+  city!: City;
+  walls!: CityWalls;
+  marks!: Landmarks;
+  stone!: THREE.Material;
+  foliage!: Foliage;
+  grass: Grass | null = null;
+  water!: Water;
+  private lods: { hi: THREE.Mesh; lo: THREE.Mesh; x: number; z: number }[] = [];
+
+  constructor(readonly q: Quality) {}
+
+  async build(tex: SurfaceTextures, leaf: THREE.Texture, refl: Reflection, tick: Tick) {
+    this.terrain = await Terrain.create((f) => tick(f * 0.35, 'terrain'));
+    this.terrain.build(tex);
+    this.root.add(this.terrain.group);
+    this.terrain.group.traverse((o) => o.userData.cast && this.casters.push(o));
+    this.col = new Collision(this.terrain);
+    this.col.waterY = WATER_Y;
+    this.stone = stoneMaterial(tex);
+    await tick(0.4, 'walls');
+    this.walls = new CityWalls(this.terrain, this.col);
+    for (const b of this.walls.builders) this.addSolid(b);
+    await tick(0.5, 'city');
+    this.city = new City(this.terrain, this.col);
+    await this.city.build((f) => tick(0.5 + f * 0.25, 'city'));
+    this.marks = new Landmarks(this.terrain, this.col, this.city);
+    for (const b of this.marks.builders) this.addSolid(b);
+    for (const c of this.city.chunks) this.addChunk(c.hi, c.lo, c.x, c.z);
+    await tick(0.8, 'landmarks');
+    this.foliage = new Foliage(this.terrain, leaf, this.q);
+    this.foliage.spots.push(...this.city.trees, ...this.marks.trees);
+    this.foliage.scatter();
+    this.foliage.build();
+    this.root.add(this.foliage.root);
+    this.casters.push(...this.foliage.casters);
+    if (this.q.grass) {
+      this.grass = new Grass(this.terrain, this.q.grass);
+      this.root.add(this.grass.mesh);
+    }
+    this.water = new Water(this.terrain, refl, this.marks.piers);
+    this.root.add(this.water.mesh);
+    await tick(0.95, 'gardens');
+  }
+
+  /** Her katmanda görünen, gölge düşüren kalıcı yapı parçası. */
+  addSolid(b: MeshBuilder, mat = this.stone) {
+    if (!b.idx.length) return null;
+    const m = new THREE.Mesh(b.geometry(), mat);
+    m.matrixAutoUpdate = false;
+    m.layers.enable(LAYER.SHADOW_NEAR);
+    m.layers.enable(LAYER.SHADOW_FAR);
+    m.layers.enable(LAYER.REFLECT);
+    this.casters.push(m);
+    this.root.add(m);
+    return m;
+  }
+  private addChunk(hi: MeshBuilder, lo: MeshBuilder, x: number, z: number) {
+    if (!hi.idx.length || !lo.idx.length) return;
+    const H = new THREE.Mesh(hi.geometry(), this.stone);
+    const L = new THREE.Mesh(lo.geometry(), this.stone);
+    H.matrixAutoUpdate = L.matrixAutoUpdate = false;
+    H.layers.set(LAYER.MAIN);
+    H.layers.enable(LAYER.SHADOW_NEAR);
+    L.layers.set(LAYER.SHADOW_FAR);
+    L.layers.enable(LAYER.REFLECT);
+    this.casters.push(H, L);
+    this.root.add(H, L);
+    this.lods.push({ hi: H, lo: L, x, z });
+  }
+  update(cam: THREE.Vector3, focus: THREE.Vector3) {
+    this.foliage.update(cam);
+    this.grass?.update(focus, this.terrain);
+    for (const l of this.lods) {
+      const near = Math.hypot(cam.x - l.x, cam.y * 0.8, cam.z - l.z) < this.q.cityLod;
+      if (near) {
+        l.hi.layers.enable(LAYER.MAIN);
+        l.lo.layers.disable(LAYER.MAIN);
+      } else {
+        l.hi.layers.disable(LAYER.MAIN);
+        l.lo.layers.enable(LAYER.MAIN);
+      }
+    }
+  }
+}
