@@ -53,7 +53,7 @@ const FILL = 'outgoingLight+=diffuseColor.rgb*uFill*(0.2+0.8*max(dot(normal,norm
 
 let clothMat: THREE.Material | null = null;
 let clothDepth: THREE.Material | null = null;
-/** Kumaş/deri malzemesi: köşe rengi + desen numarası (0 düz, 1 çiçekli, 2 çizgili, 3 işlemeli, 4 ten, 5 saç, 6 ahşap, 7 metal, 8 taş). */
+/** Kumaş/deri malzemesi: köşe rengi + desen numarası (0 düz, 1 çiçekli, 2 çizgili, 3 işlemeli, 4 ten, 5 saç, 6 ahşap, 7 metal, 8 taş, 9 sırlı, 10 kalem işi bakır, 11 cam bardak). */
 export function clothMaterial() {
   clothMat ??= applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.86 }), {
     key: 'cloth',
@@ -75,6 +75,11 @@ export function clothMaterial() {
       else if(pt==7){ metalnessFactor=0.9; roughnessFactor=0.34+0.2*nz; }
       else if(pt==8){ c*=0.75+0.5*texture(uNoise,vO.xz*2.3+vO.y*1.9).b; roughnessFactor=0.92; }
       else if(pt==9){ roughnessFactor=0.18; }
+      else if(pt==10){ // sinide kalem işi rozet: halkalar, halkalar arasında yapraklar
+        float r=length(vO.xz), an=atan(vO.z,vO.x)/6.2831853; float q=r*15.0, bd=floor(q), f=fract(q); float aa=0.03+ds*0.02; float e=smoothstep(aa,0.0,abs(abs(f-0.5)-0.45)-0.012);
+        float pn=abs(fract(an*6.0*(bd+1.0)+0.5*mod(bd,2.0))-0.5)*2.0; e=max(e,smoothstep(aa,0.0,abs(f-0.16-0.62*(1.0-pn*pn))-0.016)); e=max(e,smoothstep(aa,0.0,abs(pn-0.02)-0.02)*step(f,0.5)*0.7); e*=fd*step(r,0.57);
+        c*=mix(1.0,0.42,e)*(0.86+0.28*nz); metalnessFactor=0.9; roughnessFactor=mix(0.30+0.22*nz,0.62,e); }
+      else if(pt==11){ float V=1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0); c=mix(c*0.8,c*2.4+vec3(0.03),pow(V,2.5)); roughnessFactor=0.06; }
       diffuseColor.rgb=c; boranAO=0.92;`,
   });
   clothDepth ??= depthMaterial({ key: 'cloth' });

@@ -9,6 +9,7 @@ import { Landmarks } from './landmarks';
 import { WATER_Y } from './layout';
 import { Terrain } from './terrain';
 import { Foliage, Grass } from './foliage';
+import { sofralar } from './sofra';
 import { Water } from './water';
 import type { Reflection } from '../render/pipeline';
 import { CityWalls } from './walls';
@@ -48,6 +49,10 @@ export class World {
     await this.city.build((f) => tick(0.5 + f * 0.25, 'city'));
     this.marks = new Landmarks(this.terrain, this.col, this.city);
     for (const b of this.marks.builders) this.addSolid(b);
+    for (const m of sofralar(this.marks.sofra)) {
+      this.root.add(m);
+      this.casters.push(m);
+    }
     for (const c of this.city.chunks) this.addChunk(c.hi, c.lo, c.x, c.z);
     await tick(0.8, 'landmarks');
     this.foliage = new Foliage(this.terrain, leaf, this.q);

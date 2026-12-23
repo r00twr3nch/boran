@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { boxSdf, ellipsoid, limb, smax, smin, type Sdf } from '../render/sdf';
-import { part, type Person } from './people';
+import { Kit, sini } from './kit';
+import { clothMesh, part, type Person } from './people';
 
 type C3 = [number, number, number];
 const WOOD: C3 = [0.3, 0.15, 0.06];
@@ -60,26 +61,10 @@ export function hoe() {
 }
 /** Bakır tepsi, üstünde fincanlar ve cezve */
 export function tray() {
-  const cups: [number, number][] = [[-0.07, 0.04], [0.06, 0.07], [0.02, -0.07]];
-  const f: Sdf = (x, y, z) => {
-    const r = Math.hypot(x, z);
-    let d = smax(r - 0.19, Math.abs(y) - 0.006, 0.004);
-    d = Math.min(d, Math.hypot(r - 0.19, y - 0.012) - 0.009);
-    for (const [cx, cz] of cups) {
-      const q = Math.hypot(x - cx, z - cz);
-      d = Math.min(d, smax(smax(q - 0.026 - Math.max(0, y - 0.02) * 0.15, Math.abs(y - 0.033) - 0.026, 0.004), -smax(q - 0.021, 0.02 - y, 0.003), 0.003));
-    }
-    const q = Math.hypot(x + 0.03, z + 0.05 - 0.0);
-    void q;
-    return d;
-  };
-  return part(f, [-0.21, -0.02, -0.21], [0.21, 0.07, 0.21], 0.0075, (p) => {
-    for (const [cx, cz] of cups) {
-      const q = Math.hypot(p.x - cx, p.z - cz);
-      if (q < 0.034 && p.y > 0.009) return p.y < 0.05 && q < 0.0215 ? [0.03, 0.012, 0.005, 9] : [0.6, 0.57, 0.5, 9];
-    }
-    return [0.5, 0.2, 0.09, 7];
-  });
+  const k = new Kit();
+  sini(k, 0.19, 0);
+  k.fincan([-0.085, 0.003, 0.045], 0.6).fincan([0.045, 0.003, 0.1], 1.9).fincan([0.095, 0.003, -0.02], -0.4).cezve([-0.02, 0.003, -0.075], 2.4);
+  return clothMesh(k.geometry());
 }
 /** Mey: ağızdan ellere uzanan kısa çift kamışlı üflemeli */
 export function mey() {

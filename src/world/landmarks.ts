@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rng, type P2, lerp, smooth } from '../core/math';
 import { TEX } from '../render/textures';
+import type { SofraSpot } from './sofra';
 import { ABLAK, CAM, DUZ, KITABE, MeshBuilder, type RGB } from './builder';
 import type { City, TreeSpot } from './city';
 import type { Collision } from './collision';
@@ -21,6 +22,8 @@ export class Landmarks {
   sundial = new THREE.Vector3();
   boranhane: THREE.Vector3[] = [];
   roof = { x: 0, y: 0, z: 0 };
+  /** Bardaklı tabaklı sofralar (ayrı, ince örgüyle çizilir) */
+  sofra: SofraSpot[] = [];
   private rng = new Rng(1183);
 
   constructor(private t: Terrain, private col: Collision, private city: City) {
@@ -338,12 +341,13 @@ export class Landmarks {
       b.push(Math.cos(a) * R, 0.1, Math.sin(a) * R * 0.86, a);
       b.box(0, 0.52, 0, 1, 0.06, 1, TEX.AHSAP);
       b.cyl(0, 0, 0.15, 0, 0.52, 6, TEX.AHSAP);
-      b.disc(0, 0.6, 0, 0.42, 12, DUZ, { tint: [1.35, 0.92, 0.5] });
+      const p = b.world(0, 0.58, 0);
+      this.sofra.push({ kind: 'kahvalti', x: p.x, y: p.y, z: p.z, yaw: i * 2.1 });
       for (const [ox, oz] of [[0.85, 0], [-0.85, 0], [0, 0.85], [0, -0.85]]) {
         b.box(ox, 0, oz, 0.42, 0.34, 0.42, TEX.AHSAP);
         b.box(ox, 0.34, oz, 0.44, 0.06, 0.44, TEX.KILIM);
       }
-      for (let k = 0; k < 4; k++) b.cyl(r.gauss() * 0.3, r.gauss() * 0.3, 0.05, 0.6, 0.68, 6, DUZ, { tint: r.pick([[1.6, 0.4, 0.2], [1.8, 1.7, 1.4], [1.6, 1.2, 0.3]] as RGB[]), cap: DUZ });
+      for (let k = 0; k < 4; k++) r.gauss(), r.gauss(), r.next(); // yerleşimin geri kalanı değişmesin
       b.pop();
     }
     for (const [lx, lz] of [[-8, -7], [8, -7], [8, 7], [-8, 7]]) {
@@ -813,10 +817,7 @@ export class Landmarks {
       b.pop();
     }
     // sini, çaydanlık
-    b.lathe(-1.4, 2.8, [[0.2, 0.05], [0.24, 0.3], [0.6, 0.32], [0.62, 0.36]], 20, DUZ, { tint: [1.4, 0.95, 0.5] });
-    b.disc(-1.4, 0.355, 2.8, 0.6, 20, DUZ, { tint: [1.5, 1.05, 0.58] });
-    b.lathe(-1.35, 2.75, [[0.1, 0.36], [0.14, 0.42], [0.1, 0.56], [0.03, 0.6]], 10, DUZ, { tint: [0.6, 0.6, 0.62] });
-    for (const [gx, gz] of [[-1.62, 2.6], [-1.6, 3.02], [-1.1, 3.05]]) b.lathe(gx, gz, [[0.03, 0.36], [0.022, 0.42], [0.035, 0.48]], 8, DUZ, { tint: [1.3, 0.4, 0.15] });
+    this.sofra.push({ kind: 'cay', x: x - 1.4, y: y + 0.035, z: z + 2.8, yaw: 0.35 });
     // saksılar, küpler, çamaşır
     for (const [px, pz, s] of [[7, 5.4, 1], [6.2, 5.8, 0.7], [-7, 5.6, 0.9], [7.2, 0.4, 0.8]]) {
       b.lathe(px, pz, [[0.2 * s, 0], [0.32 * s, 0.42 * s], [0.36 * s, 0.46 * s], [0.3 * s, 0.46 * s]], 12, DUZ, { tint: [1.15, 0.62, 0.38] });
