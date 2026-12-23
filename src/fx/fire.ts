@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLSL_COMMON, U } from '../render/shared';
+import { GLSL_COMMON, U, asFx } from '../render/shared';
 
 interface FireSpot { p: THREE.Vector3; s: number; k: number; on: boolean; lit: number }
 
@@ -32,7 +32,7 @@ export class Fires {
         float x=q.x+(n-0.5)*0.95*q.y; float w=0.62*pow(1.0-q.y,0.62)*smoothstep(-0.05,0.16,q.y); float d=w-abs(x)-(1.0-n)*0.42*q.y; float a=smoothstep(0.0,0.17,d); float hot=smoothstep(0.05,0.40,d)*(1.0-q.y*0.75);
         vec3 c=mix(vec3(1.0,0.16,0.015),vec3(1.0,0.62,0.16),hot); c=mix(c,vec3(1.0,0.93,0.62),smoothstep(0.65,1.0,hot)); c*=a*(1.6+3.6*hot)*uE; float ft=fogTrans(cameraPosition,vW); gl_FragColor=vec4(c*mix(0.35,1.0,ft),a*0.35); }`,
     });
-    this.mesh = new THREE.Mesh(g, m);
+    this.mesh = asFx(new THREE.Mesh(g, m), true);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 17;
     const hg = new THREE.InstancedBufferGeometry();
@@ -42,7 +42,7 @@ export class Fires {
     this.hAttr.setUsage(THREE.DynamicDrawUsage);
     hg.setAttribute('aP', this.hAttr);
     hg.instanceCount = 0;
-    this.halo = new THREE.Mesh(
+    this.halo = asFx(new THREE.Mesh(
       hg,
       new THREE.ShaderMaterial({
         ...base,
@@ -50,7 +50,7 @@ export class Fires {
         vertexShader: `attribute vec4 aP; varying vec2 vQ; varying vec3 vW; varying float vF; uniform float uTime; void main(){ vQ=position.xy; vec4 mv=viewMatrix*vec4(aP.xyz,1.0); float d=-mv.z; mv.xy+=position.xy*aP.w*(2.2+min(d*0.022,9.0)); mv.xyz*=0.985; vW=aP.xyz; vF=0.85+0.15*sin(uTime*11.0+aP.x)*sin(uTime*7.3+aP.z); gl_Position=projectionMatrix*mv; }`,
         fragmentShader: `${GLSL_COMMON} varying vec2 vQ; varying vec3 vW; varying float vF; uniform float uE; void main(){ float r=length(vQ); float a=pow(max(0.0,1.0-r),2.6); float ft=fogTrans(cameraPosition,vW); vec3 c=vec3(1.0,0.36,0.08)*a*vF*0.42*uE*mix(0.25,1.0,ft); gl_FragColor=vec4(c,0.0); }`,
       }),
-    );
+    ));
     this.halo.frustumCulled = false;
     this.halo.renderOrder = 16;
     this.root.add(this.halo, this.mesh);
@@ -65,6 +65,9 @@ export class Fires {
     const f = { p: p.clone(), s, k: on ? 1 : 0, on, lit: on ? 1 : 0 };
     this.spots.push(f);
     return f;
+  }
+  get uE() {
+    return (this.mesh.material as THREE.ShaderMaterial).uniforms.uE;
   }
   clear() {
     this.spots.length = 0;
@@ -99,5 +102,26 @@ export class Fires {
       l.intensity = (c.f.s * c.f.k * fl * 260) / Math.max(1, exposure);
       l.distance = 20 + c.f.s * 16;
     });
+  }
+}
+
+/** Gece yanan kandil ve sokak fenerlerinin haleleri. Yer değiştirmez, tek çizim. */
+export class Lamps {
+  readonly mesh: THREE.Mesh;
+  constructor(pts: THREE.Vector3[], uE: THREE.IUniform) {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(pts.flatMap((p, i) => [p.x, p.y, p.z, 0.75 + ((i * 0.618) % 1) * 0.5])), 4));
+    g.instanceCount = pts.length;
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      uniforms: { ...U, uE },
+      vertexShader: `attribute vec4 aP; varying vec2 vQ; varying vec3 vW; varying float vF; uniform float uTime; uniform float uNight; void main(){ vQ=position.xy; vec4 mv=viewMatrix*vec4(aP.xyz,1.0); float d=-mv.z; mv.xy+=position.xy*aP.w*(0.8+min(d*0.010,3.2)); mv.xyz*=0.99; vW=aP.xyz; vF=(0.9+0.1*sin(uTime*6.0+aP.x))*smoothstep(0.3,0.9,uNight); gl_Position=vF>0.001?projectionMatrix*mv:vec4(2.0,2.0,2.0,1.0); }`,
+      fragmentShader: `${GLSL_COMMON} varying vec2 vQ; varying vec3 vW; varying float vF; uniform float uE; void main(){ float r=length(vQ); float a=pow(max(0.0,1.0-r),3.0)+0.8*exp(-r*r*90.0); float ft=fogTrans(cameraPosition,vW); gl_FragColor=vec4(vec3(1.0,0.52,0.18)*a*vF*0.30*uE*ft,0.0); }`,
+    });
+    this.mesh = asFx(new THREE.Mesh(g, m), true);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 15;
   }
 }

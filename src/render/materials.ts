@@ -61,9 +61,10 @@ export function applyWorld<T extends THREE.Material>(mat: T, o: WorldOpts = {}):
            : `{ // Islaklık: yatay yüzeyler suyu tutar, koyulaşır ve parlar
          float up = smoothstep(0.55, 0.98, boranN.y);
          float pud = up * smoothstep(0.42, 0.62, texture(uNoise, vWPos.xz * 0.045).r + 0.12);
+         pud *= 1.0 - smoothstep(40.0, 190.0, length(vWPos - cameraPosition));
          float w = uWet * (0.55 + 0.45 * up);
          diffuseColor.rgb *= mix(1.0, 0.55, w);
-         roughnessFactor = mix(roughnessFactor, mix(0.38, 0.06, pud), w);
+         roughnessFactor = mix(roughnessFactor, mix(0.46, 0.06, pud), w);
          if (pud * uWet > 0.01) {
            normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), pud * uWet * 0.9));
          }

@@ -6,6 +6,9 @@ import { LAYER } from '../render/shared';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
+/** Gece oyuncu kuşu karanlıkta kaybolmasın: ay ışığından ince bir kontur ve hafif dolgu. */
+const MOONRIM = `if(uNight>0.3){ float rm=pow(1.0-abs(dot(normal,normalize(vViewPosition))),2.2); outgoingLight+=(vec3(0.62,0.74,1.0)*(rm*0.0075+0.0009)+diffuseColor.rgb*0.035)*smoothstep(0.3,1.0,uNight); }`;
+
 /** Gövde: gaga −z yönünde, birimler metre (gerçek güvercin ölçüsü). */
 function bodySdf(x: number, y: number, z: number) {
   let d = ellipsoid(x, y, z, 0, -0.003, -0.022, 0.0425, 0.0455, 0.086); // göğüs
@@ -125,6 +128,7 @@ export class Bird {
     });
     const mBody = applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.62 }), {
       key: 'birdbody',
+      post: MOONRIM,
       uniforms: { uHead: this.uHead },
       vertexPars: 'attribute vec4 aCol; varying vec4 vCol; varying vec3 vO; uniform vec4 uHead;',
       vertex: `vCol=aCol; vO=position; { float w=smoothstep(-0.075,-0.128,position.z); vec3 pv=vec3(0.0,0.016,-0.092); vec3 q=transformed-pv; float a=uHead.x*w,b=uHead.y*w; float ca=cos(a),sa=sin(a),cb=cos(b),sb=sin(b); q=vec3(ca*q.x+sa*q.z,q.y,-sa*q.x+ca*q.z); q=vec3(q.x,cb*q.y-sb*q.z,sb*q.y+cb*q.z); transformed=pv+q+vec3(0.0,uHead.z*w,uHead.w*w); }`,
@@ -179,6 +183,7 @@ export class Bird {
     fg.setAttribute('aF', new THREE.InstancedBufferAttribute(info, 4));
     const mFe = applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.66, side: THREE.DoubleSide }), {
       key: 'feather',
+      post: MOONRIM,
       vertexPars: 'attribute vec4 aF; varying vec4 vF; varying vec2 vQ;',
       vertex: 'vF=aF; vQ=uv;',
       fragPars: 'varying vec4 vF; varying vec2 vQ;',
@@ -409,7 +414,7 @@ class Ribbon {
       idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
     }
     g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, applyWorld(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.42, 0.006, 0.012), roughness: 0.55, side: THREE.DoubleSide }), { key: 'ribbon', translucency: 0.35 }));
+    this.mesh = new THREE.Mesh(g, applyWorld(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.42, 0.006, 0.012), roughness: 0.55, side: THREE.DoubleSide }), { key: 'ribbon', translucency: 0.35, post: 'outgoingLight+=vec3(0.055,0.0022,0.0032)*smoothstep(0.3,1.0,uNight);' }));
     this.mesh.userData.depth = depthMaterial({ side: THREE.DoubleSide, key: 'ribbon' });
     this.mesh.frustumCulled = false;
     this.mesh.layers.enable(LAYER.SHADOW_NEAR);

@@ -98,7 +98,10 @@ export class Clouds {
              od*=0.034; float h=clamp((p.y-uC.z)/(uC.w-uC.z),0.0,1.0);
              float beer=max(exp(-od),0.5*exp(-od*0.22)); float powder=mix(1.0,1.0-exp(-od*1.6-d*2.2),0.55*(0.5-0.5*mu));
              vec3 L=uSunColor*ph*beer*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
-             if(uFlash>0.001){ float fd=length(p-uFlashPos); L+=vec3(0.62,0.72,1.0)*uFlash*(1.6*exp(-fd*0.0042)+0.10); }
+             if(uC2.y>0.01){ // fırtına bulutu: kabaran karın, koyu yarıklar, ay ışığıyla kenarlar
+               vec2 sq=(p.xz+uDrift*1.6)*0.00062; float s1=texture(uNoise,sq).r, s2=texture(uNoise,sq*2.9+s1*0.35).g, s3=texture(uNoise,sq*7.3+s2*0.2).b; float lump=smoothstep(0.30,0.74,s1*0.5+s2*0.33+s3*0.17);
+               float ed=1.0-smoothstep(0.0,0.42,d); L*=mix(1.0,0.16+2.3*lump*lump,uC2.y*(1.0-0.7*h)); L+=uSunColor*(0.05+0.55*ed*ed)*beer*uC2.y*(0.35+0.65*lump); }
+             if(uFlash>0.001){ float fd=length(p-uFlashPos); L+=vec3(0.62,0.70,1.0)*uFlash*(2.6*exp(-fd*0.0040)+0.10)*(0.45+0.9*smoothstep(0.3,0.75,texture(uNoise,(p.xz+uDrift)*0.0021).g)); }
              float st=exp(-ext*ds); vec3 Si=L*(1.0-st); S+=T*Si; tm+=T*(1.0-st)*tt; wm+=T*(1.0-st); T*=st; if(T<0.012){T=0.0;break;}
            }
          }
@@ -145,7 +148,7 @@ export class Clouds {
     u.uInvVP.value.copy(ivp);
     u.uCam.value.copy(cam.position);
     u.uC.value.set(m.cloudCover, m.cloudDensity, m.cloudBase, m.cloudTop);
-    u.uC2.value.set(m.cloudDark, 0, 0, 0);
+    u.uC2.value.set(m.cloudDark, m.storm * m.night, 0, 0);
     u.uFrame.value = this.frame;
     this.march.render(this.r, this.cur);
     const next = 1 - this.flip;
