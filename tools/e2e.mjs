@@ -1,0 +1,32 @@
+// Hikâyeyi otomatik pilotla oynar. node tools/e2e.mjs [bölüm,bölüm...] [ust=sn]
+// Her bölüm ayrı tarayıcıda, aynı anda.
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright')); }
+const a = process.argv.slice(2);
+const list = (a[0] && !a[0].includes('=') ? a[0] : '0,1,2,3,4,5,6').split(',').map(Number);
+const o = Object.fromEntries(a.filter((x) => x.includes('=')).map((x) => x.split('=')));
+const url = o.url ?? 'http://localhost:5173/';
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+let bad = 0;
+const one = async (ch) => {
+  const p = await b.newPage({ viewport: { width: 320, height: 180 } });
+  const err = [];
+  p.on('console', (m) => m.type() === 'error' && err.push(m.text().slice(0, 500)));
+  p.on('pageerror', (e) => err.push(e.stack?.slice(0, 600) ?? e.message));
+  try {
+    await p.goto(`${url}?dev=1&q=low&tex=64`);
+    await p.waitForFunction('window.B', null, { timeout: 120000 });
+    const r = await p.evaluate(([c, m]) => window.B.through(c, m), [ch, +(o.ust ?? 480)]);
+    if (!r.done || err.length) bad++;
+    console.log(`${r.done ? 'TAMAM ' : 'TAKILDI'} bölüm ${ch}: ${r.sec} sn oyun süresi${r.done ? '' : '\n  ' + JSON.stringify(r.end)}`);
+    if (!r.done || o.log) console.log('  ' + r.log.join('\n  '));
+  } catch (e) { bad++; console.log(`HATA bölüm ${ch}: ${e.message.slice(0, 400)}`); }
+  for (const e of err) console.log('  [sayfa]', e);
+  await p.close();
+};
+const q = [...list];
+await Promise.all(Array.from({ length: Math.min(3, q.length) }, async () => { while (q.length) await one(q.shift()); }));
+await b.close();
+process.exit(bad ? 1 : 0);

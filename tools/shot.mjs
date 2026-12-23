@@ -18,7 +18,7 @@ await p.goto(`${opt.url ?? 'http://localhost:5173/'}?q=${opt.q ?? 'high'}&tex=${
 await p.waitForFunction(() => window.B, null, { timeout: 240000 });
 for (const [name, s] of Object.entries(shots)) {
   const t = Date.now();
-  const info = await p.evaluate((s) => (s.fly ? window.B.fly(s) : window.B.shot(s)), { w: W, h: H, frames: 3, ...s });
+  const info = await p.evaluate((s) => (s.fly ? window.B.fly(s) : s.ch !== undefined ? window.B.scene(s) : window.B.shot(s)), { w: W, h: H, frames: 3, ...s });
   const data = await p.evaluate(() => document.getElementById('gl').toDataURL('image/jpeg', 0.92));
   fs.writeFileSync(`.shots/${name}.jpg`, Buffer.from(data.split(',')[1], 'base64'));
   console.log(name, JSON.stringify(info), Date.now() - t + 'ms');

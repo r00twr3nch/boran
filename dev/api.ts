@@ -1,0 +1,167 @@
+import * as THREE from 'three';
+import type { boot } from '../src/app';
+import type { Stick } from '../src/bird/flight';
+import { clamp, wrapPi } from '../src/core/math';
+import { MOODS } from '../src/render/sky';
+import { U } from '../src/render/shared';
+
+type App = Awaited<ReturnType<typeof boot>>;
+
+/** Geliştirme arayüzü: başsız kare alma, uçuş denemesi ve hikâyeyi baştan sona oynayan otomatik pilot. */
+export function install(a: App) {
+  const { g } = a;
+  const r = g.r;
+  g.autoScale = false;
+  const V = (p: number[]) => new THREE.Vector3(p[0], p[1], p[2]);
+  const draw = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      g.simulate(1 / 60);
+      g.render();
+    }
+    r.getContext().finish();
+    return { calls: r.info.render.calls, tris: r.info.render.triangles };
+  };
+  const clean = () => {
+    a.ui.hideMenu();
+    a.story.ctx?.cancel();
+    a.story.ctx = null;
+    g.fade = g.fadeTarget = 0;
+  };
+
+  // ------------------------------------------------------------------ otomatik pilot
+  let stuck = 0;
+  let away = 0;
+  let best = 1e9;
+  const pilot = (dt: number): Stick => {
+    const f = g.player.flight;
+    const s: Stick = { turn: 0, pitch: 0, lookX: 0, lookY: 0, flap: false, dive: false, takla: false };
+    const c = a.story.ctx;
+    if (!c || !g.control || g.rig.cinematic) return s;
+    if (f.perched) {
+      s.flap = true;
+      return s;
+    }
+    if (c.hint === 'takla') s.takla = f.taklaT < 0;
+    const col = g.world.col;
+    const goal = c.goal?.clone();
+    if (!goal) {
+      s.flap = f.speed < 14 || f.pos.y < 25;
+      s.turn = 0.15;
+      s.lookY = clamp((f.pitch - 0.1) * 0.05, -0.02, 0.02);
+      return s;
+    }
+    // aynı yerde dönüp duruyorsa uzaklaşıp yeniden dene
+    const D = goal.distanceTo(f.pos);
+    if (D < best - 1) {
+      best = D;
+      stuck = 0;
+    } else if ((stuck += dt) > 5) {
+      away = 1.5;
+      stuck = 0;
+      best = 1e9;
+    }
+    let to = goal.sub(f.pos);
+    if ((away -= dt) > 0) to = f.dir.clone().multiplyScalar(30).setY(f.pos.y < 12 ? 10 : 2);
+    const yaw = Math.atan2(to.x, -to.z);
+    const hd = Math.hypot(to.x, to.z);
+    let pit = Math.atan2(to.y, Math.max(2, hd));
+    // önde engel varsa yüksel
+    for (const d of [6, 12, 20, 30]) {
+      if (d > hd - 1) break;
+      const x = f.pos.x + Math.sin(f.yaw) * d;
+      const z = f.pos.z - Math.cos(f.yaw) * d;
+      const h = Math.max(col.roofAt(x, z), g.world.terrain.height(x, z), col.waterY) + (c.hint === 'skim' ? 0.8 : 2.2);
+      pit = Math.max(pit, Math.atan2(h - f.pos.y, d));
+    }
+    const err = wrapPi(yaw - f.aimYaw);
+    s.lookX = clamp(err, -3.2 * dt, 3.2 * dt);
+    s.lookY = clamp(f.aimPitch - clamp(pit, -1.2, 0.9), -2.4 * dt, 2.4 * dt);
+    const sharp = Math.abs(wrapPi(yaw - f.yaw)) > 0.7;
+    s.flap = c.hint === 'climb' || (!sharp && f.stamina > 0.15) || pit > 0.1;
+    s.dive = c.hint === 'dive' && pit < -0.25 && !sharp;
+    return s;
+  };
+
+  const api = {
+    a, g, THREE, U,
+    shot(o: { p: number[]; t: number[]; mood?: string; fov?: number; frames?: number; time?: number }) {
+      clean();
+      if (o.mood) g.setMood(MOODS[o.mood]);
+      g.rig.play((_t, c) => {
+        c.p.copy(V(o.p));
+        c.l.copy(V(o.t));
+        c.fov = o.fov ?? 62;
+      });
+      U.uTime.value = g.time = o.time ?? 10;
+      g.cut();
+      return draw(o.frames ?? 1);
+    },
+    fly(o: { p: number[]; yaw: number; pitch?: number; speed?: number; sec?: number; mood?: string; stick?: Partial<Stick>; frames?: number }) {
+      clean();
+      if (o.mood) g.setMood(MOODS[o.mood]);
+      g.rig.play(null);
+      g.player.setPuppet(null);
+      g.player.flight.place(V(o.p), o.yaw, o.pitch ?? 0, o.speed ?? 16);
+      g.rig.snap(g.player.flight);
+      let once = true;
+      g.pilot = () => {
+        const s: Stick = { turn: 0, pitch: 0, lookX: 0, lookY: 0, flap: false, dive: false, takla: false, ...o.stick };
+        if (!once) s.takla = false;
+        once = false;
+        return s;
+      };
+      const n = Math.round((o.sec ?? 1) * 60);
+      for (let i = 0; i < n; i++) g.simulate(1 / 60);
+      g.cut();
+      const f = g.player.flight;
+      return { ...draw(o.frames ?? 3), pos: f.pos.toArray().map((v) => +v.toFixed(1)), speed: +f.speed.toFixed(1), near: +f.near.toFixed(1) };
+    },
+    /** Hikâye sahnesini `at` saniyeye kadar çizmeden yürütür, sonra kareyi alır. */
+    async scene(o: { ch: number; at: number; frames?: number }) {
+      await api.play(o.ch);
+      await api.run(o.at);
+      return { ...draw(o.frames ?? 3), ...api.state() };
+    },
+    async play(ch: number) {
+      a.ui.hideMenu();
+      g.pilot = pilot;
+      best = 1e9;
+      void a.story.play(ch);
+      await Promise.resolve();
+    },
+    /** Çizmeden simülasyon. Mikro görevler çalışabilsin diye her adımda bırakır. */
+    async run(sec: number, stop?: () => boolean) {
+      const n = Math.round(sec * 30);
+      for (let i = 0; i < n; i++) {
+        g.simulate(1 / 30);
+        g.fade = g.fadeTarget;
+        await Promise.resolve();
+        await Promise.resolve();
+        if (stop?.()) return i / 30;
+      }
+      return sec;
+    },
+    state() {
+      const f = g.player.flight;
+      const c = a.story.ctx;
+      const el = (s: string) => document.querySelector(s)?.textContent ?? '';
+      return { ch: a.story.index, mode: a.story.mode, pos: f.pos.toArray().map((v) => +v.toFixed(1)), perched: f.perched, control: g.control, goal: c?.goal?.toArray().map((v) => +v.toFixed(1)) ?? null, hint: c?.hint, gorev: el('.gorev'), soz: document.querySelector('.replik')?.classList.contains('gizli') ? '' : el('.replik') };
+    },
+    /** Bir bölümü baştan sona oynar; bölüm değişince biter. */
+    async through(ch: number, max = 420) {
+      await api.play(ch);
+      const log: string[] = [];
+      let last = '';
+      const sec = await api.run(max, () => {
+        const s = api.state();
+        if (s.gorev !== last) {
+          last = s.gorev;
+          log.push(`${g.time.toFixed(0)}s ${last}`);
+        }
+        return a.story.index !== ch || a.story.mode !== 'story';
+      });
+      return { ch, sec: +sec.toFixed(1), done: a.story.index !== ch || a.story.mode !== 'story', end: api.state(), log };
+    },
+  };
+  (window as unknown as { B: typeof api }).B = api;
+}
