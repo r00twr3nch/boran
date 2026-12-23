@@ -364,7 +364,7 @@ export class City {
       mb.push(x, y, z, r.range(0, 1.5));
       mb.box(0, 0, 0, 0.26 * s, 0.34 * s, 0.26 * s, DUZ, { tint: c2(t) });
       mb.pop();
-    } else mb.detail(() => mb.lathe(x, z, [[0.1 * s, y], [0.17 * s, y + 0.3 * s], [0.19 * s, y + 0.34 * s], [0.14 * s, y + 0.3 * s]], 8, DUZ, { tint: [1.12, 0.62, 0.42] }));
+    } else mb.detail(() => mb.lathe(x, z, [[0.1 * s, y], [0.17 * s, y + 0.3 * s], [0.19 * s, y + 0.34 * s]], 8, TEX.KUM, { tint: [1.05, 0.64, 0.46], scale: 0.3 }));
     const h = 0.3 * s;
     this.trees.push({ x, y: y + h - 0.06, z, s: r.range(0.26, 0.46), kind: 'cali' });
     if (!r.chance(0.45)) return;
@@ -377,7 +377,8 @@ export class City {
         const px = x + Math.cos(a) * d;
         const pz = z + Math.sin(a) * d;
         const py = y + h + r.range(0.22, 0.42);
-        mb.box(px, py, pz, q * 2, q * 1.4, q * 2, DUZ, { tint: c2(c) }, 'tnsew');
+        mb.spike(px, py + q * 1.6, pz, q * 1.7, -q * 2.2, a, DUZ, { tint: c2(c) });
+        mb.spike(px, py + q * 1.6, pz, q * 1.7, q * 0.6, a + 0.5, DUZ, { tint: c2(c, 1.15) });
       }
     });
   }
@@ -433,7 +434,7 @@ export class City {
         const m = r.int(5, 8);
         for (let k = 0; k < m; k++) {
           const w = r.range(0.045, 0.07);
-          mb.box(x + r.gauss() * 0.012, 1.6 - k * 0.135, r.gauss() * 0.02, w, 0.12, w, DUZ, { tint: c2(t, r.range(0.75, 1.15)) }, 'nsew');
+          mb.spike(x + r.gauss() * 0.012, 1.72 - k * 0.135, r.gauss() * 0.02, w * 0.78, -0.15, k * 2.1 + x * 9, DUZ, { tint: c2(t, r.range(0.75, 1.15)) });
         }
       }
     });
@@ -595,7 +596,7 @@ export class City {
       } else if (r < 0.72) {
         for (let k = 0; k < 3; k++) {
           const s2 = rng.range(0.7, 1.15);
-          mb.detail(() => mb.lathe(k * 0.75 - 0.7, rng.gauss() * 0.2, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2], [0.12 * s2, 0.88 * s2]], 10, DUZ, { tint: [1.12, 0.62, 0.38] }));
+          mb.detail(() => mb.lathe(k * 0.75 - 0.7, rng.gauss() * 0.2, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2]], 9, TEX.KUM, { tint: [1.02 + k * 0.05, 0.62 + k * 0.02, 0.44], scale: 0.4 }));
         }
       } else if (r < 0.8) loft(mb);
       mb.pop();

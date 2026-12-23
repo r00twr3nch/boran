@@ -31,14 +31,19 @@ export type V3 = [number, number, number];
 
 /** Dünyanın bütün katı geometrisi bu toplayıcıdan geçer; malzeme tek, doku dizisi ortak. */
 export class MeshBuilder {
-  pos: number[] = [];
-  nor: number[] = [];
-  uv: number[] = [];
-  col: number[] = [];
-  dat: number[] = [];
-  idx: number[] = [];
+  /** Köşe, ana üçgen dizini ve ince üçgen dizini sayaçları */
+  count = 0;
+  ni = 0;
+  nf = 0;
+  // Köşe başına 32 bayt; büyüdükçe katlanan tipli bellek. Şehir 8 milyon köşe: sayı dizileri bunun dört katını tutardı.
+  private P = new Float32Array(3 * 64);
+  private N = new Int8Array(4 * 64);
+  private T = new Float32Array(2 * 64);
+  private C = new Uint8ClampedArray(4 * 64);
+  private D = new Uint8ClampedArray(4 * 64);
+  private I = new Uint32Array(6 * 32);
   /** Cephe süsleri: yakında çizilir, orta gölge kademesine girmez */
-  fine: number[] = [];
+  private F = new Uint32Array(0);
   private m = new THREE.Matrix4();
   private stack: THREE.Matrix4[] = [];
   private nm = new THREE.Matrix3();
@@ -68,10 +73,13 @@ export class MeshBuilder {
   }
   /** f içinde eklenen yüzleri ince ayrıntı sayar */
   detail(f: () => void) {
-    const s = this.idx.length;
+    const s = this.ni;
     f();
-    for (let i = s; i < this.idx.length; i++) this.fine.push(this.idx[i]);
-    this.idx.length = s;
+    const n = this.ni - s;
+    if (this.nf + n > this.F.length) this.F = grow(this.F, this.nf + n);
+    this.F.set(this.I.subarray(s, this.ni), this.nf);
+    this.nf += n;
+    this.ni = s;
   }
 
   /** Yerel → dünya */
@@ -82,25 +90,50 @@ export class MeshBuilder {
     return Math.atan2(-this.m.elements[2], this.m.elements[0]);
   }
   get tris() {
-    return this.idx.length / 3;
+    return (this.ni + this.nf) / 3;
   }
 
   vert(p: V3, n: V3, u: number, v: number, layer: number, o: FaceOpt, ao: number) {
+    const i = this.count++;
+    if (i * 3 + 3 > this.P.length) this.widen();
     const w = this.v.set(p[0], p[1], p[2]).applyMatrix4(this.m);
-    this.pos.push(w.x, w.y, w.z);
+    const { P, N, T, C, D } = this;
+    P[i * 3] = w.x;
+    P[i * 3 + 1] = w.y;
+    P[i * 3 + 2] = w.z;
     w.set(n[0], n[1], n[2]).applyMatrix3(this.nm).normalize();
-    this.nor.push(w.x, w.y, w.z);
-    const s = o.scale ?? 1;
-    const ts = (layer < TEX_SIZE.length ? TEX_SIZE[layer] : 4) * s;
-    this.uv.push((u + (o.uv?.[0] ?? 0)) / ts, (v + (o.uv?.[1] ?? 0)) / ts);
+    const k = i * 4;
+    N[k] = Math.round(w.x * 127);
+    N[k + 1] = Math.round(w.y * 127);
+    N[k + 2] = Math.round(w.z * 127);
+    const ts = (layer < TEX_SIZE.length ? TEX_SIZE[layer] : 4) * (o.scale ?? 1);
+    T[i * 2] = (u + (o.uv?.[0] ?? 0)) / ts;
+    T[i * 2 + 1] = (v + (o.uv?.[1] ?? 0)) / ts;
     const c = o.tint ?? WHITE;
-    this.col.push(c[0] * 127, c[1] * 127, c[2] * 127, 255);
-    this.dat.push(layer, ao * 255, (o.sway ?? 0) * 255, o.desen ?? (o.glow ?? 0) * 255);
-    return this.pos.length / 3 - 1;
+    C[k] = c[0] * 127;
+    C[k + 1] = c[1] * 127;
+    C[k + 2] = c[2] * 127;
+    C[k + 3] = 255;
+    D[k] = layer;
+    D[k + 1] = ao * 255;
+    D[k + 2] = (o.sway ?? 0) * 255;
+    D[k + 3] = o.desen ?? (o.glow ?? 0) * 255;
+    return i;
+  }
+  private widen() {
+    this.P = grow(this.P, 0);
+    this.N = grow(this.N, 0);
+    this.T = grow(this.T, 0);
+    this.C = grow(this.C, 0);
+    this.D = grow(this.D, 0);
   }
   tri(a: number, b: number, c: number) {
-    if (this.flip) this.idx.push(a, c, b);
-    else this.idx.push(a, b, c);
+    const i = this.ni;
+    if (i + 3 > this.I.length) this.I = grow(this.I, 0);
+    this.ni += 3;
+    this.I[i] = a;
+    this.I[i + 1] = this.flip ? c : b;
+    this.I[i + 2] = this.flip ? b : c;
   }
   /** a,b,c,d saat yönünün tersine (dışarıdan bakınca): sol-alt, sağ-alt, sağ-üst, sol-üst */
   quad(a: V3, b: V3, c: V3, d: V3, layer: number, o: FaceOpt = {}) {
@@ -228,6 +261,23 @@ export class MeshBuilder {
     this.lathe(cx, cz, [[r, y0], [r, y1]], n, layer, o);
     if (o.cap !== undefined) this.disc(cx, y1, cz, r, n, o.cap, o);
   }
+  /** Üç yüzlü sivri parça (biber, patlıcan, taç yaprağı): tabanı y'de, ucu y + h'de. Dört köşe, üç üçgen. */
+  spike(x: number, y: number, z: number, r: number, h: number, turn: number, layer: number, o: FaceOpt = {}) {
+    const b = this.count;
+    const up = Math.sign(h) * 0.25;
+    for (let k = 0; k < 3; k++) {
+      const a = turn + (k * Math.PI * 2) / 3;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      this.vert([x + c * r, y, z + s * r], [c, up, s], k * 0.05, 0, layer, o, 1);
+    }
+    this.vert([x, y + h, z], [0, Math.sign(h), 0], 0, 0.1, layer, o, 0.9);
+    for (let k = 0; k < 3; k++) {
+      const n = b + ((k + 1) % 3);
+      if (h > 0) this.tri(n, b + k, b + 3);
+      else this.tri(b + k, n, b + 3);
+    }
+  }
   disc(cx: number, y: number, cz: number, r: number, n: number, layer: number, o: FaceOpt = {}) {
     const c = this.vert([cx, y, cz], [0, 1, 0], cx, cz, layer, o, (o.ao as number) ?? 1);
     for (let k = 0; k <= n; k++) {
@@ -254,7 +304,7 @@ export class MeshBuilder {
   cloth(f: (u: number, v: number) => V3, nu: number, nv: number, w: number, h: number, o: FaceOpt, sway: (u: number, v: number) => number, thick = 0.006) {
     const E = 0.02;
     for (const sd of [1, -1]) {
-      const b = this.pos.length / 3;
+      const b = this.count;
       for (let j = 0; j <= nv; j++)
         for (let i = 0; i <= nu; i++) {
           const u = i / nu;
@@ -299,7 +349,7 @@ export class MeshBuilder {
       return Math.sign(t) * (1 - Math.pow(1 - Math.abs(t), 1.8));
     };
     for (const up of under ? [1, -1] : [1]) {
-      const b0 = this.pos.length / 3;
+      const b0 = this.count;
       for (let j = 0; j <= n; j++)
         for (let i = 0; i <= n; i++) {
           const a = g(i);
@@ -430,19 +480,34 @@ export class MeshBuilder {
     return cy;
   }
 
+  /** Örgüyü çıkarır ve kurucunun belleğini bırakır. */
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.nor, (v) => Math.round(v * 127)), 3, true));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
-    g.setAttribute('aCol', new THREE.BufferAttribute(Uint8Array.from(this.col, (v) => Math.min(255, Math.max(0, v))), 4, true));
-    g.setAttribute('aDat', new THREE.BufferAttribute(Uint8Array.from(this.dat, (v) => Math.min(255, Math.max(0, v))), 4, true));
-    const all = this.fine.length ? this.idx.concat(this.fine) : this.idx;
-    g.setIndex(this.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(all), 1) : new THREE.BufferAttribute(new Uint16Array(all), 1));
+    const n = this.count;
+    g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, n * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.N.slice(0, n * 4), 4, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.T.slice(0, n * 2), 2));
+    g.setAttribute('aCol', new THREE.BufferAttribute(this.C.slice(0, n * 4), 4, true));
+    g.setAttribute('aDat', new THREE.BufferAttribute(this.D.slice(0, n * 4), 4, true));
+    const all = n > 65535 ? new Uint32Array(this.ni + this.nf) : new Uint16Array(this.ni + this.nf);
+    all.set(this.I.subarray(0, this.ni));
+    all.set(this.F.subarray(0, this.nf), this.ni);
+    g.setIndex(new THREE.BufferAttribute(all, 1));
+    this.P = this.T = new Float32Array(0);
+    this.N = new Int8Array(0);
+    this.C = this.D = new Uint8ClampedArray(0);
+    this.I = this.F = new Uint32Array(0);
     g.computeBoundingSphere();
     g.computeBoundingBox();
     return g;
   }
+}
+
+/** Tipli diziyi en az iki katına ya da istenen boya büyütür. */
+function grow<A extends Float32Array | Int8Array | Uint8ClampedArray | Uint32Array>(a: A, need: number): A {
+  const b = new (a.constructor as new (n: number) => A)(Math.max(a.length * 2, need, 96));
+  b.set(a as never);
+  return b;
 }
 
 /** Aynı köşe belleğinden yalnız ana gövdeyi çizen örgü */

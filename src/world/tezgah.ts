@@ -23,7 +23,7 @@ function karpuz(mb: MeshBuilder, x: number, y: number, z: number, r: number, yaw
     const a = (j / seg) * Math.PI * 2 + roll;
     return [Math.cos(t), Math.sin(t) * Math.cos(a), Math.sin(t) * Math.sin(a)];
   };
-  const b = mb.pos.length / 3;
+  const b = mb.count;
   for (let i = 0; i <= rows; i++)
     for (let j = 0; j <= seg; j++) {
       const n = at(i, j);
@@ -64,19 +64,19 @@ function boru(mb: MeshBuilder, pts: V3[], r: number, tint: RGB) {
 }
 function ibrik(mb: MeshBuilder, x: number, z: number, y: number, s: number, yaw: number, tint: RGB) {
   mb.push(x, y, z, yaw, s, s, s);
-  mb.lathe(0, 0, [[0.075, 0], [0.08, 0.012], [0.05, 0.03], [0.105, 0.1], [0.115, 0.15], [0.09, 0.22], [0.036, 0.29], [0.033, 0.36], [0.052, 0.4], [0.046, 0.405], [0.02, 0.45], [0.012, 0.47], [0.02, 0.485], [0.002, 0.5]], 13, METAL, { tint });
+  mb.lathe(0, 0, [[0.075, 0], [0.08, 0.012], [0.05, 0.03], [0.105, 0.1], [0.115, 0.15], [0.09, 0.22], [0.036, 0.29], [0.033, 0.36], [0.052, 0.4], [0.046, 0.405], [0.02, 0.45], [0.012, 0.47], [0.02, 0.485], [0.002, 0.5]], 10, METAL, { tint });
   boru(mb, [[0.1, 0.13, 0], [0.17, 0.2, 0], [0.18, 0.3, 0], [0.225, 0.36, 0]], 0.014, tint);
   boru(mb, [[-0.045, 0.38, 0], [-0.13, 0.36, 0], [-0.165, 0.27, 0], [-0.13, 0.17, 0], [-0.1, 0.14, 0]], 0.011, tint);
   mb.pop();
 }
 function kazan(mb: MeshBuilder, x: number, z: number, y: number, r: number, tint: RGB) {
-  mb.lathe(x, z, [[r * 0.6, y], [r * 0.95, y + r * 0.35], [r, y + r * 0.75], [r * 0.93, y + r * 0.95], [r * 1.06, y + r], [r * 1.04, y + r * 1.03], [r * 0.9, y + r * 0.96], [r * 0.93, y + r * 0.7], [r * 0.5, y + r * 0.12], [0.004, y + r * 0.1]], 15, METAL, { tint });
+  mb.lathe(x, z, [[r * 0.6, y], [r * 0.95, y + r * 0.35], [r, y + r * 0.75], [r * 0.93, y + r * 0.95], [r * 1.06, y + r], [r * 1.04, y + r * 1.03], [r * 0.9, y + r * 0.96], [r * 0.93, y + r * 0.7], [r * 0.5, y + r * 0.12], [0.004, y + r * 0.1]], 12, METAL, { tint });
   for (const k of [-1, 1]) boru(mb, [[x + k * r * 0.98, y + r * 0.72, z - r * 0.22], [x + k * r * 1.2, y + r * 0.7, z - r * 0.12], [x + k * r * 1.2, y + r * 0.7, z + r * 0.12], [x + k * r * 0.98, y + r * 0.72, z + r * 0.22]], 0.012, tint);
 }
 /** Yaslanmış sini: ortası çukur, kenarı kıvrık */
 function sini(mb: MeshBuilder, x: number, y: number, z: number, r: number, tilt: number, tint: RGB) {
   mb.pushM(new THREE.Matrix4().makeRotationX(tilt).setPosition(x, y, z));
-  mb.lathe(0, 0, [[0.004, 0.012], [r * 0.3, 0.012], [r * 0.34, 0.018], [r * 0.38, 0.012], [r * 0.86, 0.012], [r * 0.95, 0.03], [r, 0.034], [r * 0.99, 0.024], [r * 0.9, 0], [0.004, 0]].reverse() as [number, number][], 20, METAL, { tint });
+  mb.lathe(0, 0, [[0.004, 0.012], [r * 0.34, 0.014], [r * 0.86, 0.012], [r * 0.95, 0.03], [r, 0.034], [r * 0.9, 0], [0.004, 0]].reverse() as [number, number][], 16, METAL, { tint });
   mb.pop();
 }
 /** Pirinç el terazisi */

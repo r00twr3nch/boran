@@ -16,6 +16,15 @@ import { CityWalls } from './walls';
 
 export type Tick = (f: number, label?: string) => Promise<void>;
 
+/** Ekran kartına yüklenen örgünün işlemcideki kopyasını bırakır: durağan yapılar 300 MB tutar. */
+function release(g: THREE.BufferGeometry) {
+  function drop(this: THREE.BufferAttribute) {
+    (this as { array: unknown }).array = null;
+  }
+  for (const a of [...Object.values(g.attributes), g.index]) (a as THREE.BufferAttribute | null)?.onUpload(drop);
+  return g;
+}
+
 /** Statik dünyanın tamamı: arazi, surlar, şehir, anıtlar. */
 export class World {
   readonly root = new THREE.Group();
@@ -73,8 +82,8 @@ export class World {
 
   /** Her katmanda görünen, gölge düşüren kalıcı yapı parçası. */
   addSolid(b: MeshBuilder, mat = this.stone) {
-    if (!b.idx.length) return null;
-    const m = new THREE.Mesh(b.geometry(), mat);
+    if (!b.tris) return null;
+    const m = new THREE.Mesh(release(b.geometry()), mat);
     m.userData.depth = this.depth;
     m.matrixAutoUpdate = false;
     m.layers.enable(LAYER.SHADOW_NEAR);
@@ -86,10 +95,11 @@ export class World {
     return m;
   }
   private addChunk(hi: MeshBuilder, lo: MeshBuilder, x: number, z: number) {
-    if (!hi.idx.length || !lo.idx.length) return;
-    const H = new THREE.Mesh(hi.geometry(), this.stone);
-    const L = new THREE.Mesh(lo.geometry(), this.stone);
-    const C = new THREE.Mesh(coreOf(H.geometry, hi.idx.length), this.stone);
+    if (!hi.tris || !lo.tris) return;
+    const core = hi.ni;
+    const H = new THREE.Mesh(release(hi.geometry()), this.stone);
+    const L = new THREE.Mesh(release(lo.geometry()), this.stone);
+    const C = new THREE.Mesh(coreOf(H.geometry, core), this.stone);
     H.matrixAutoUpdate = L.matrixAutoUpdate = C.matrixAutoUpdate = false;
     H.userData.depth = C.userData.depth = this.depth;
     H.layers.set(LAYER.MAIN);
