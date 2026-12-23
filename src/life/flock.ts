@@ -158,6 +158,7 @@ export class Flock {
           if(tn==4){ c*=0.75+0.35*step(0.5,fract(ch*5.0+sp*2.0)); c=mix(c,vec3(0.03,0.022,0.016),smoothstep(0.8,1.0,sp)); }
           if(!gl_FrontFacing) c=mix(c,tn==4?vec3(0.38,0.30,0.21):tn==5?c:vec3(0.38,0.40,0.42),tn==1||tn==3?0.0:0.6); }
         else { if(tn==0) c=mix(c,vec3(0.018),smoothstep(0.62,0.72,ch)); if(tn==4) c*=0.7+0.4*step(0.5,fract(ch*4.0)); if(tn==3) c=vec3(0.008,0.03,0.035); }
+        if(tn==5) roughnessFactor=0.96; // karga ve kırlangıç: eğik bakışta gök yansıması siyahı ağartmasın
         diffuseColor.rgb=c;`,
       translucency: 0.25,
     });

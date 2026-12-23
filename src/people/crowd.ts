@@ -6,7 +6,8 @@ import { LAYER, U } from '../render/shared';
 import { type Tube, attach } from '../render/tube';
 import type { World } from '../world/world';
 import { cityDist } from '../world/layout';
-import { KAFILE, kafileYeri } from '../life/yol';
+import { ARD } from '../life/cift';
+import { KAFILE, ciftYeri, kafileYeri } from '../life/yol';
 
 /** Uzaktan görülen yürüyen figürler: tek örgü, köşe gölgelendiricide adım. */
 function figure(woman: boolean) {
@@ -106,8 +107,8 @@ vec3 giysi(vec3 o, out float kv){
   if(o.y<0.1) return koyu;
   kv=0.8; return vB*(0.9+0.2*step(0.5,fract(a*7.0)));
 }`;
-/** sabit: yerinden ayrılmayan köylü; yolcu: köy yolunda kafileyle yürüyen */
-const enum Role { gezen, musteri, satici, sabit, yolcu }
+/** sabit: yerinden ayrılmayan köylü; yolcu: köy yolunda kafileyle yürüyen; ciftci: sabanın ardında */
+const enum Role { gezen, musteri, satici, sabit, yolcu, ciftci }
 interface Walker { x: number; y: number; z: number; yaw: number; v: number; v0: number; ph: number; s: number; w: boolean; stop: number; top: number[]; bot: number[]; hat: number[]; d: number; role: Role; stall: number; yaw0: number; cloak: boolean; wave: number; /** evine çekildi */ in: boolean; /** Kişiye özgü sıra: gece kimin dışarıda kalacağı */ h: number }
 /** Bir cinsiyetin bir ayrıntı kademesi: her karede görünenlerle baştan doldurulur. */
 interface Batch { m: THREE.InstancedMesh; T: THREE.InstancedBufferAttribute; B: THREE.InstancedBufferAttribute; H: THREE.InstancedBufferAttribute; W: THREE.InstancedBufferAttribute }
@@ -122,7 +123,8 @@ export class Crowd {
   constructor(private world: World, n: number) {
     const r = new Rng(301);
     const VP = 'attribute vec4 aCol; attribute vec4 aT; attribute vec3 aB; attribute vec3 aH; attribute vec3 aW; varying vec4 vC,vT; varying vec3 vB,vH,vO;';
-    const VX = `vC=aCol; vO=position; vT=aT; vB=aB; vH=aH; { float ph=aW.x, am=aW.y; float sd=sign(position.x+1e-4); if(aW.z>0.01&&aCol.y>0.5&&position.x>0.0){ float a=aW.z*(2.35+0.32*sin(uTime*8.5+ph)); float c=cos(a), s=sin(a); vec2 q=transformed.xy-vec2(0.2,1.35); transformed.xy=vec2(0.2,1.35)+vec2(q.x*c-q.y*s,q.x*s+q.y*c); }
+    const VX = `vC=aCol; vO=position; vT=aT; vB=aB; vH=aH; { float ph=aW.x, am=aW.y; float sd=sign(position.x+1e-4); if(aW.z<-0.01&&aCol.y>0.5){ float c=cos(aW.z), s=-sin(aW.z); vec2 q=vec2(transformed.y-1.35,transformed.z); transformed.yz=vec2(1.35+q.x*c+q.y*s,q.y*c-q.x*s); transformed.x-=sd*(1.35-position.y)*0.24; }
+      else if(aW.z>0.01&&aCol.y>0.5&&position.x>0.0){ float a=aW.z*(2.35+0.32*sin(uTime*8.5+ph)); float c=cos(a), s=sin(a); vec2 q=transformed.xy-vec2(0.2,1.35); transformed.xy=vec2(0.2,1.35)+vec2(q.x*c-q.y*s,q.x*s+q.y*c); }
       else if(position.y<0.95){ float k=(0.95-position.y); float sw=sin(ph+(sd>0.0?0.0:3.14159))*0.52*am; transformed.z+=sin(sw)*k*mix(1.0,0.45,aT.w); transformed.y+=(1.0-cos(sw))*k*0.6; } else if(aCol.y>0.5){ float k=1.36-position.y; transformed.z+=sin(ph+(sd>0.0?3.14159:0.0))*0.42*am*k; } transformed.y+=abs(cos(ph))*0.03*am; }`;
     const mat = applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.9 }), {
       key: 'crowd', vertexPars: VP, vertex: VX, fragPars: `varying vec4 vC,vT; varying vec3 vB,vH,vO; ${GIYSI}`,
@@ -154,12 +156,13 @@ export class Crowd {
     });
     // sur dışı: köylüler ve yolcular taşınmaz, uzaklaşınca yalnız çizilmez
     const ek = (x: number, z: number, yaw: number, w: boolean, s: number, role: Role, stall = -1, cloak = false) =>
-      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw, v: 0, v0: 1.1, ph: r.range(0, 6), s, w, stop: role === Role.yolcu ? 0 : 1e9, role, stall, yaw0: yaw, cloak, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
+      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw, v: 0, v0: 1.1, ph: r.range(0, 6), s, w, stop: role >= Role.yolcu ? 0 : 1e9, role, stall, yaw0: yaw, cloak, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
     for (const k of world.kirsal.people) ek(k.x, k.z, k.yaw, k.woman, k.s ?? r.range(0.93, 1.03), Role.sabit, -1, !!k.cloak);
     KAFILE.forEach((_, i) => {
       ek(0, 0, 0, i % 3 === 1, 1, Role.yolcu, i * 2);
       ek(0, 0, 0, i % 2 === 0, i % 2 ? 0.7 : 0.97, Role.yolcu, i * 2 + 1);
     });
+    world.kirsal.ciftler.forEach((_, i) => ek(0, 0, 0, false, 1.01, Role.ciftci, i));
     const tubes = [yuz(false), yuz(true), [{ p: [[0.46, 0.01, 0.29], [0.435, 1.0, 0.25], [0.41, 1.74, 0.21], [0.4, 1.8, 0.25], [0.4, 1.78, 0.29]], r: [0.017, 0.018, 0.02, 0.018, 0.014], c: [6, 0, 1, 0] }]];
     for (const k of [0, 1, 2]) {
       const cap = this.walkers.filter((q) => (k === 2 ? q.cloak : q.w === (k === 1))).length;
@@ -266,14 +269,16 @@ export class Crowd {
     this.hidden.clear();
     for (const w of this.walkers) if (Math.hypot(w.x - cam.x, w.y + 1.2 - cam.y, w.z - cam.z) < 5) this.hidden.add(w);
   }
-  private yer = { x: 0, z: 0, yaw: 0 };
+  private yer = { x: 0, z: 0, yaw: 0, donus: 0 };
+  /** Çiftçiler tarlada mı (Ciftler belirler) */
+  cift = false;
   update(dt: number, t: number, cam: THREE.Vector3, cine: boolean) {
     const kesme = this.last.distanceTo(cam) > 60;
     if (kesme) this.gather(cam);
     // gece ve fırtınada sokaklar tenhalaşır; değişim uzakta ya da kesmede olur
     const st = U.uWind.value.w;
     const kalan = st > 0.35 ? 0.12 : 1 - 0.62 * smooth(0.45, 0.8, U.uNight.value);
-    for (const w of this.walkers) if (kesme || w.d > 110) w.in = w.role === Role.yolcu || w.cloak ? kalan < 0.7 : w.role === Role.sabit ? kalan < 0.3 : w.h > kalan;
+    for (const w of this.walkers) if (kesme || w.d > 110) w.in = w.role === Role.ciftci ? !this.cift : w.role === Role.yolcu || w.cloak ? kalan < 0.7 : w.role === Role.sabit ? kalan < 0.3 : w.h > kalan;
     this.frameShot(cam, cine);
     this.last.copy(cam);
     // yön kararı her karede birkaç yürüyene bakılır
@@ -294,6 +299,19 @@ export class Crowd {
     }
     const fwd = this.view;
     for (const w of this.walkers) {
+      if (w.role === Role.ciftci) {
+        const c = this.world.kirsal.ciftler[w.stall];
+        const p = ciftYeri(c, t, ARD, 0, this.yer);
+        w.x = p.x;
+        w.z = p.z;
+        w.yaw = p.yaw;
+        w.y = this.world.terrain.height(p.x, p.z);
+        w.v = w.v0 = c.v;
+        w.ph += c.v * 4.6 * dt;
+        w.wave = -0.66;
+        w.d = Math.hypot(w.x - cam.x, w.y - cam.y, w.z - cam.z);
+        continue;
+      }
       if (w.role === Role.yolcu) {
         // kafilenin önündeki ve ardındaki; yer yalnız zamana bağlı
         const k = KAFILE[w.stall >> 1];

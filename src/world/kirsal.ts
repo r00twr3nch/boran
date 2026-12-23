@@ -8,7 +8,8 @@ import { c2, dizi, fener, kilim, laundry, minder, rope } from './dam';
 import { kaya } from './kelek';
 import { OTURAN, TUNEK, UST, kiyi } from './kiyi';
 import { PLACES, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
-import { type Field, cropOf, fields, parcel } from './parcel';
+import { type Field, CROP, cropOf, fields, parcel } from './parcel';
+import { type Cift, ciftYeri } from '../life/yol';
 import type { Terrain } from './terrain';
 import { BAKIR, boru, cuval, ibrik, karpuz, kazan, sini } from './tezgah';
 
@@ -20,7 +21,7 @@ const KIL: RGB = [0.46, 0.38, 0.33];
 /** Köyler: yer, ev sayısı, sokağın yönü */
 export const KOYLER: [number, number, number, number][] = [[PLACES.koy.x, PLACES.koy.z, 13, 0.25], [600, 1128, 9, -0.2], [-760, -150, 7, 0.1]];
 export interface Kisi { x: number; z: number; yaw: number; woman: boolean; walk?: number; s?: number; /** keçe kepenekli çoban */ cloak?: boolean }
-export type SuruTur = 'koyun' | 'keci' | 'manda' | 'esek' | 'kopek';
+export type SuruTur = 'koyun' | 'keci' | 'manda' | 'okuz' | 'esek' | 'kopek';
 export interface Otlak { tur: SuruTur; x: number; z: number; r: number; n: number }
 
 /**
@@ -34,6 +35,8 @@ export class Kirsal {
   readonly smokes: { x: number; y: number; z: number; s: number }[] = [];
   readonly people: Kisi[] = [];
   readonly herds: Otlak[] = [];
+  /** Sürülen evlekler */
+  readonly ciftler: Cift[] = [];
   /** Obanın ve bostanın ortası (hikâye ve denetim için) */
   oba = new THREE.Vector3();
   bostan = new THREE.Vector3();
@@ -74,6 +77,33 @@ export class Kirsal {
     for (const f of open) this.tarla(f);
     for (const e of F.edges) this.sinir(e);
     this.nehir();
+    for (const [x, z] of [[-64, 449], [469, 1170], [-3, -558]]) this.evlek(x, z);
+  }
+  /** Çift sürülecek yer: turu bütünüyle aynı sürülmüş tarlanın içinde, yoldan ve yapıdan uzak kalan en uzun evlek. */
+  private evlek(x: number, z: number) {
+    const at = { x: 0, z: 0, yaw: 0, donus: 0 };
+    for (const L of [74, 62, 50, 40, 32])
+      for (let k = 0; k < 420; k++) {
+        const a = k * 2.39996;
+        const q = Math.sqrt(k) * 5;
+        const [cx, cz] = [x + Math.cos(a) * q, z + Math.sin(a) * q];
+        const p = parcel(cx, cz, 150);
+        if (p.id >= CROP.surulu || p.edge < 8 || !this.plain(cx, cz, 0)) continue;
+        const c: Cift = { x: cx, z: cz, dx: p.dx, dz: p.dz, L, R: 6, s0: this.ciftler.length * 37, v: 0.82 };
+        const P = 2 * L + 2 * Math.PI * c.R;
+        let ok = true;
+        for (let i = 0; i < 28 && ok; i++)
+          for (const side of [-2.4, 2.4]) {
+            ciftYeri({ ...c, s0: 0 }, 0, (i / 28) * P, side, at);
+            const e = parcel(at.x, at.z, 150);
+            if (e.id !== p.id || e.edge < 5 || roadDist(at.x, at.z) < 6 || !this.free(at.x, at.z, 3) || Math.max(this.t.maskAt(at.x, at.z, 0), this.t.maskAt(at.x, at.z, 1)) > 0.05 || this.t.slope(at.x, at.z) > 0.12) ok = false;
+          }
+        if (!ok) continue;
+        this.ciftler.push(c);
+        this.t.evlek.value[this.ciftler.length - 1].set(cx * p.dx + cz * p.dz, -cx * p.dz + cz * p.dx, L / 2, c.R);
+        this.busy.push({ x: cx, z: cz, r: L / 2 + 6 });
+        return;
+      }
   }
 
   /** Kıyıda, sığda yatan bazalt öbekleri: su onların ardında köpürür. Kendi rastgele dizisi vardır. */

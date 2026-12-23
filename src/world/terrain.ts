@@ -82,6 +82,8 @@ export class Terrain {
   /** Yol alanı (r: ortadan işaretli uzaklık, g: yakınlık, b: yarı genişlik, a: sur dibi toprağı) */
   readonly road = new Uint8Array(NX * NZ * 4);
   readonly roadTex: THREE.DataTexture;
+  /** Yeni sürülen evlekler: tarlanın sürüm ekseninde orta (x, y), yarı boy, yarı en */
+  readonly evlek = { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1, 1)) };
 
   static async create(tick: (f: number) => Promise<void>) {
     const t = new Terrain();
@@ -201,7 +203,7 @@ export class Terrain {
   }
 
   build(tex: SurfaceTextures) {
-    const mat = terrainMaterial(tex, this.maskTex, this.roadTex);
+    const mat = terrainMaterial(tex, this.maskTex, this.roadTex, this.evlek);
     const S = 8;
     const CH = 48; // parça başına hücre
     const W = CH * S;
@@ -299,14 +301,14 @@ export class Terrain {
   }
 }
 
-function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.Texture) {
+function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.Texture, uEv: { value: THREE.Vector4[] }) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   const s = (i: number) => (1 / TEX_SIZE[i]).toFixed(5);
   return applyWorld(m, {
     key: 'terrain',
-    uniforms: { tA: { value: tex.albedo }, tN: { value: tex.normal }, tMask: { value: mask }, tYol: { value: road } },
+    uniforms: { tA: { value: tex.albedo }, tN: { value: tex.normal }, tMask: { value: mask }, tYol: { value: road }, uEv },
     fragPars: /* glsl */ `
-      uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; uniform sampler2D tMask; uniform sampler2D tYol;
+      uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; uniform sampler2D tMask; uniform sampler2D tYol; uniform vec4 uEv[3];
       ${GLSL_DETAIL}
       ${GLSL_PARCEL}
       vec3 gA; vec4 gN; float gW; float gH;
@@ -334,7 +336,7 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
         float open=(1.0-rock)*(1.0-grav)*(1.0-road)*(1.0-city);
         // Ova tarlaları: sürülmüş toprak, anız, nadas, yeni ekin
         vec4 pc=parcel(xz,150.0); vec4 pg=parcel(xz+37.0,34.0);
-        float dry=open*(1.0-hev);
+        float dry=open*(1.0-hev), taze=0.0;
         if(dry>0.012){
           float pid=pc.z, tone=fract(pid*13.0); mat2 rm=mat2(pc.x,-pc.y,pc.y,pc.x); vec2 ruv=rm*xz, rdx=rm*ddx, rdy=rm*ddy;
           float band=0.84+0.34*texture(uNoise,vec2(ruv.y*0.019+pid*7.0,ruv.x*0.0011)).r+0.10*(nz2.b-0.5);
@@ -342,6 +344,8 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
           float tasli=smoothstep(0.62,0.74,nz2.r+(nz.r-0.5)*0.35);
           float body=dry*(1.0-edge)*(1.0-tasli);
           float sur=step(pid,${CROP.surulu.toFixed(2)}), ekin=step(${CROP.nadas.toFixed(2)},pid), nad=step(${CROP.aniz.toFixed(2)},pid)*(1.0-ekin), an=1.0-sur-ekin-nad;
+          // öküzlerin yeni çevirdiği evlek: koyu, nemli toprak
+          for(int i=0;i<3;i++){ vec2 q=abs(ruv-uEv[i].xy); if(q.x<uEv[i].z+9.0&&q.y<uEv[i].w+1.0) taze=smoothstep(0.35,-0.25,q.y-uEv[i].w+(nzf.r-0.5)*0.5)*smoothstep(1.5,-1.5,q.x-uEv[i].z-sqrt(max(uEv[i].w*uEv[i].w-q.y*q.y,0.0))+(nzf.g-0.5)*4.0); }
           layF(${TEX.TARLA}.0,ruv*${s(TEX.TARLA)},mix(vec3(0.98,0.80,0.68),vec3(1.34,1.20,1.04),tone)*band,body*(sur+ekin*0.7),rdx*${s(TEX.TARLA)},rdy*${s(TEX.TARLA)},1.0,far);
           layF(${TEX.ANIZ}.0,ruv*${s(TEX.ANIZ)},mix(vec3(0.94,0.90,0.86),vec3(1.12,1.04,0.92),tone)*band,body*an,rdx*${s(TEX.ANIZ)},rdy*${s(TEX.ANIZ)},1.0,far);
           layF(${TEX.CIM}.0,ruv*${s(TEX.CIM)},vec3(0.86,1.12,0.80)*band,body*ekin*(0.45+0.55*smoothstep(0.2,0.7,0.5+0.5*sin(ruv.y*5.2))),rdx*${s(TEX.CIM)},rdy*${s(TEX.CIM)},0.8,far);
@@ -366,7 +370,7 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
         { float scr=(1.0-rock)*(1.0-city)*(1.0-road)*smoothstep(0.07,0.20,slope+(nz.r-0.5)*0.10); lay(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(0.92,0.84,0.74),scr*0.85,ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0); } // yamaç döküntüsü
         if(rock>0.012){ bool ax=abs(gn.x)>abs(gn.z); vec2 q=ax?wp.zy:wp.xy; vec4 rn=texture(uNoise,q*vec2(0.0075,0.013)); float bg=smoothstep(0.36,0.64,rn.r); float rw=rock*(1.0-city); vec3 rt=mix(vec3(0.92,0.92,0.98),vec3(1.24,1.10,0.94),rn.g);
           vec2 k1=q*${s(TEX.KAYA)}, k2=q*${s(TEX.KAYA)}*0.34+0.37; lay(${TEX.KAYA}.0,k1,rt,rw*mix(0.45,1.0,bg),dFdx(k1),dFdy(k1),1.0); lay(${TEX.KAYA}.0,k2,rt*0.96,rw*mix(1.0,0.40,bg),dFdx(k2),dFdy(k2),1.5); }
-        gW=max(gW,1e-4); gA/=gW; gN/=gW;
+        gW=max(gW,1e-4); gA/=gW; gN/=gW; gA*=mix(vec3(1.0),vec3(0.55,0.47,0.42),taze); gN.xy*=1.0+0.7*taze;
         float yk=yakinlik(dist); if(yk>0.004){ bool tas=city*(1.0-toz)>0.4||rock>0.5; float ds=tas?${(1 / DETAIL_SIZE[0]).toFixed(4)}:${(1 / DETAIL_SIZE[2]).toFixed(4)}; bool ax=abs(gn.x)>abs(gn.z); vec2 mq=rock>0.5?(ax?wp.zy:wp.xy):xz;
           vec4 dt=yakinDoku(tas?0.0:2.0,mq*ds,dFdx(mq)*ds,dFdy(mq)*ds); gA*=mix(1.0,dt.z,yk); gA=mix(gA,tas?gA*1.8+0.02:vec3(0.58,0.46,0.28),dt.w*yk*(tas?0.3:0.45)); gN.xy+=dt.xy*yk; }
         float macro=0.80+0.42*nz2.g*0.9+0.20*(nz.r-0.5); diffuseColor.rgb=gA*macro; roughnessFactor=clamp(gN.z,0.3,1.0); boranAO=mix(1.0,gN.w,0.8);

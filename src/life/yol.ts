@@ -50,3 +50,48 @@ export function kafileYeri(q: Kafile, t: number, ofs: number, side: number, out:
   const s = geri ? q.b - (m - L) + ofs : q.a + m - ofs;
   return yolda(q.yol, s, side, geri, out);
 }
+
+/**
+ * Çift süren öküzler. Tarlanın bir evleğini kapalı bir turla sürerler: gidiş, geniş dönüş, geliş, dönüş.
+ * Yer yalnız zamana bağlıdır; öküz, saban, çiftçi ve kargalar aynı işlevi değişik gecikmeyle okur.
+ */
+export interface Cift { x: number; z: number; /** Sürüm yönü (birim) */ dx: number; dz: number; /** Düz koşunun boyu, dönüş yarıçapı */ L: number; R: number; s0: number; v: number }
+export interface CiftYeri extends YolYeri { /** 0 düzde, 1 dönüşün ortasında */ donus: number }
+
+export function ciftYeri(c: Cift, t: number, ofs: number, side: number, out: CiftYeri): CiftYeri {
+  const P = 2 * c.L + 2 * Math.PI * c.R;
+  const s = (((c.v * t + c.s0 - ofs) % P) + P) % P;
+  const yay = Math.PI * c.R;
+  // u: sürüm boyunca, w: sağa doğru, a: yönün sürüm doğrultusuyla açısı
+  let u: number;
+  let w: number;
+  let a = 0;
+  out.donus = 0;
+  if (s < c.L) {
+    u = s - c.L / 2;
+    w = -c.R;
+  } else if (s < c.L + yay) {
+    a = (s - c.L) / c.R;
+    u = c.L / 2 + Math.sin(a) * c.R;
+    w = -Math.cos(a) * c.R;
+    out.donus = Math.sin(a);
+  } else if (s < 2 * c.L + yay) {
+    a = Math.PI;
+    u = c.L / 2 - (s - c.L - yay);
+    w = c.R;
+  } else {
+    const b = (s - 2 * c.L - yay) / c.R;
+    a = Math.PI + b;
+    u = -c.L / 2 - Math.sin(b) * c.R;
+    w = Math.cos(b) * c.R;
+    out.donus = Math.sin(b);
+  }
+  // sağ, gidiş yönünün saat yönündeki dikmesidir
+  const [hx, hz] = [Math.cos(a), Math.sin(a)];
+  u -= hz * side;
+  w += hx * side;
+  out.x = c.x + c.dx * u - c.dz * w;
+  out.z = c.z + c.dz * u + c.dx * w;
+  out.yaw = Math.atan2(c.dx * hx - c.dz * hz, c.dz * hx + c.dx * hz);
+  return out;
+}

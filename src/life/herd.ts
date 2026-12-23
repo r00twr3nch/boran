@@ -7,7 +7,8 @@ import { type Tube, attach } from '../render/tube';
 import type { Otlak, SuruTur } from '../world/kirsal';
 import { WATER_Y } from '../world/layout';
 import type { World } from '../world/world';
-import { KAFILE, kafileYeri } from './yol';
+import { ARA, ON } from './cift';
+import { KAFILE, ciftYeri, kafileYeri } from './yol';
 
 type C3 = [number, number, number];
 /** Örgü parçaları: 0 gövde, 1-4 ayaklar, 5…5.95 boyundan başa, 6…6.95 kuyruk */
@@ -148,6 +149,50 @@ const TUR: Record<SuruTur, Tarif> = {
     gap: 3.2,
     size: [0.94, 1.08],
   },
+  // yerli öküz: gerdanlı, yukarı kıvrık boynuzlu; çifte koşulur
+  okuz: {
+    f: (x, y, z) => {
+      const ax = Math.abs(x);
+      let d = smin(ellipsoid(x, y, z, 0, 0.9, -0.16, 0.34, 0.36, 0.74), ellipsoid(x, y, z, 0, 0.97, 0.36, 0.265, 0.37, 0.38), 0.18);
+      // sırt, cidago, sağrı
+      d = smin(d, limb(x, y, z, [0, 1.31, 0.3], [0, 1.2, -0.56], 0.07, 0.06), 0.11);
+      d = smin(d, limb(ax, y, z, [0.19, 1.1, -0.56], [0.1, 1.0, -0.86], 0.1, 0.07), 0.07);
+      d = smin(d, limb(ax, y, z, [0.17, 1.1, 0.34], [0.19, 0.76, 0.47], 0.1, 0.09), 0.08);
+      // boyun ve gerdan
+      d = smin(d, limb(x, y, z, [0, 1.07, 0.52], [0, 1.2, 0.94], 0.185, 0.12), 0.12);
+      d = smin(d, limb(x, y, z, [0, 0.74, 0.62], [0, 1.0, 0.98], 0.05, 0.035), 0.12);
+      // baş
+      d = smin(d, limb(x, y, z, [0, 1.27, 0.99], [0, 1.0, 1.34], 0.12, 0.072), 0.05);
+      d = smin(d, limb(ax, y, z, [0.165, 0.7, 0.4], [0.165, 0.05, 0.42], 0.1, 0.055), 0.07);
+      return smin(d, seg(ax, y, z, [[0.18, 0.78, -0.58], [0.18, 0.42, -0.7], [0.18, 0.05, -0.64]], [0.15, 0.062, 0.055]), 0.09);
+    },
+    min: [-0.46, -0.02, -1.0],
+    max: [0.46, 1.48, 1.5],
+    cell: 0.05,
+    far: 0.17,
+    col: (p) => {
+      if (p.y < 0.08) return [0.03, 0.026, 0.022];
+      if (p.z > 1.24) return p.z > 1.29 ? [0.035, 0.028, 0.025] : [0.42, 0.35, 0.26];
+      // omuz, sırt ve bacaklar koyu, karın açık
+      const k = smooth(0.95, 1.32, p.y) * 0.42 + smooth(0.55, 0.2, p.y) * 0.5 + smooth(0.75, 1.2, p.z) * 0.3 + smooth(0.45, 0.1, Math.abs(p.z - 0.45)) * 0.3;
+      return [lerp(0.34, 0.12, k), lerp(0.215, 0.07, k), lerp(0.115, 0.04, k)];
+    },
+    part: (p) => (p.z > 0.6 && p.y > 0.66 ? 5 + 0.95 * smooth(0.6, 0.96, p.z) : bacak(0.66)(p)),
+    uP: [0.66, 1.0, 0.56, 0.4],
+    uQ: [0.3, 0.3, 0.8],
+    ek: [
+      { p: [[0.055, 1.35, 0.97], [0.17, 1.4, 0.95], [0.255, 1.5, 0.97], [0.265, 1.59, 1.01], [0.225, 1.66, 1.04]], r: [0.036, 0.034, 0.028, 0.018, 0.005], c: [0.26, 0.21, 0.15, 5.95], two: true },
+      { p: [[0.1, 1.29, 0.95], [0.2, 1.27, 0.93], [0.29, 1.2, 0.93]], r: [0.02, 0.05, 0.012], c: [0.2, 0.14, 0.085, 5.95], two: true, flat: 0.32 },
+      { p: [[0.096, 1.215, 1.11], [0.107, 1.205, 1.13]], r: [0.018, 0.015], c: [0.004, 0.004, 0.004, 5.95], two: true },
+      { p: [[0, 1.1, -0.88], [0, 0.85, -0.97], [0, 0.58, -0.95], [0, 0.4, -0.93]], r: [0.03, 0.018, 0.034, 0.008], c: [0.11, 0.075, 0.05, 6.5] },
+    ],
+    tint: [[1, 1, 1], [0.4, 0.35, 0.34], [1.25, 1.27, 1.3], [0.62, 0.45, 0.34]],
+    v: 0.82,
+    run: 1.6,
+    step: 5.4,
+    gap: 2.4,
+    size: [0.98, 1.04],
+  },
   // semerli, heybeli eşek
   esek: {
     f: (x, y, z) => {
@@ -285,7 +330,7 @@ export class Herds {
     for (const o of w.kirsal.herds) add(o, o.tur, o.n);
     for (const tur of Object.keys(TUR) as SuruTur[]) {
       const q = TUR[tur];
-      const cap = this.herds.filter((s) => s.tur === tur).reduce((a, s) => a + s.a.length, 0) + (tur === 'esek' ? KAFILE.reduce((a, k) => a + k.esek, 0) : 0);
+      const cap = this.herds.filter((s) => s.tur === tur).reduce((a, s) => a + s.a.length, 0) + (tur === 'esek' ? KAFILE.reduce((a, k) => a + k.esek, 0) : tur === 'okuz' ? w.kirsal.ciftler.length * 2 : 0);
       if (!cap) continue;
       const hi = sdfMesh(q.f, q.min, q.max, q.cell, (p) => [...q.col(p), q.part(p)]);
       const uP = { value: new THREE.Vector4(...q.uP) };
@@ -333,7 +378,9 @@ export class Herds {
   private Y = new THREE.Vector3(0, 1, 0);
   private P = new THREE.Vector3();
   private S = new THREE.Vector3();
-  private at = { x: 0, z: 0, yaw: 0 };
+  private at = { x: 0, z: 0, yaw: 0, donus: 0 };
+  /** Çiftçiler tarlada mı (Ciftler belirler) */
+  cift = false;
   private last = new THREE.Vector3(1e9, 0, 0);
   private yolda = true;
 
@@ -372,6 +419,14 @@ export class Herds {
         const p = kafileYeri(k, t, 2.4 + j * 2.5, 0.1 + (j % 2) * 0.35, this.at);
         if (Math.hypot(p.x - cam.x, p.z - cam.z) > FAR) continue;
         this.put('esek', p.x, this.w.terrain.height(p.x, p.z), p.z, p.yaw, 1, TUR.esek.tint[(i + j) % 3], t * k.v * 6.4 + j * 2 + i, 1, 0.12, cam, cine);
+      }
+    });
+    if (this.cift) this.w.kirsal.ciftler.forEach((c, i) => {
+      if (Math.hypot(c.x - cam.x, c.z - cam.z) > FAR + 60) return;
+      for (const s of [-1, 1]) {
+        const p = ciftYeri(c, t, -(ON - 0.08), s * ARA, this.at);
+        const tint = TUR.okuz.tint[(i * 2 + (s > 0 ? 1 : 0)) % 4];
+        this.put('okuz', p.x, this.w.terrain.height(p.x, p.z) - 0.03, p.z, p.yaw, 1, tint, t * c.v * 5.4 + s * 1.3 + i, 1, 0.2 + 0.05 * Math.sin(t * 0.7 + s), cam, cine);
       }
     });
     for (const p of this.batches.values()) for (const b of p) if (b.m.count) b.m.instanceMatrix.needsUpdate = b.T.needsUpdate = b.W.needsUpdate = true;

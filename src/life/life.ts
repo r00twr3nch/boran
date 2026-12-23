@@ -3,6 +3,7 @@ import { Rng } from '../core/math';
 import type { Game, System } from '../game/game';
 import { Crowd } from '../people/crowd';
 import { PLACES } from '../world/layout';
+import { Ciftler } from './cift';
 import { Flock, TONE, type Boid } from './flock';
 import { Herds } from './herd';
 
@@ -13,6 +14,7 @@ export class Life implements System {
   readonly flock: Flock;
   readonly crowd: Crowd;
   readonly herds: Herds;
+  readonly ciftler: Ciftler;
   /** Hevsel'deki yabani sürüler (3. bölümde toplanır) */
   readonly wild: number[] = [];
   /** Öbeklerin asıl üyeleri; bölüm yeniden başlayınca geri dönebilsinler */
@@ -63,8 +65,11 @@ export class Life implements System {
     fly(V(335, -26, 985), V(70, 7, 40), 24, 17, 0.5, TONE.siyah, 0.75);
     // Hevsel'in yabanileri
     this.wild.push(fly(V(610, -18, 90), V(20, 3, 20), 14, 13, 0.6), fly(V(560, -16, -60), V(20, 3, 18), 14, 13, -0.6), fly(V(640, -14, 420), V(22, 3, 20), 14, 13, 0.55), fly(V(470, -12, 520), V(20, 3, 18), 14, 13, -0.5));
+    this.ciftler = new Ciftler(g, F);
   }
   update(dt: number, t: number) {
+    this.ciftler.update(dt, t, this.g.cam.position);
+    this.crowd.cift = this.herds.cift = this.ciftler.acik;
     const f = this.g.player.flight;
     const L = this.flock.leader;
     L.pos.copy(f.pos);
