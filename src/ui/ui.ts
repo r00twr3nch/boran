@@ -202,6 +202,7 @@ export class UI {
   // ------------------------------------------------------------------ sinema
   letterbox(on: boolean) {
     this.root.classList.toggle('sinema', on);
+    if (on) this.newsT = Math.min(this.newsT, 0.01);
   }
   say(who: T | null, t: T | null) {
     this.line.classList.toggle('gizli', !t);
@@ -485,7 +486,8 @@ export class UI {
         y /= s || 1;
       }
       const px = (x * 0.5 + 0.5) * W;
-      const py = (-y * 0.5 + 0.5) * H;
+      let py = (-y * 0.5 + 0.5) * H;
+      if (px < W * 0.36) py = Math.max(py, H * 0.24); // görev yazısının üstüne binmesin
       m.classList.toggle('kenar', edge);
       m.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
       m.style.opacity = String(clamp((d - 7) / 12, 0, 1));
