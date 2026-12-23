@@ -132,6 +132,22 @@ export class Game {
   get moodTarget() {
     return this.moodB;
   }
+  private kept: { a: Mood; b: Mood; t: number; dur: number } | null = null;
+  /** Geçici ışık denemesinden önce havayı, sürmekte olan geçişiyle birlikte saklar. */
+  keepMood() {
+    this.kept = { a: this.moodA, b: this.moodB, t: this.moodT, dur: this.moodDur };
+  }
+  restoreMood() {
+    if (!this.kept) return;
+    const { a, b, t, dur } = this.kept;
+    this.kept = null;
+    this.moodA = a;
+    this.moodB = b;
+    this.moodT = t;
+    this.moodDur = dur;
+    this.sky.apply(this.mood, 0, true);
+    this.pipe.cut();
+  }
   addGate(g: Gate) {
     this.gates.push(g);
     this.scene.add(g.root);
@@ -230,26 +246,41 @@ export class Game {
     this.fx.update(dt);
     this.storm.rate = g > 0.6 ? 1 : 0;
     this.storm.update(dt, this.cam.position, this.pipe.clouds, m.cloudBase);
+    this.surround(dt);
+    this.thread.update(f.pos, f.dir, this.time, dt, m.exposure);
+    const p = this.pipe.post;
+    const sp = f.perched ? 0 : smooth(24, 52, f.speed) * 0.85 + f.rush * 0.18 + (f.taklaT >= 0 ? 0.15 : 0);
+    p.speed = damp(p.speed, this.rig.cinematic ? 0 : sp, 5, dt);
+    p.focus = this.rig.focus;
+    p.aperture = this.rig.aperture;
+  }
+
+  /** Zaman durmuşken ışığı, ateşi ve havayı kameraya uydurur (fotoğraf modu). */
+  still() {
+    this.occlT = 0;
+    this.surround(0);
+    this.pipe.post.speed = 0;
+  }
+
+  /** Kameranın çevresi: ateş, yağmur ve toz, güneş parlaması, yüz ışığı. */
+  private surround(dt: number) {
+    const m = this.sky.mood;
     this.fires.update(this.cam.position, dt, m.exposure, this.time);
     const aboveClouds = smooth(m.cloudBase - 20, m.cloudBase + 60, this.cam.position.y);
     const rain = sat((m.storm - 0.35) / 0.65) * (1 - aboveClouds);
-    this.rainLens = damp(this.rainLens, rain * (this.rig.cinematic ? 0.4 : 1), 1.5, dt);
+    const lens = rain * (this.rig.cinematic ? 0.4 : 1);
+    this.rainLens = dt > 0 ? damp(this.rainLens, lens, 1.5, dt) : lens * 0.5;
     this.ambient.update(this.cam.position, dt, rain, (1 - rain) * (m.night > 0.5 ? 0.35 : 1));
-    this.thread.update(f.pos, f.dir, this.time, dt, m.exposure);
     this.occlT -= dt;
     if (this.occlT <= 0) {
       this.occlT = 0.07;
       this.occl = this.world.col.cast(this.cam.position, U.uSunDir.value, 420, 0) >= 419 ? 1 : 0;
     }
     const p = this.pipe.post;
-    p.flare = damp(p.flare, this.occl * (1 - m.storm), 9, dt);
+    p.flare = dt > 0 ? damp(p.flare, this.occl * (1 - m.storm), 9, dt) : this.occl * (1 - m.storm);
     p.rain = this.rainLens;
-    const sp = f.perched ? 0 : smooth(24, 52, f.speed) * 0.85 + f.rush * 0.18 + (f.taklaT >= 0 ? 0.15 : 0);
-    p.speed = damp(p.speed, this.rig.cinematic ? 0 : sp, 5, dt);
     const nt = m.night > 0.5;
     U.uFill.value.set(1, nt ? 0.7 : 0.94, nt ? 0.48 : 0.86).multiplyScalar((this.rig.fill * (nt ? 0.62 : 0.34)) / m.exposure);
-    p.focus = this.rig.focus;
-    p.aperture = this.rig.aperture;
   }
 
   private waterSeen() {

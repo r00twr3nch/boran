@@ -115,6 +115,36 @@ async function desktop() {
   s = await S(p);
   check('Esc molaya geçer', s.paused && s.panel, await text(p, '.pano h2'));
   await snap(p, 'mola');
+  // moladan deftere: harita ve notlar
+  await p.getByRole('button', { name: 'Defter' }).click();
+  await p.waitForTimeout(250);
+  await p.locator('.yerler button', { hasText: 'On Gözlü Köprü' }).click();
+  check('defter haritayla açılır', (await p.locator('.harita svg .yer-i').count()) === 18 && /Güney/.test(await text(p, '.yernotu')), await text(p, '.yernotu p'));
+  await snap(p, 'defter');
+  await k.press('Escape');
+  await p.waitForTimeout(250);
+  check('defterden molaya dönülür', (await text(p, '.pano h2')) === 'Mola');
+  // fotoğraf modu: dön, ışığı değiştir, çek, kapat
+  await p.getByRole('button', { name: 'Fotoğraf' }).click();
+  await p.waitForTimeout(300);
+  const y0 = await p.evaluate(() => B.a.photo.want.yaw);
+  await p.mouse.move(400, 120);
+  await p.mouse.down();
+  await p.mouse.move(470, 130, { steps: 4 });
+  await p.mouse.up();
+  await p.getByRole('button', { name: 'Gün batımı' }).click();
+  await p.waitForTimeout(300);
+  const ph = await p.evaluate(() => ({ dy: B.a.photo.want.yaw, el: B.g.sky.mood.sunEl, warm: B.MOODS.gunbatimi.sunEl }));
+  check('fotoğrafta sürükleme döndürür, ışık değişir', Math.abs(ph.dy - y0) > 0.1 && ph.el === ph.warm, `${(ph.dy - y0).toFixed(2)}`);
+  await p.evaluate(() => (B.a.photo.size = 320));
+  await p.getByRole('button', { name: 'Çek' }).click();
+  await p.locator('.baski img').waitFor({ timeout: 30000 }).then(() => check('fotoğraf çekilir', true), () => check('fotoğraf çekilir', false));
+  await k.press('Escape');
+  await p.waitForTimeout(200);
+  const still = await p.evaluate(() => B.a.photo.active);
+  await k.press('Escape');
+  await p.waitForTimeout(300);
+  check('Esc önce baskıyı, sonra modu kapatır', still && !(await p.evaluate(() => B.a.photo.active)) && (await text(p, '.pano h2')) === 'Mola' && (await p.evaluate(() => B.g.sky.mood.sunEl)) !== ph.warm);
   await k.press('Escape');
   await p.waitForTimeout(400);
   check('Esc uçuşa döner', !(await S(p)).paused);

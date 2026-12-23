@@ -27,6 +27,7 @@ export interface MenuActions {
   toMenu(): void;
   restart(): void;
   resume(): void;
+  photo(): void;
   chapters: { name: T; sub: T }[];
 }
 
@@ -357,6 +358,7 @@ export class UI {
     l.append(
       this.btn(M.resume, () => this.act.resume(), 'bas'),
       this.btn(M.book, () => this.openBook(again)),
+      this.btn(M.photo, () => { this.closePanel(); this.act.photo(); }),
       this.btn(M.controls, () => this.openControls(again)),
       this.btn(M.settings, () => this.openSettings(again)),
       this.btn(M.restart, () => { this.closePanel(); this.act.restart(); }),
@@ -432,6 +434,7 @@ export class UI {
     row(['Shift'], T('Kanatları topla, dal. Hızı sonra tırmanışa çevir', 'Fold the wings and dive. Trade the speed for height'));
     row(['F'], T('Takla', 'Tumble'));
     row(['E'], T('Yakındaki dama, dala, burca kon', 'Land on a nearby roof or tower'));
+    row(['C'], M.photo);
     row(['Esc'], M.pauseK);
     const pad = h('p', 'not', tr ? 'Oyun kolu: sol çubuk yön, A kanat, B dalış, Y takla, X kon. Telefonda ekranın sol yarısı yön çubuğudur.' : 'Gamepad: left stick steers, A flaps, B dives, Y tumbles, X lands. On a phone, the left half of the screen is the stick.');
     this.open(M.controls, back, w, pad);

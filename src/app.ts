@@ -8,6 +8,7 @@ import { Explorer } from './story/places';
 import { Stage } from './story/stage';
 import { Story } from './story/story';
 import { M, i18n, tx } from './ui/i18n';
+import { PhotoMode } from './ui/photo';
 import { Loader, UI } from './ui/ui';
 
 /** Oyunun kurulumu: yükleme, menü, mola ve olayların sese bağlanması. */
@@ -85,7 +86,15 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
       story.restart();
     },
     resume: () => setPause(false),
+    photo: () => shoot(),
   });
+  const photo = new PhotoMode(root, g, audio);
+  photo.onExit = () => ui.openPause();
+  const shoot = () => {
+    g.paused = true;
+    g.input.unlock();
+    photo.open();
+  };
   story = new Story(g, stage, ui, audio, save);
   const toMenu = () => {
     g.paused = false;
@@ -127,7 +136,11 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
   let landT = 0;
   g.onFrame = (dt) => {
     const i = g.input;
-    if (i.pause) {
+    if (photo.active) {
+      if (i.pause) photo.escape();
+      photo.update(dt);
+    } else if (i.photo && !ui.menuOpen && !g.paused) shoot();
+    else if (i.pause) {
       if (ui.menuOpen) ui.panelOpen && ui.escape();
       else if (g.paused) ui.escape();
       else setPause(true);
@@ -168,5 +181,5 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
   g.render();
   loader.done();
   ui.menu();
-  return { g, ui, audio, story, stage, save };
+  return { g, ui, audio, story, stage, save, photo };
 }

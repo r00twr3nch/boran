@@ -20,6 +20,7 @@ export const M = {
   chapters: T('Bölümler', 'Chapters'),
   free: T('Serbest uçuş', 'Free flight'),
   book: T('Defter', 'Notebook'),
+  photo: T('Fotoğraf', 'Photo mode'),
   bookFound: T('Deftere yazıldı', 'Added to the notebook'),
   bookHint: T('Yakınından geçtiğin yerler buraya yazılır.', 'Places you fly past are written down here.'),
   races: T('Yarışlar', 'Races'),

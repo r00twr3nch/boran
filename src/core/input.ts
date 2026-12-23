@@ -182,6 +182,9 @@ export class Input {
   get advance() {
     return this.hit('Space', 'Enter', 'KeyE', 'Mouse0', 'TouchTap', 'PadA');
   }
+  get photo() {
+    return this.enabled && this.hit('KeyC');
+  }
   get pause() {
     return this.hit('Escape', 'KeyP');
   }

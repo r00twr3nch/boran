@@ -171,6 +171,30 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
 .jenerik p { margin: 0.35em 0 0; font-size: 1.2em; max-width: 28em; }
 .jenerik .logo2 { width: min(20em, 60vw); }
 
+/* ---------------------------------------------------------------- fotoğraf */
+.fotolu > *:not(.foto) { visibility: hidden !important; }
+.fotolu::after { display: none; }
+.foto { inset: 0; pointer-events: auto; touch-action: none; cursor: grab; transition: opacity 0.2s; }
+.foto:active { cursor: grabbing; }
+.fotobar { position: absolute; left: 0; right: 0; bottom: 0; padding: 3.4em calc(3.2vw + var(--sag)) calc(1.3em + var(--alt)) calc(3.2vw + var(--sol)); background: linear-gradient(0deg, rgb(14 14 16 / 0.82), rgb(14 14 16 / 0)); pointer-events: none; }
+.fotobar > * { pointer-events: auto; }
+.nasil { margin: 0 0 0.5em; color: var(--kirec); text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); pointer-events: none; }
+.vakit { display: flex; gap: 0.15em; overflow-x: auto; scrollbar-width: none; }
+.vakit button { flex: none; padding: 0.42em 0.8em; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7); }
+.vakit button:hover { background: rgb(239 229 208 / 0.16); }
+.vakit button[aria-pressed='true'] { background: var(--kirec); color: var(--bazalt); font-weight: 700; text-shadow: none; }
+.alt3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em 1.6em; margin-top: 0.7em; cursor: default; }
+.ayar { display: grid; grid-template-columns: auto minmax(7em, 13em); align-items: center; gap: 0.9em; }
+.alt3 > button, .alt3 > a { padding: 0.45em 1.1em; font-weight: 700; color: var(--kirec); text-decoration: none; border: 1px solid rgb(239 229 208 / 0.5); }
+.alt3 > .cek { background: var(--kurdele); border-color: var(--kurdele); color: #fff; }
+.alt3 > button:hover, .alt3 > a:hover { background: var(--kirec); border-color: var(--kirec); color: var(--bazalt); }
+.fotobar .cek { margin-left: auto; }
+.baski { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; background: rgb(14 14 16 / 0.9); cursor: default; transition: opacity 0.25s, visibility 0.25s; user-select: auto; -webkit-user-select: auto; }
+.baski figure { margin: 0 0 0.9em; padding: 0.6em; background: var(--kirec); animation: baski 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.baski img { display: block; max-width: 84vw; max-height: 70vh; -webkit-touch-callout: default; }
+@keyframes baski { from { transform: translateY(2.4em); opacity: 0; } }
+.simsek::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0.85; }
+
 /* ---------------------------------------------------------------- dokunmatik */
 .dokun { inset: 0 var(--sag) calc(var(--alt) * 0.6) 0; }
 .dokun > * { position: absolute; }
@@ -202,6 +226,10 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
   .replik .soz { font-size: 1.3em; }
   .defter { gap: 1.6em; }
   .yazi { display: grid; }
+  .fotobar .nasil { display: none; }
+  .fotobar .alt3 { flex-wrap: nowrap; gap: 0.9em; }
+  .ayar { grid-template-columns: auto 7em; gap: 0.6em; }
+  .fotobar { padding-top: 2em; padding-bottom: 0.7em; }
   .yernotu { order: -1; margin: 0 0 0.6em; min-height: 6.4em; }
   .yernotu h3 { font-size: 1.4em; }
   .kita { font-size: 1.45em; }
