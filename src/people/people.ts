@@ -47,12 +47,16 @@ const LOOKS: Record<PersonId, Look> = {
 
 const mix3 = (a: C3, b: C3, t: number): C3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
+/** Kamera yönünden gelen reflektör: gölgede ve ateş başında yüzler okunur kalır. */
+const FILL = 'outgoingLight+=diffuseColor.rgb*uFill*(0.2+0.8*max(dot(normal,normalize(vec3(0.45,0.5,1.0))),0.0));';
+
 let clothMat: THREE.Material | null = null;
 let clothDepth: THREE.Material | null = null;
 /** Kumaş/deri malzemesi: köşe rengi + desen numarası (0 düz, 1 çiçekli, 2 çizgili, 3 işlemeli, 4 ten, 5 saç, 6 ahşap, 7 metal, 8 taş). */
 export function clothMaterial() {
   clothMat ??= applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.86 }), {
     key: 'cloth',
+    post: FILL,
     vertexPars: 'attribute vec4 aCol; varying vec4 vC; varying vec3 vO;',
     vertex: 'vC=aCol; vO=position;',
     fragPars: 'varying vec4 vC; varying vec3 vO;',
@@ -90,6 +94,7 @@ export function part(f: Sdf, min: number[], max: number[], cell: number, col: C3
 const eyeMat = () =>
   applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.12 }), {
     key: 'eye',
+    post: FILL,
     vertexPars: 'varying vec3 vO;',
     vertex: 'vO=normal;',
     fragPars: 'varying vec3 vO;',
@@ -121,6 +126,9 @@ export class Person {
   readonly hand: THREE.Group[] = [];
   readonly L: Look;
   act: Act = 'idle';
+  /** Mey: çalarken ağızda, konuşurken kucakta */
+  reed: { o: THREE.Object3D; up: { to: THREE.Object3D; p: number[] }; down: { to: THREE.Object3D; p: number[] } } | null = null;
+  private reedUp = true;
   talking = 0;
   look: THREE.Vector3 | null = null;
   private eyes: THREE.Mesh[] = [];
@@ -508,6 +516,10 @@ export class Person {
         fast = 18;
         break;
       case 'mey':
+        if (talk > 0.3) {
+          busy = false;
+          break;
+        }
         T.R.set(-0.025, 0.4, 0.27 + Math.sin(t * 5.1) * 0.004);
         T.L.set(0.03, 0.475, 0.225 + Math.sin(t * 6.3) * 0.004);
         T.eR.set(-1, -0.7, 0);
@@ -567,6 +579,17 @@ export class Person {
       T.R.lerp(V(-0.17 + g2 * 0.06, 0.25 + g1 * 0.07, 0.3), talk);
       T.L.lerp(V(0.19 + g1 * 0.03, 0.14 + g2 * 0.05, 0.27), talk * 0.7);
     }
+    if (this.reed) {
+      const up = this.act === 'mey' && talk <= 0.3;
+      if (up !== this.reedUp) {
+        this.reedUp = up;
+        const k = up ? this.reed.up : this.reed.down;
+        k.to.add(this.reed.o);
+        this.reed.o.position.set(k.p[0], k.p[1], k.p[2]);
+        this.reed.o.rotation.set(k.p[3], k.p[4], k.p[5]);
+      }
+      if (!up) T.L.set(0.1, 0.14, 0.3);
+    }
     T.headPitch += g1 * 0.05 * talk;
     T.headYaw += g2 * 0.06 * talk;
     const kf = 1 - Math.exp(-fast * dt);
@@ -581,12 +604,16 @@ export class Person {
     // baş: ilgilendiği şeye döner
     let hy = p.headYaw;
     let hp = p.headPitch - stoop * 0.8;
+    let gy = Math.sin(t * 0.7 + s) > 0.6 ? 0.18 : 0;
+    let gp = 0;
     if (this.look) {
       const w = this.neck.parent!.worldToLocal(this.look.clone()).sub(this.neck.position);
       const yaw = clamp(wrapPi(Math.atan2(w.x, w.z)), -1.15, 1.15);
       const pit = clamp(-Math.atan2(w.y - 0.1, Math.hypot(w.x, w.z)), -0.75, 0.6);
-      hy = yaw * 0.85 + p.headYaw * 0.2;
-      hp = pit * 0.85 + p.headPitch * 0.2;
+      hy = yaw * 0.72 + p.headYaw * 0.2;
+      hp = pit * 0.5 + p.headPitch * 0.2;
+      gy = clamp(yaw - this.hy, -0.5, 0.5);
+      gp = clamp(pit - this.hp, -0.4, 0.4);
     }
     this.hy = damp(this.hy, hy, 4.5, dt);
     this.hp = damp(this.hp, hp, 4.5, dt);
@@ -595,7 +622,11 @@ export class Person {
     this.blink -= dt;
     if (this.blink < -0.12) this.blink = 1.8 + ((Math.sin(t * 91 + s) + 1) / 2) * 3.6;
     const sh = this.blink < 0 ? 0.12 : 1;
-    for (const e of this.eyes) e.scale.y = damp(e.scale.y, sh, 40, dt);
+    for (const e of this.eyes) {
+      e.scale.y = damp(e.scale.y, sh, 40, dt);
+      e.rotation.y = damp(e.rotation.y, gy, 16, dt);
+      e.rotation.x = damp(e.rotation.x, gp, 16, dt);
+    }
   }
   /** İki kemikli ters kinematik: el hedefe, dirsek `pole` yönüne. */
   private reach(i: number, target: THREE.Vector3, pole: THREE.Vector3) {

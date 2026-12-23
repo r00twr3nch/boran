@@ -10,6 +10,8 @@ export interface CamPose {
   roll?: number;
   focus?: number;
   aperture?: number;
+  /** yüz dolgu ışığı 0..1 */
+  fill?: number;
 }
 /** Sinematik çekim: zaman (s) → kamera */
 export type Shot = (t: number, out: CamPose) => void;
@@ -39,6 +41,7 @@ export class CameraRig {
   private pose: CamPose = { p: new THREE.Vector3(), l: new THREE.Vector3(), fov: 45 };
   focus = 0;
   aperture = 0;
+  fill = 0;
   private t = 0;
   private q0 = new THREE.Quaternion();
   private q1 = new THREE.Quaternion();
@@ -125,12 +128,14 @@ export class CameraRig {
     let outFov = this.fov;
     this.focus = 0;
     this.aperture = 0;
+    this.fill = 0;
     if (this.w > 0 && this.shot) {
       this.shotT += dt;
       const o = this.pose;
       o.roll = 0;
       o.focus = 0;
       o.aperture = 0;
+      o.fill = 0;
       this.shot(this.shotT, o);
       const k = easeInOut(this.w);
       const h = 0.0016;
@@ -143,6 +148,7 @@ export class CameraRig {
       outFov = lerp(this.fov, o.fov, k);
       this.focus = o.focus ?? 0;
       this.aperture = (o.aperture ?? 0) * k;
+      this.fill = (o.fill ?? 0) * k;
     } else {
       this.shot = null;
       c.position.copy(pos);

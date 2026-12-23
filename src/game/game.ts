@@ -10,7 +10,7 @@ import { World } from '../world/world';
 import { RIVER_F, WATER_Y } from '../world/layout';
 import { Particles } from '../fx/particles';
 import { Ambient } from '../fx/ambient';
-import { Fires } from '../fx/fire';
+import { Fires, Lamps } from '../fx/fire';
 import { Storm } from '../fx/storm';
 import { Gate, Thread } from '../fx/gates';
 import { NO_STICK, type Stick } from '../bird/flight';
@@ -45,6 +45,8 @@ export class Game {
   timeScale = 1;
   paused = false;
   running = false;
+  private slowT = 0;
+  private slowK = 1;
   /** Menü ve sinematikte oyuncu girdisi kapalıdır. */
   control = false;
   /** Test/otomatik pilot: verilirse gerçek girdinin yerine geçer. */
@@ -96,6 +98,8 @@ export class Game {
     this.ambient = new Ambient(q.tier === 'low' ? 160 : 420, q.tier === 'low' ? 1400 : q.tier === 'medium' ? 3000 : 5200);
     this.fires = new Fires(140, q.tier === 'low' ? 1 : q.tier === 'ultra' ? 4 : 3);
     scene.add(this.player.bird.root, this.player.bird.ribbonMesh, ...this.player.trails.map((t) => t.strip.mesh), this.fx.mesh, this.ambient.root, this.fires.root, this.storm.root, this.thread.strip.mesh);
+    const lamps = [...this.world.city.lamps, ...this.world.marks.lamps].map((p) => new THREE.Vector3(p.x, p.y, p.z));
+    scene.add(new Lamps(lamps, this.fires.uE).mesh);
     await progress(0.86, 'kuslar');
     this.life = new Life(this);
     this.systems.push(this.life);
@@ -143,6 +147,12 @@ export class Game {
     this.player.trails.forEach((t) => t.reset());
   }
 
+  /** Vurgu anı: zaman kısa süre ağırlaşır. */
+  slowmo(k: number, sec: number) {
+    this.slowK = k;
+    this.slowT = sec;
+  }
+
   start() {
     this.running = true;
     this.last = performance.now();
@@ -178,6 +188,8 @@ export class Game {
   frame(dtReal: number) {
     this.input.update();
     this.onFrame(dtReal);
+    this.slowT -= dtReal;
+    this.timeScale = damp(this.timeScale, this.slowT > 0 ? this.slowK : 1, this.slowT > 0 ? 22 : 5, dtReal);
     const dt = this.paused ? 0 : dtReal * this.timeScale;
     if (dt > 0) this.simulate(dt);
     this.fade = this.fadeTarget > this.fade ? Math.min(this.fadeTarget, this.fade + dtReal * this.fadeRate) : Math.max(this.fadeTarget, this.fade - dtReal * this.fadeRate);
@@ -238,6 +250,8 @@ export class Game {
     p.rain = this.rainLens;
     const sp = f.perched ? 0 : smooth(24, 52, f.speed) * 0.85 + f.rush * 0.18 + (f.taklaT >= 0 ? 0.15 : 0);
     p.speed = damp(p.speed, this.rig.cinematic ? 0 : sp, 5, dt);
+    const nt = m.night > 0.5;
+    U.uFill.value.set(1, nt ? 0.7 : 0.94, nt ? 0.48 : 0.86).multiplyScalar((this.rig.fill * (nt ? 0.62 : 0.34)) / m.exposure);
     p.focus = this.rig.focus;
     p.aperture = this.rig.aperture;
   }

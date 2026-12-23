@@ -157,7 +157,7 @@ export function equip(p: Person) {
       put(p.spine, tray(), 0, 0.185, 0.36);
       break;
     case 'bekir':
-      put(p.neck, mey(), 0, 0.045, 0.105, 0.62, 0, 0);
+      p.reed = { o: put(p.neck, mey(), 0, 0.045, 0.105, 0.62, 0, 0), up: { to: p.neck, p: [0, 0.045, 0.105, 0.62, 0, 0] }, down: { to: p.spine, p: [0.17, 0.13, 0.33, 1.45, 0, 1.25] } };
       put(p.root, cushion([0.1, 0.16, 0.2]), 0, -0.12, 0.05);
       break;
     case 'mirza':
