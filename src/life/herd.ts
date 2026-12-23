@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Rng, clamp, damp, sat, smooth } from '../core/math';
+import { Rng, clamp, damp, lerp, noise2, sat, smooth } from '../core/math';
 import { applyWorld, depthMaterial } from '../render/materials';
 import { ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
 import { LAYER, U } from '../render/shared';
@@ -111,6 +111,11 @@ const TUR: Record<SuruTur, Tarif> = {
     f: (x, y, z) => {
       const ax = Math.abs(x);
       let d = smin(ellipsoid(x, y, z, 0, 0.92, -0.12, 0.45, 0.46, 0.92), ellipsoid(x, y, z, 0, 1.06, 0.52, 0.33, 0.42, 0.5), 0.22);
+      // sırt çıkıntısı, cidago, kalça kemikleri ve açlık çukuru
+      d = smin(d, limb(x, y, z, [0, 1.41, 0.46], [0, 1.31, -0.62], 0.095, 0.075), 0.13);
+      d = smin(d, limb(ax, y, z, [0.25, 1.2, -0.62], [0.13, 1.06, -0.99], 0.115, 0.085), 0.08);
+      d = smax(d, -ellipsoid(ax, y, z, 0.5, 1.14, -0.34, 0.17, 0.13, 0.17), 0.09);
+      d = smin(d, limb(ax, y, z, [0.22, 1.24, 0.5], [0.27, 0.86, 0.66], 0.13, 0.12), 0.1);
       d = smin(d, limb(x, y, z, [0, 1.12, 0.78], [0, 1.18, 1.16], 0.27, 0.18), 0.16);
       d = smin(d, limb(x, y, z, [0, 1.21, 1.2], [0, 0.96, 1.6], 0.165, 0.105), 0.06);
       d = smin(d, limb(ax, y, z, [0.22, 0.78, 0.56], [0.22, 0.06, 0.58], 0.13, 0.075), 0.08);
@@ -118,12 +123,18 @@ const TUR: Record<SuruTur, Tarif> = {
     },
     min: [-0.6, -0.02, -1.16],
     max: [0.6, 1.6, 1.78],
-    cell: 0.066,
+    cell: 0.056,
     far: 0.2,
-    col: (p) => (p.z > 1.5 ? [0.022, 0.02, 0.021] : [0.05, 0.044, 0.044]),
+    col: (p) => {
+      if (p.z > 1.5) return [0.022, 0.02, 0.021];
+      // sırtta ve böğürde kurumuş çamur
+      const n = noise2(p.x * 3.1 + p.z * 2.3 + 40, p.y * 2.7 - p.z * 1.7 + 40) * 0.65 + noise2(p.z * 7 + 9, p.y * 6 + p.x * 8 + 31) * 0.35;
+      const k = smooth(0.56, 0.76, n) * smooth(1.35, 1.0, p.z) * 0.55;
+      return [lerp(0.036, 0.15, k), lerp(0.031, 0.125, k), lerp(0.031, 0.098, k)];
+    },
     part: (p) => (p.z > 0.8 && p.y > 0.8 ? 5 + 0.95 * smooth(0.8, 1.2, p.z) : bacak(0.78)(p)),
     uP: [0.78, 1.12, 0.78, 0.36],
-    uQ: [0.12, 0.25, 0.5],
+    uQ: [0.34, 0.25, 0.7],
     ek: [
       { p: [[0.09, 1.32, 1.17], [0.3, 1.32, 1.05], [0.47, 1.37, 0.83], [0.5, 1.48, 0.62], [0.43, 1.57, 0.48]], r: [0.065, 0.06, 0.046, 0.026, 0.006], c: [0.07, 0.06, 0.05, 5.95], two: true, flat: 0.6 },
       { p: [[0.13, 1.24, 1.14], [0.27, 1.2, 1.13], [0.38, 1.1, 1.12]], r: [0.03, 0.065, 0.012], c: [0.045, 0.038, 0.037, 5.95], two: true, flat: 0.32 },

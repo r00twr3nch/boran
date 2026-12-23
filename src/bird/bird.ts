@@ -256,8 +256,8 @@ export class Bird {
         float out1=smoothstep(-0.1,0.25,u);
         if(ty<0.5){ c=mix(vec3(0.115,0.13,0.16),vec3(0.028,0.031,0.040),smoothstep(0.15,0.75,t)); c=mix(c,vec3(0.17,0.19,0.23),(1.0-out1)*0.35*(1.0-t)); }
         else if(ty<1.5){ c=vec3(0.165,0.19,0.235); c=mix(c,vec3(0.016,0.017,0.022),smoothstep(0.60,0.65,t)*(1.0-smoothstep(0.86,0.90,t))); c=mix(c,vec3(0.12,0.13,0.155),smoothstep(0.88,0.93,t)); }
-        else if(ty<2.5){ c=vec3(0.19,0.22,0.27); c=mix(c,vec3(0.016,0.017,0.022),smoothstep(0.70,0.75,t)*(1.0-smoothstep(0.93,0.97,t))*step(0.5,vF.z)); }
-        else if(ty<3.5){ c=vec3(0.18,0.208,0.255)*(0.86+0.2*t); }
+        else if(ty<2.5){ c=vec3(0.19,0.22,0.27); }
+        else if(ty<3.5){ c=vec3(0.18,0.208,0.255)*(0.86+0.2*t); if(ty<2.95) c=mix(c,vec3(0.016,0.017,0.022),smoothstep(0.66,0.72,t)*(1.0-smoothstep(0.93,0.98,t))*(1.0-smoothstep(0.48,0.62,vF.z))); }
         else { c=mix(vec3(0.125,0.142,0.178),vec3(0.015,0.016,0.021),smoothstep(0.74,0.80,t)); c=mix(c,vec3(0.085,0.092,0.11),smoothstep(0.955,0.98,t)); }
         if(uPica>1.5){ // kızıl şahin: üstü kahve, altı ak; uçlar ve bilek kara, kuyruk tarçın
           bool top=gl_FrontFacing; float bar=smoothstep(0.35,0.65,0.5+0.5*sin(t*44.0+vF.y*2.0));
@@ -292,8 +292,8 @@ export class Bird {
     for (const s of [1, -1]) {
       for (let k = 0; k < N_PRIM; k++) info.set([0, (k * 0.37) % 1, 0, s], i++ * 4);
       for (let k = 0; k < N_SEC; k++) info.set([1, (k * 0.61) % 1, 0, s], i++ * 4);
-      for (let k = 0; k < N_COV1; k++) info.set([2, (k * 0.47) % 1, k > 0 && k < 10 ? 1 : 0, s], i++ * 4);
-      for (let k = 0; k < N_COV2; k++) info.set([3, (k * 0.29) % 1, k / (N_COV2 - 1), s], i++ * 4);
+      for (let k = 0; k < N_COV1; k++) info.set([2, (k * 0.47) % 1, 0, s], i++ * 4);
+      for (let k = 0; k < N_COV2; k++) info.set([2.9, (k * 0.29) % 1, k / (N_COV2 - 1), s], i++ * 4); // ikinci şerit bu sırada
       for (let k = 0; k < N_COV3; k++) info.set([3, (k * 0.71) % 1, k / (N_COV3 - 1), s], i++ * 4);
     }
     for (let k = 0; k < N_TAIL; k++) info.set([4, (k * 0.43) % 1, 0, k < 6 ? -1 : 1], i++ * 4);
