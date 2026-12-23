@@ -3,6 +3,7 @@ import { Rng, damp, lerp, clamp } from '../core/math';
 import { applyWorld, depthMaterial } from '../render/materials';
 import { ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
 import { LAYER } from '../render/shared';
+import { thin } from '../render/simplify';
 import type { World } from '../world/world';
 import { cityDist } from '../world/layout';
 
@@ -34,12 +35,18 @@ function figure(woman: boolean) {
     return [slot, arm, 0, 0];
   });
 }
-interface Walker { x: number; y: number; z: number; yaw: number; v: number; v0: number; ph: number; s: number; w: boolean; stop: number }
+const enum Role { gezen, musteri, satici }
+interface Walker { x: number; y: number; z: number; yaw: number; v: number; v0: number; ph: number; s: number; w: boolean; stop: number; top: number[]; bot: number[]; hat: number[]; d: number; role: Role; stall: number }
+/** Bir cinsiyetin bir ayrıntı kademesi: her karede görünenlerle baştan doldurulur. */
+interface Batch { m: THREE.InstancedMesh; T: THREE.InstancedBufferAttribute; B: THREE.InstancedBufferAttribute; H: THREE.InstancedBufferAttribute; W: THREE.InstancedBufferAttribute }
+/** Bu uzaklıktan sonra seyrek örgü (m) */
+const NEAR = 26;
+const FAR = 230;
 
 export class Crowd {
   readonly meshes: THREE.InstancedMesh[] = [];
   readonly walkers: Walker[] = [];
-  private attr: THREE.InstancedBufferAttribute[][] = [];
+  private batches: Batch[][] = [];
   constructor(private world: World, n: number) {
     const r = new Rng(301);
     const VP = 'attribute vec4 aCol; attribute vec4 aT; attribute vec3 aB; attribute vec3 aH; attribute vec2 aW; varying vec4 vC; varying vec3 vT,vB,vH;';
@@ -58,30 +65,45 @@ export class Crowd {
       const x = r.range(-470, 420);
       const z = r.range(-380, 370);
       if (cityDist(x, z) < 8 || !this.free(x, z)) continue;
-      this.walkers.push({ x, y: world.terrain.height(x, z), z, yaw: r.range(0, 6.28), v: 0, v0: r.range(0.85, 1.45), ph: r.range(0, 6), s: r.chance(0.16) ? r.range(0.62, 0.75) : r.range(0.93, 1.04), w: r.chance(0.42), stop: r.chance(0.22) ? 1e9 : 0 });
+      const w = r.chance(0.42);
+      this.walkers.push({ x, y: world.terrain.height(x, z), z, yaw: r.range(0, 6.28), v: 0, v0: r.range(0.85, 1.45), ph: r.range(0, 6), s: r.chance(0.16) ? r.range(0.62, 0.75) : r.range(0.93, 1.04), w, stop: 0, role: Role.gezen, stall: -1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
     }
+    // üçte biri çarşıda durur: tezgâhın arkasında satıcı, önünde müşteri
+    this.walkers.forEach((w, i) => {
+      const k = i % 20;
+      if (k < 4) w.role = Role.satici;
+      else if (k < 8) w.role = Role.musteri;
+      else if (k === 8) w.stop = 1e9;
+      if (w.role) w.stop = 1e9;
+      if (w.role === Role.satici) w.s = Math.max(w.s, 0.95);
+    });
     for (const w of [false, true]) {
-      const list = this.walkers.filter((q) => q.w === w);
-      const g = figure(w);
-      const mk = (k: number, f: () => number[]) => {
-        const a = new THREE.InstancedBufferAttribute(new Float32Array(list.length * k), k);
-        list.forEach((_, i) => (a.array as Float32Array).set(f(), i * k));
-        return a;
-      };
-      g.setAttribute('aT', mk(4, () => [...r.pick(tops), w ? 1 : 0]));
-      g.setAttribute('aB', mk(3, () => r.pick(bots)));
-      g.setAttribute('aH', mk(3, () => r.pick(hats)));
-      const aw = mk(2, () => [0, 0]);
-      aw.setUsage(THREE.DynamicDrawUsage);
-      g.setAttribute('aW', aw);
-      const m = new THREE.InstancedMesh(g, mat, list.length);
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.userData.depth = dep;
-      m.userData.list = list;
-      m.frustumCulled = false;
-      m.layers.enable(LAYER.SHADOW_NEAR);
-      this.meshes.push(m);
-      this.attr.push([aw]);
+      const cap = this.walkers.filter((q) => q.w === w).length;
+      const hi = figure(w);
+      this.batches.push([hi, thin(hi, 0.085)].map((src) => {
+        const g = new THREE.BufferGeometry();
+        for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
+        g.setIndex(src.index);
+        const mk = (name: string, k: number) => {
+          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * k), k);
+          a.setUsage(THREE.DynamicDrawUsage);
+          g.setAttribute(name, a);
+          return a;
+        };
+        const T = mk('aT', 4);
+        const B = mk('aB', 3);
+        const H = mk('aH', 3);
+        const W = mk('aW', 2);
+        const m = new THREE.InstancedMesh(g, mat, cap);
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.userData.depth = dep;
+        m.count = 0;
+        m.frustumCulled = false;
+        m.layers.enable(LAYER.SHADOW_NEAR);
+        m.layers.enable(LAYER.SHADOW_MID);
+        this.meshes.push(m);
+        return { m, T, B, H, W };
+      }));
     }
   }
   private free(x: number, z: number) {
@@ -93,8 +115,49 @@ export class Crowd {
   private Q = new THREE.Quaternion();
   private Y = new THREE.Vector3(0, 1, 0);
   private i0 = 0;
+  private taken = new Set<number>();
+  /** Çarşıda boş bir tezgâh bulup yanına yerleştirir */
+  private atStall(w: Walker, cam: THREE.Vector3, near: number) {
+    const all = this.world.city.stalls;
+    if (w.stall >= 0 && w.role === Role.satici) this.taken.delete(w.stall);
+    w.stall = -1;
+    for (let i = 0; i < 14; i++) {
+      const k = (Math.random() * all.length) | 0;
+      const s = all[k];
+      const d = Math.hypot(s.x - cam.x, s.z - cam.z);
+      if (d < near || d > 150 || (w.role === Role.satici && this.taken.has(k))) continue;
+      const lx = (Math.random() - 0.5) * (w.role === Role.satici ? 0.8 : 2.3);
+      const lz = w.role === Role.satici ? -0.62 : 1.55 + Math.random() * 0.5;
+      const sn = Math.sin(s.yaw);
+      const cs = Math.cos(s.yaw);
+      w.x = s.x + cs * lx + sn * lz;
+      w.z = s.z - sn * lx + cs * lz;
+      w.y = this.world.terrain.height(w.x, w.z);
+      w.yaw = s.yaw + (w.role === Role.satici ? 0 : Math.PI) + (Math.random() - 0.5) * 0.7;
+      w.stall = k;
+      if (w.role === Role.satici) this.taken.add(k);
+      return true;
+    }
+    return false;
+  }
   /** Uzakta kalan yürüyenleri oyuncunun çevresindeki sokaklara taşır; böylece az kişiyle dolu sokaklar. */
   private recycle(w: Walker, cam: THREE.Vector3, near: number) {
+    if (w.role && this.atStall(w, cam, near)) return;
+    // gezenlerin yarısı da çarşı yolunda yürür
+    const all = this.world.city.stalls;
+    if (!w.role && Math.random() < 0.5)
+      for (let i = 0; i < 8; i++) {
+        const s = all[(Math.random() * all.length) | 0];
+        const d = Math.hypot(s.x - cam.x, s.z - cam.z);
+        const x = s.x + Math.sin(s.yaw) * 4 + (Math.random() - 0.5) * 5;
+        const z = s.z + Math.cos(s.yaw) * 4 + (Math.random() - 0.5) * 5;
+        if (d < near || d > 150 || !this.free(x, z)) continue;
+        w.x = x;
+        w.z = z;
+        w.y = this.world.terrain.height(x, z);
+        w.yaw = s.yaw + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+        return;
+      }
     for (let i = 0; i < 6; i++) {
       const a = Math.random() * 6.283;
       const d = near + Math.sqrt(Math.random()) * (150 - near);
@@ -109,7 +172,7 @@ export class Crowd {
   }
   /** Sahne kesmesinden sonra herkesi yeni yere dağıtır. */
   gather(cam: THREE.Vector3) {
-    for (const w of this.walkers) if (Math.hypot(w.x - cam.x, w.z - cam.z) > 150) this.recycle(w, cam, 5);
+    for (const w of this.walkers) if (Math.hypot(w.x - cam.x, w.z - cam.z) > 150 || (w.role && w.stall < 0)) this.recycle(w, cam, 5);
   }
   private last = new THREE.Vector3(1e9, 0, 0);
   update(dt: number, _t: number, cam: THREE.Vector3) {
@@ -130,25 +193,37 @@ export class Crowd {
         }
       } else w.yaw += Math.sin(w.ph * 0.13 + w.v0 * 40) * 0.05;
     }
-    this.meshes.forEach((m, mi) => {
-      const list = m.userData.list as Walker[];
-      const a = this.attr[mi][0];
-      list.forEach((w, i) => {
-        w.v = damp(w.v, w.stop > 0 ? 0 : w.v0, 3, dt);
-        const nx = w.x + Math.sin(w.yaw) * w.v * dt;
-        const nz = w.z + Math.cos(w.yaw) * w.v * dt;
-        if (w.stop <= 0 && this.free(nx, nz)) {
-          w.x = nx;
-          w.z = nz;
-        }
-        w.y = damp(w.y, this.world.terrain.height(w.x, w.z), 10, dt);
-        w.ph += w.v * dt * 4.6;
-        const far = Math.hypot(w.x - cam.x, w.z - cam.z) > 240;
-        this.M.compose(new THREE.Vector3(w.x, far ? -500 : w.y, w.z), this.Q.setFromAxisAngle(this.Y, w.yaw), new THREE.Vector3(w.s, w.s, w.s));
-        m.setMatrixAt(i, this.M);
-        a.setXY(i, w.ph, w.v / w.v0);
-      });
-      a.needsUpdate = m.instanceMatrix.needsUpdate = true;
-    });
+    const fwd = this.view;
+    for (const w of this.walkers) {
+      w.v = damp(w.v, w.stop > 0 ? 0 : w.v0, 3, dt);
+      const nx = w.x + Math.sin(w.yaw) * w.v * dt;
+      const nz = w.z + Math.cos(w.yaw) * w.v * dt;
+      if (w.stop <= 0 && this.free(nx, nz)) {
+        w.x = nx;
+        w.z = nz;
+      }
+      w.y = damp(w.y, this.world.terrain.height(w.x, w.z), 10, dt);
+      w.ph += (w.stop > 0 ? 1.7 : w.v * 4.6) * dt;
+      w.d = Math.hypot(w.x - cam.x, w.y - cam.y, w.z - cam.z);
+    }
+    for (const pair of this.batches) for (const b of pair) b.m.count = 0;
+    for (const w of this.walkers) {
+      if (w.d > FAR) continue;
+      // arkada ve uzakta kalanlar çizilmez (gölgesi de görüşe girmez)
+      if (w.d > 45 && (w.x - cam.x) * fwd.x + (w.y - cam.y) * fwd.y + (w.z - cam.z) * fwd.z < w.d * 0.2) continue;
+      const b = this.batches[w.w ? 1 : 0][w.d < NEAR ? 0 : 1];
+      const i = b.m.count++;
+      this.M.compose(this.P.set(w.x, w.y, w.z), this.Q.setFromAxisAngle(this.Y, w.yaw), this.S.setScalar(w.s));
+      b.m.setMatrixAt(i, this.M);
+      b.T.setXYZW(i, w.top[0], w.top[1], w.top[2], w.w ? 1 : 0);
+      b.B.setXYZ(i, w.bot[0], w.bot[1], w.bot[2]);
+      b.H.setXYZ(i, w.hat[0], w.hat[1], w.hat[2]);
+      b.W.setXY(i, w.ph, w.stop > 0 ? 0.07 : w.v / w.v0);
+    }
+    for (const pair of this.batches) for (const b of pair) if (b.m.count) b.m.instanceMatrix.needsUpdate = b.T.needsUpdate = b.B.needsUpdate = b.H.needsUpdate = b.W.needsUpdate = true;
   }
+  private P = new THREE.Vector3();
+  private S = new THREE.Vector3();
+  /** Kameranın baktığı yön (Life her karede günceller) */
+  readonly view = new THREE.Vector3(0, 0, -1);
 }

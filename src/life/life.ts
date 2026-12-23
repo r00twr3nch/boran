@@ -19,8 +19,8 @@ export class Life implements System {
     const w = g.world;
     const q = g.q;
     this.flock = new Flock(Math.max(700, q.flock), w.col);
-    this.crowd = new Crowd(w, q.tier === 'low' ? 60 : q.tier === 'medium' ? 110 : 170);
-    g.scene.add(this.flock.mesh, ...this.crowd.meshes);
+    this.crowd = new Crowd(w, { low: 90, medium: 160, high: 240, ultra: 320 }[q.tier]);
+    g.scene.add(this.flock.mesh, this.flock.far, ...this.crowd.meshes);
     w.casters.push(this.flock.mesh, ...this.crowd.meshes);
     const r = new Rng(616);
     const F = this.flock;
@@ -66,7 +66,9 @@ export class Life implements System {
     L.vel.copy(f.vel);
     L.yaw = f.yaw;
     L.active = !f.perched;
+    this.flock.eye.copy(this.g.cam.position);
     this.flock.update(dt, t);
+    this.g.cam.getWorldDirection(this.crowd.view);
     this.crowd.update(dt, t, this.g.cam.position);
   }
 }

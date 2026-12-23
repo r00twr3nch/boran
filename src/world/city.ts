@@ -22,6 +22,8 @@ export class City {
   chunks: Chunk[] = [];
   trees: TreeSpot[] = [];
   lamps: { x: number; y: number; z: number }[] = [];
+  /** Çarşı tezgâhları: satıcı arkasında, müşteri önünde durur */
+  stalls: { x: number; z: number; yaw: number }[] = [];
   roofs: Roof[] = [];
   lots: P2[][] = [];
   courts: { x: number; y: number; z: number; r: number }[] = [];
@@ -224,7 +226,7 @@ export class City {
         hi.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, street[i] ? 0.55 : 0.8);
         lo.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, 0.6);
         par(a, b, y, ph);
-        if (street[i]) this.facade(hi, a, b, base, y, i === main);
+        if (street[i]) hi.detail(() => this.facade(hi, a, b, base, y, i === main));
       }
       hi.poly(P, y, TEX.DAM, { tint: roofT, ao: 0.95 });
       lo.poly(P, y + 0.4, TEX.DAM, { tint: roofT, ao: 0.95 });
@@ -248,7 +250,7 @@ export class City {
       hi.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, street[i] ? 0.55 : 0.8);
       lo.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, 0.6);
       par(a, b, y, ph);
-      if (street[i]) this.facade(hi, a, b, base, y, i === main);
+      if (street[i]) hi.detail(() => this.facade(hi, a, b, base, y, i === main));
       for (let k = 0; k < W.length; k++) {
         const p = W[k];
         const q = W[(k + 1) % W.length];
@@ -260,7 +262,7 @@ export class City {
           hi.wall(q, p, base, y + 0.35, wallTex, { tint: [wt[0] * 1.05, wt[1] * 1.04, wt[2] * 1.02], uv: [0, base] }, base, 0.42);
           lo.wall(q, p, base, y + 0.35, wallTex, { tint: wt, uv: [0, base] }, base, 0.45);
           par(p, q, y, 0.35);
-          this.courtFacade(hi, p, q, base, y, i === main);
+          hi.detail(() => this.courtFacade(hi, p, q, base, y, i === main));
         } else {
           // yan kenar: komşu kanattan yüksekse görünen kısım
           const j = Math.min(dp, dq) < 0.02 && Math.hypot(p[0] - a[0], p[1] - a[1]) + Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(p[0] - b[0], p[1] - b[1]) + Math.hypot(q[0] - b[0], q[1] - b[1]) ? (i + n - 1) % n : (i + 1) % n;
@@ -436,11 +438,13 @@ export class City {
       mb.push(px, y, pz, ang + (rng.chance(0.3) ? Math.PI / 2 : 0) + rng.gauss() * 0.12);
       const r = rng.next();
       if (r < 0.2) this.taht(mb);
-      else if (r < 0.34) mb.quad([-1.1, 0.03, 0.75], [1.1, 0.03, 0.75], [1.1, 0.03, -0.75], [-1.1, 0.03, -0.75], TEX.KILIM, { tint: rng.pick([[1, 1, 1], [1.2, 0.9, 0.8], [0.8, 0.9, 1.2]] as RGB[]) });
+      else if (r < 0.34) mb.detail(() => mb.quad([-1.1, 0.03, 0.75], [1.1, 0.03, 0.75], [1.1, 0.03, -0.75], [-1.1, 0.03, -0.75], TEX.KILIM, { tint: rng.pick([[1, 1, 1], [1.2, 0.9, 0.8], [0.8, 0.9, 1.2]] as RGB[]) }));
       else if (r < 0.46) {
         // kurutulan biber/salça/bulgur
         const t: RGB = rng.pick([[1.35, 0.22, 0.12], [1.3, 0.3, 0.12], [1.5, 1.05, 0.5], [0.75, 0.2, 0.28]] as RGB[]);
-        for (let k = 0; k < 3; k++) mb.quad([-1.2 + k * 0.85, 0.04, 0.8], [-0.5 + k * 0.85, 0.04, 0.8], [-0.5 + k * 0.85, 0.04, -0.8], [-1.2 + k * 0.85, 0.04, -0.8], DUZ, { tint: t });
+        mb.detail(() => {
+          for (let k = 0; k < 3; k++) mb.quad([-1.2 + k * 0.85, 0.04, 0.8], [-0.5 + k * 0.85, 0.04, 0.8], [-0.5 + k * 0.85, 0.04, -0.8], [-1.2 + k * 0.85, 0.04, -0.8], DUZ, { tint: t });
+        });
       } else if (r < 0.58) {
         // loğ taşı
         mb.pushM(ROLL);
@@ -449,7 +453,7 @@ export class City {
       } else if (r < 0.72) {
         for (let k = 0; k < 3; k++) {
           const s2 = rng.range(0.7, 1.15);
-          mb.lathe(k * 0.75 - 0.7, rng.gauss() * 0.2, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2], [0.12 * s2, 0.88 * s2]], 10, DUZ, { tint: [1.12, 0.62, 0.38] });
+          mb.detail(() => mb.lathe(k * 0.75 - 0.7, rng.gauss() * 0.2, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2], [0.12 * s2, 0.88 * s2]], 10, DUZ, { tint: [1.12, 0.62, 0.38] }));
         }
       } else if (r < 0.8) this.loft(mb);
       mb.pop();
@@ -476,7 +480,9 @@ export class City {
     mb.quad([-1, 0, 0.65], [1, 0, 0.65], [1, 0.4, -0.6], [-1, 0.4, -0.6], TEX.AHSAP, { tint: [0.8, 0.75, 0.7] });
     mb.quad([1, -0.04, 0.65], [-1, -0.04, 0.65], [-1, 0.36, -0.6], [1, 0.36, -0.6], TEX.AHSAP, { tint: [0.6, 0.55, 0.5] });
     mb.pop();
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) mb.box(-0.52 + i * 0.52, 0.55 + j * 0.62, 0.48, 0.3, 0.36, 0.02, DUZ, { tint: [0.12, 0.1, 0.09] }, 's');
+    mb.detail(() => {
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) mb.box(-0.52 + i * 0.52, 0.55 + j * 0.62, 0.48, 0.3, 0.36, 0.02, DUZ, { tint: [0.12, 0.1, 0.09] }, 's');
+    });
     for (const x of [-0.75, 0.75]) for (const z of [-0.38, 0.38]) mb.box(x, 0, z, 0.08, 0.36, 0.08, TEX.AHSAP);
     mb.box(0, 0.46, 0.62, 1.7, 0.05, 0.32, TEX.AHSAP);
   }
@@ -521,6 +527,7 @@ export class City {
       const { hi, lo } = this.chunkAt(x, z);
       const y = this.t.height(x, z);
       const yaw = Math.abs(s) === 1 ? (s > 0 ? -Math.PI / 2 : Math.PI / 2) : s > 0 ? Math.PI : 0;
+      this.stalls.push({ x, z, yaw });
       hi.push(x, y, z, yaw);
       const c = c2(rng.pick(KUMAS));
       const e = c2(KUMAS[3]);
@@ -538,18 +545,20 @@ export class City {
       hi.box(0, 0, 0.2, w - 0.4, 0.8, 1.1, TEX.AHSAP);
       // tezgâh: karpuz, baharat, bakır
       const kind = rng.int(0, 3);
-      for (let i = 0; i < 5; i++)
-        for (let j = 0; j < 2; j++) {
-          const bx = -1.15 + i * 0.56;
-          const bz = 0 + j * 0.45;
-          if (kind === 0) {
-            hi.push(bx, 0.98, bz, rng.range(0, 6));
-            hi.lathe(0, 0, [[0.02, -0.2], [0.17, -0.14], [0.24, 0], [0.17, 0.14], [0.02, 0.2]], 9, DUZ, { tint: i % 2 ? [0.32, 0.62, 0.22] : [0.2, 0.42, 0.14] });
-            hi.pop();
-          } else if (kind === 1) hi.lathe(bx, bz, [[0.24, 0.8], [0.22, 0.86], [0.02, 1.12]], 10, DUZ, { tint: rng.pick([[1.4, 0.3, 0.1], [1.5, 0.9, 0.15], [0.7, 0.35, 0.15], [0.5, 0.6, 0.2], [1.2, 0.15, 0.15]] as RGB[]) });
-          else if (kind === 2) hi.lathe(bx, bz, [[0.12, 0.8], [0.22, 0.86], [0.2, 1.02], [0.1, 1.12], [0.14, 1.2]], 10, DUZ, { tint: [1.5, 0.82, 0.42] });
-          else hi.box(bx, 0.8, bz, 0.46, 0.1 + rng.next() * 0.22, 0.38, DUZ, { tint: c2(rng.pick(KUMAS)) });
-        }
+      hi.detail(() => {
+        for (let i = 0; i < 5; i++)
+          for (let j = 0; j < 2; j++) {
+            const bx = -1.15 + i * 0.56;
+            const bz = 0 + j * 0.45;
+            if (kind === 0) {
+              hi.push(bx, 0.98, bz, rng.range(0, 6));
+              hi.lathe(0, 0, [[0.02, -0.2], [0.17, -0.14], [0.24, 0], [0.17, 0.14], [0.02, 0.2]], 9, DUZ, { tint: i % 2 ? [0.32, 0.62, 0.22] : [0.2, 0.42, 0.14] });
+              hi.pop();
+            } else if (kind === 1) hi.lathe(bx, bz, [[0.24, 0.8], [0.22, 0.86], [0.02, 1.12]], 10, DUZ, { tint: rng.pick([[1.4, 0.3, 0.1], [1.5, 0.9, 0.15], [0.7, 0.35, 0.15], [0.5, 0.6, 0.2], [1.2, 0.15, 0.15]] as RGB[]) });
+            else if (kind === 2) hi.lathe(bx, bz, [[0.12, 0.8], [0.22, 0.86], [0.2, 1.02], [0.1, 1.12], [0.14, 1.2]], 10, DUZ, { tint: [1.5, 0.82, 0.42] });
+            else hi.box(bx, 0.8, bz, 0.46, 0.1 + rng.next() * 0.22, 0.38, DUZ, { tint: c2(rng.pick(KUMAS)) });
+          }
+      });
       hi.pop();
       lo.push(x, y, z, yaw);
       lo.quad([-w / 2, 2.25, 1.3], [w / 2, 2.25, 1.3], [w / 2, 2.95, -0.9], [-w / 2, 2.95, -0.9], DUZ, { tint: [(c[0] + e[0]) / 2, (c[1] + e[1]) / 2, (c[2] + e[2]) / 2] });
