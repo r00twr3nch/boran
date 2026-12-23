@@ -175,8 +175,17 @@ export class Crowd {
     for (const w of this.walkers) if (Math.hypot(w.x - cam.x, w.z - cam.z) > 150 || (w.role && w.stall < 0)) this.recycle(w, cam, 5);
   }
   private last = new THREE.Vector3(1e9, 0, 0);
-  update(dt: number, _t: number, cam: THREE.Vector3) {
+  /** Sahne kamerası kesildiğinde merceğin dibinde kalan yayalar o çekim boyunca gizlenir */
+  private hidden = new Set<Walker>();
+  private frameShot(cam: THREE.Vector3, cine: boolean) {
+    if (!cine) return this.hidden.clear();
+    if (this.last.distanceTo(cam) < 1.5) return;
+    this.hidden.clear();
+    for (const w of this.walkers) if (Math.hypot(w.x - cam.x, w.y + 1.2 - cam.y, w.z - cam.z) < 5) this.hidden.add(w);
+  }
+  update(dt: number, cam: THREE.Vector3, cine: boolean) {
     if (this.last.distanceTo(cam) > 60) this.gather(cam);
+    this.frameShot(cam, cine);
     this.last.copy(cam);
     // yön kararı her karede birkaç yürüyene bakılır
     const N = this.walkers.length;
@@ -208,7 +217,7 @@ export class Crowd {
     }
     for (const pair of this.batches) for (const b of pair) b.m.count = 0;
     for (const w of this.walkers) {
-      if (w.d > FAR) continue;
+      if (w.d > FAR || (cine && (w.d < 2.4 || this.hidden.has(w)))) continue;
       // arkada ve uzakta kalanlar çizilmez (gölgesi de görüşe girmez)
       if (w.d > 45 && (w.x - cam.x) * fwd.x + (w.y - cam.y) * fwd.y + (w.z - cam.z) * fwd.z < w.d * 0.2) continue;
       const b = this.batches[w.w ? 1 : 0][w.d < NEAR ? 0 : 1];

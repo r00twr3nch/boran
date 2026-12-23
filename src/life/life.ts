@@ -69,6 +69,6 @@ export class Life implements System {
     this.flock.eye.copy(this.g.cam.position);
     this.flock.update(dt, t);
     this.g.cam.getWorldDirection(this.crowd.view);
-    this.crowd.update(dt, t, this.g.cam.position);
+    this.crowd.update(dt, this.g.cam.position, this.g.rig.cinematic);
   }
 }
