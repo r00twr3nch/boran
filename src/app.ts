@@ -6,7 +6,7 @@ import { Game } from './game/game';
 import { CHAPTERS } from './story/script';
 import { Stage } from './story/stage';
 import { Story } from './story/story';
-import { M, T, i18n, tx } from './ui/i18n';
+import { M, i18n, tx } from './ui/i18n';
 import { Loader, UI } from './ui/ui';
 
 /** Oyunun kurulumu: yükleme, menü, mola ve olayların sese bağlanması. */
@@ -60,6 +60,12 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
   };
   const enter = () => {
     g.paused = false;
+    if (matchMedia('(pointer: coarse)').matches && g.input.device === 'touch') {
+      // telefonda tam ekran ve yatay tutuş; izin verilmeyen yerde sessizce geç
+      const el = document.documentElement;
+      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      void el.requestFullscreen?.({ navigationUI: 'hide' }).then(() => o.lock?.('landscape')).catch(() => {});
+    }
     if (g.input.device === 'keyboard') g.input.lock();
   };
   const ui: UI = new UI(root, g, audio, save, {
@@ -116,6 +122,7 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
 
   // --- konma ipucu, mola
   let landTip = false;
+  let landT = 0;
   g.onFrame = (dt) => {
     const i = g.input;
     if (i.pause) {
@@ -127,7 +134,14 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
       const at = p.findPerch();
       if (at) p.land(at);
     }
-    void landTip;
+    if ((landT -= dt) < 0) {
+      landT = 0.2;
+      const can = g.control && !g.paused && !p.flight.perched && p.flight.speed < 24 && !!p.findPerch();
+      ui.canLand = can;
+      const tip = can && story.mode === 'free';
+      if (tip !== landTip) ui.prompt(tip ? 'act' : null, M.land);
+      landTip = tip;
+    }
     ui.update(dt);
     audio.update(g, dt);
   };
@@ -154,4 +168,3 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
   ui.menu();
   return { g, ui, audio, story, stage, save };
 }
-export { T };

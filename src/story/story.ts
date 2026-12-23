@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import type { Audio } from '../audio/audio';
 import type { Save } from '../core/save';
 import type { Game, System } from '../game/game';
@@ -87,7 +86,10 @@ export class Story implements System {
     g.fadeTarget = 0;
     g.fadeRate = 0.6;
     const views = [
-      glide([486, 26, 486], [430, 22, 440], [214, 6, 318], [170, 12, 300], 24, 46, 42),
+      // güneş, çan kulesi ve Dört Ayaklı Minare sağda; yazılar solda kalır
+      glide([4, 19, 84], [38, 15.5, 90], [118, 13, 62], [140, 14, 68], 24, 44, 40),
+      // Keçi Burcu'ndan Hevsel ve Dicle'ye
+      glide([146, 23, 378], [160, 21, 370], [560, -22, 330], [560, -20, 350], 24, 52, 48),
       glide([228, 13, 236], [236, 12, 222], [150, 12, 90], [128, 13, 88], 22, 44, 40),
       glide([255, -39, 1035], [285, -37, 1028], [345, -39, 975], [355, -40, 975], 22, 46, 44),
       glide([640, -14, 210], [610, -17, 160], [470, 2, -20], [440, 6, -40], 22, 50, 46),
@@ -175,4 +177,3 @@ export class Story implements System {
     else void this.play(this.index);
   }
 }
-void THREE;

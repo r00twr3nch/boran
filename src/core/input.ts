@@ -16,10 +16,16 @@ export class Input {
   invertY = false;
   enabled = true;
   locked = false;
+  /** Fare kilidi verilmeyen çerçevelerde imlecin ekrandaki yeri çubuk yerine geçer. */
+  free = false;
+  private everLocked = false;
+  private lastTouch = -1e9;
+  private cursor = { x: 0, y: 0 };
 
   private keys = new Set<string>();
   private pressed = new Set<string>();
   private padPrev: boolean[] = [];
+  private padStep = '';
   private accX = 0;
   private accY = 0;
   private touchStick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
@@ -30,19 +36,34 @@ export class Input {
 
   constructor(private el: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if (e.repeat) {
-        if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
-        return;
-      }
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+      // Menüde Tab, boşluk ve sürgü okları tarayıcıya kalır; oyunda sayfa kaymasın
+      const at = (e.target as HTMLElement | null)?.closest?.('button, input');
+      const vert = e.code === 'ArrowUp' || e.code === 'ArrowDown';
+      if (at ? vert : vert || ['Space', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+      if (e.repeat) return;
       this.keys.add(e.code);
       this.pressed.add(e.code);
       this.setDevice('keyboard');
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    // Aygıtı ilk dokunuş belirler: o dokunuş çoğu zaman tuvale değil bir menü düğmesine gelir
+    addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'touch') this.lastTouch = performance.now();
+        this.setDevice(e.pointerType === 'touch' ? 'touch' : 'keyboard');
+      },
+      true,
+    );
     addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
+      if (this.ghost) return;
+      this.cursor.x = (e.clientX / innerWidth) * 2 - 1;
+      this.cursor.y = (e.clientY / innerHeight) * 2 - 1;
+      if (!this.locked) {
+        if (this.free) this.setDevice('keyboard');
+        return;
+      }
       // Bazı tarayıcılar kilit başında tek karelik dev sıçramalar üretir.
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
       this.accX += e.movementX * 0.0021;
@@ -50,18 +71,32 @@ export class Input {
       this.setDevice('keyboard');
     });
     addEventListener('mousedown', (e) => {
-      if (!this.locked) return;
+      if (this.ghost) return;
+      if (!this.locked && !(this.free && e.target === el)) return;
       this.keys.add(`Mouse${e.button}`);
       this.pressed.add(`Mouse${e.button}`);
     });
     addEventListener('mouseup', (e) => this.keys.delete(`Mouse${e.button}`));
-    addEventListener('contextmenu', (e) => this.locked && e.preventDefault());
+    addEventListener('contextmenu', (e) => (this.locked || this.free) && e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
       this.locked = document.pointerLockElement === this.el;
+      if (this.locked) {
+        this.everLocked = true;
+        this.free = false;
+      }
       if (was && !this.locked) this.onUnlock();
     });
+    document.addEventListener('pointerlockerror', () => this.refused());
     this.bindTouch();
+  }
+  /** Tarayıcının dokunuştan sonra ürettiği sahte fare olayı mı? */
+  private get ghost() {
+    return performance.now() - this.lastTouch < 900;
+  }
+  private refused() {
+    // Esc'ten hemen sonraki geçici ret sayılmaz; hiç kilitlenemediyse imleçle uçulur
+    if (!this.everLocked) this.free = true;
   }
 
   private setDevice(d: Input['device']) {
@@ -74,9 +109,9 @@ export class Input {
     if (this.device === 'touch') return;
     try {
       const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined;
-      p?.catch?.(() => {});
+      p?.catch?.(() => this.refused());
     } catch {
-      /* korumalı çerçevelerde reddedilebilir; klavye yine çalışır */
+      this.refused();
     }
   }
   unlock() {
@@ -156,8 +191,16 @@ export class Input {
     let pitch = 0;
     if (this.held('KeyA', 'ArrowLeft')) turn -= 1;
     if (this.held('KeyD', 'ArrowRight')) turn += 1;
-    if (this.held('KeyW', 'ArrowUp')) pitch -= 1; // uçak düzeni: ileri = burun aşağı
-    if (this.held('KeyS', 'ArrowDown')) pitch += 1;
+    if (this.held('KeyW', 'ArrowUp')) pitch += 1; // yukarı bas, yukarı uç; uçak düzeni ayarlardan
+    if (this.held('KeyS', 'ArrowDown')) pitch -= 1;
+    if (this.free && this.device === 'keyboard') {
+      const bend = (v: number) => {
+        const a = clamp((Math.abs(v) - 0.08) / 0.72, 0, 1);
+        return Math.sign(v) * a * (0.45 + 0.55 * a);
+      };
+      turn += bend(this.cursor.x);
+      pitch -= bend(this.cursor.y);
+    }
     let flap = this.held('Space', 'Mouse0');
     let dive = this.held('ShiftLeft', 'ShiftRight', 'Mouse2');
     this.lookX = this.accX * this.sensitivity;
@@ -168,7 +211,7 @@ export class Input {
     if (st.id >= 0) {
       const r = Math.min(innerWidth, innerHeight) * 0.13;
       turn += clamp((st.x - st.x0) / r, -1, 1);
-      pitch += clamp((st.y - st.y0) / r, -1, 1);
+      pitch -= clamp((st.y - st.y0) / r, -1, 1);
     }
     flap ||= this.touchFlap;
     dive ||= this.touchDive;
@@ -180,7 +223,7 @@ export class Input {
       const ax = dz(pad.axes[0] ?? 0);
       const ay = dz(pad.axes[1] ?? 0);
       turn += ax;
-      pitch += ay;
+      pitch -= ay;
       const b = pad.buttons.map((x) => x.pressed);
       flap ||= !!b[0] || (pad.buttons[7]?.value ?? 0) > 0.3;
       dive ||= !!b[1] || (pad.buttons[6]?.value ?? 0) > 0.3;
@@ -188,6 +231,15 @@ export class Input {
         if (b[i] && !this.padPrev[i]) this.pressed.add(k);
       };
       edge(0, 'PadA');
+      edge(1, 'PadB');
+      edge(12, 'PadUp');
+      edge(13, 'PadDown');
+      edge(14, 'PadLeft');
+      edge(15, 'PadRight');
+      // sol çubuk menüde ok tuşu gibi: her itişte bir adım
+      const step = Math.abs(ay) > 0.55 ? (ay < 0 ? 'PadUp' : 'PadDown') : Math.abs(ax) > 0.55 ? (ax < 0 ? 'PadLeft' : 'PadRight') : '';
+      if (step && step !== this.padStep) this.pressed.add(step);
+      this.padStep = step;
       edge(2, 'KeyE');
       edge(3, 'KeyF');
       edge(9, 'Escape');
