@@ -162,6 +162,22 @@ export class Terrain {
     this.roadTex = mk(this.road, THREE.RGBAFormat, THREE.UnsignedByteType);
   }
 
+  private readonly dosemeler: { x: number; z: number; c: number; s: number; hx: number; hz: number; y: number }[] = [];
+  /** Araziden biraz yüksek taş döşeme (meydan, avlu): merkez, yarı genişlikler, yön, yüzey yüksekliği */
+  doseme(x: number, z: number, hx: number, hz: number, yaw: number, y: number) {
+    this.dosemeler.push({ x, z, hx, hz, y, c: Math.cos(yaw), s: Math.sin(yaw) });
+  }
+  /** Ayağın bastığı yükseklik: arazi ya da üstüne serilmiş döşeme */
+  floor(x: number, z: number): number {
+    let h = this.height(x, z);
+    for (const d of this.dosemeler) {
+      const dx = x - d.x;
+      const dz = z - d.z;
+      if (d.y > h && Math.abs(dx * d.c - dz * d.s) <= d.hx && Math.abs(dx * d.s + dz * d.c) <= d.hz) h = d.y;
+    }
+    return h;
+  }
+
   height(x: number, z: number): number {
     const fx = (x - REGION.x0) / REGION.step;
     const fz = (z - REGION.z0) / REGION.step;

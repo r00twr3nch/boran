@@ -87,7 +87,7 @@ export class Collision {
   }
   /** Nokta altındaki ilk zemin/çatı yüksekliği (ilkeller dahil, y'den aşağı doğru). */
   floorAt(x: number, y: number, z: number) {
-    let h = Math.max(this.terrain.height(x, z), this.waterY);
+    let h = Math.max(this.terrain.floor(x, z), this.waterY);
     const r = this.roofAt(x, z);
     if (r > h) h = r;
     const c = this.cells.get(this.key(x, z));
@@ -110,7 +110,7 @@ export class Collision {
   }
   /** Katı mı? (kamera ve sürü kaçınması için ucuz test) */
   solid(x: number, y: number, z: number, pad = 0) {
-    if (y < this.terrain.height(x, z) + pad) return true;
+    if (y < this.terrain.floor(x, z) + pad) return true;
     if (y < this.roofAt(x, z) + pad) return true;
     const c = this.cells.get(this.key(x, z));
     if (c) for (const p of c) if (this.primDist(p, x, y, z, null) < pad) return true;
@@ -186,7 +186,7 @@ export class Collision {
   /** Küre testi: en derin temas. Yoksa null. */
   test(p: THREE.Vector3, r: number, out: Hit): Hit | null {
     let best = 0;
-    const g = this.terrain.height(p.x, p.z);
+    const g = this.terrain.floor(p.x, p.z);
     if (p.y - r < g) {
       best = g - (p.y - r);
       out.kind = 'ground';

@@ -141,7 +141,7 @@ export class Crowd {
       const z = r.range(-380, 370);
       if (cityDist(x, z) < 8 || !this.free(x, z)) continue;
       const w = r.chance(0.42);
-      this.walkers.push({ x, y: world.terrain.height(x, z), z, yaw: r.range(0, 6.28), v: 0, v0: r.range(0.85, 1.45), ph: r.range(0, 6), s: r.chance(0.16) ? r.range(0.62, 0.75) : r.range(0.93, 1.04), w, stop: 0, role: Role.gezen, stall: -1, yaw0: 0, cloak: false, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
+      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw: r.range(0, 6.28), v: 0, v0: r.range(0.85, 1.45), ph: r.range(0, 6), s: r.chance(0.16) ? r.range(0.62, 0.75) : r.range(0.93, 1.04), w, stop: 0, role: Role.gezen, stall: -1, yaw0: 0, cloak: false, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
     }
     // üçte biri çarşıda durur: tezgâhın arkasında satıcı, önünde müşteri
     this.walkers.forEach((w, i) => {
@@ -154,7 +154,7 @@ export class Crowd {
     });
     // sur dışı: köylüler ve yolcular taşınmaz, uzaklaşınca yalnız çizilmez
     const ek = (x: number, z: number, yaw: number, w: boolean, s: number, role: Role, stall = -1, cloak = false) =>
-      this.walkers.push({ x, y: world.terrain.height(x, z), z, yaw, v: 0, v0: 1.1, ph: r.range(0, 6), s, w, stop: role === Role.yolcu ? 0 : 1e9, role, stall, yaw0: yaw, cloak, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
+      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw, v: 0, v0: 1.1, ph: r.range(0, 6), s, w, stop: role === Role.yolcu ? 0 : 1e9, role, stall, yaw0: yaw, cloak, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
     for (const k of world.kirsal.people) ek(k.x, k.z, k.yaw, k.woman, k.s ?? r.range(0.93, 1.03), Role.sabit, -1, !!k.cloak);
     KAFILE.forEach((_, i) => {
       ek(0, 0, 0, i % 3 === 1, 1, Role.yolcu, i * 2);
@@ -191,7 +191,7 @@ export class Crowd {
   }
   private free(x: number, z: number) {
     const w = this.world;
-    const y = w.terrain.height(x, z);
+    const y = w.terrain.floor(x, z);
     return w.col.roofAt(x, z) < y + 0.6 && !w.col.solid(x, y + 0.9, z, 0.35);
   }
   private M = new THREE.Matrix4();
@@ -215,7 +215,7 @@ export class Crowd {
       const cs = Math.cos(s.yaw);
       w.x = s.x + cs * lx + sn * lz;
       w.z = s.z - sn * lx + cs * lz;
-      w.y = this.world.terrain.height(w.x, w.z);
+      w.y = this.world.terrain.floor(w.x, w.z);
       w.yaw = s.yaw + (w.role === Role.satici ? 0 : Math.PI) + (Math.random() - 0.5) * 0.7;
       w.stall = k;
       if (w.role === Role.satici) this.taken.add(k);
@@ -237,7 +237,7 @@ export class Crowd {
         if (d < near || d > 150 || !this.free(x, z)) continue;
         w.x = x;
         w.z = z;
-        w.y = this.world.terrain.height(x, z);
+        w.y = this.world.terrain.floor(x, z);
         w.yaw = s.yaw + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
         return;
       }
@@ -249,7 +249,7 @@ export class Crowd {
       if (cityDist(x, z) < 8 || !this.free(x, z)) continue;
       w.x = x;
       w.z = z;
-      w.y = this.world.terrain.height(x, z);
+      w.y = this.world.terrain.floor(x, z);
       return;
     }
   }
@@ -301,7 +301,7 @@ export class Crowd {
         w.x = p.x;
         w.z = p.z;
         w.yaw = p.yaw;
-        w.y = this.world.terrain.height(p.x, p.z);
+        w.y = this.world.terrain.floor(p.x, p.z);
         w.v = w.v0 = k.v;
         w.ph += k.v * 4.6 * dt;
         w.d = Math.hypot(w.x - cam.x, w.y - cam.y, w.z - cam.z);
@@ -323,7 +323,7 @@ export class Crowd {
         w.x = nx;
         w.z = nz;
       }
-      w.y = damp(w.y, this.world.terrain.height(w.x, w.z), 10, dt);
+      w.y = damp(w.y, this.world.terrain.floor(w.x, w.z), 10, dt);
       w.ph += (w.stop > 0 ? 1.7 : w.v * 4.6) * dt;
       w.d = Math.hypot(w.x - cam.x, w.y - cam.y, w.z - cam.z);
     }

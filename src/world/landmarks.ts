@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng, type P2, lerp, smooth } from '../core/math';
 import { TEX } from '../render/textures';
 import type { SofraSpot } from './sofra';
-import { ABLAK, CAM, DUZ, KITABE, MeshBuilder, type RGB } from './builder';
+import { ABLAK, CAM, DUZ, KITABE, MeshBuilder, type FaceOpt, type RGB } from './builder';
 import type { City, TreeSpot } from './city';
 import { dizi, fener, kilim, kumes, laundry, minder, taht } from './dam';
 import type { Collision } from './collision';
@@ -57,6 +57,19 @@ export class Landmarks {
   private cbox(b: MeshBuilder, x: number, y: number, z: number, sx: number, sy: number, sz: number, extraYaw = 0) {
     const p = b.world(x, y, z);
     this.col.box(p.x, p.y, p.z, sx, sy, sz, b.yaw + extraYaw);
+  }
+  /** Meydan döşemesi: araziden biraz yüksek taş zemin, çevresinde bordür. Üstünde yürünür, konulur. */
+  private meydan(b: MeshBuilder, x0: number, x1: number, z0: number, z1: number, y: number, tint: RGB, ao = 1) {
+    b.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], TEX.KALDIRIM, { tint, ao });
+    const w = 0.3;
+    const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    const T: FaceOpt = { tint: [1.12, 1.08, 1.02], ao };
+    for (const s of [-1, 1]) {
+      b.box(cx, y - 0.9, s < 0 ? z0 - w / 2 : z1 + w / 2, x1 - x0 + w * 2, 0.915, w, TEX.BAZALT, T, 'tnsew');
+      b.box(s < 0 ? x0 - w / 2 : x1 + w / 2, y - 0.9, cz, w, 0.915, z1 - z0, TEX.BAZALT, T, 'tew');
+    }
+    const p = b.world(cx, y, cz);
+    this.t.doseme(p.x, p.z, (x1 - x0) / 2 + w, (z1 - z0) / 2 + w, b.yaw, p.y);
   }
   private craster(b: MeshBuilder, x0: number, z0: number, x1: number, z1: number, y: number) {
     const q = ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as P2[]).map(([x, z]) => {
@@ -186,7 +199,7 @@ export class Landmarks {
     const { x, z } = PLACES.uluCami;
     const { b } = this.mb(x, z);
     const B = TEX.BAZALT;
-    b.quad([-52, 0.16, 40], [52, 0.16, 40], [52, 0.16, -40], [-52, 0.16, -40], TEX.KALDIRIM, { tint: [1.15, 1.1, 1.02], ao: 0.92 });
+    this.meydan(b, -52, 52, -40, 40, 0.16, [1.15, 1.1, 1.02], 0.92);
     // Harim (güney)
     const hz = 27;
     const hd = 18;
@@ -293,7 +306,7 @@ export class Landmarks {
     const D = 38;
     const cw = 23;
     const cd = 21;
-    b.quad([-W / 2, 0.1, D / 2], [W / 2, 0.1, D / 2], [W / 2, 0.1, -D / 2], [-W / 2, 0.1, -D / 2], TEX.KALDIRIM, { tint: [1.15, 1.1, 1.02], ao: 0.85 });
+    this.meydan(b, -W / 2, W / 2, -D / 2, D / 2, 0.1, [1.15, 1.1, 1.02], 0.85);
     // dış kabuk
     b.box(0, 0, 0, W, 11, D, ABLAK, {}, 'nse', 0.6);
     // batı cephesi taçkapılı (Gazi Caddesi)
@@ -368,7 +381,7 @@ export class Landmarks {
     const { b, g } = this.mb(x, z);
     const s = 5.2; // sütun aksları arası (oynanış için büyütülmüş)
     const hc = 5.2;
-    b.quad([-26, 0.15, 21], [22, 0.15, 21], [22, 0.15, -21], [-26, 0.15, -21], TEX.KALDIRIM, { tint: [1.12, 1.07, 1.0] });
+    this.meydan(b, -26, 22, -21, 21, 0.15, [1.12, 1.07, 1.0]);
     b.box(0, 0, 0, s + 3, 0.22, s + 3, TEX.BAZALT);
     for (const ix of [-1, 1])
       for (const iz of [-1, 1]) {
@@ -432,7 +445,7 @@ export class Landmarks {
   private giragos() {
     const { x, z } = PLACES.giragos;
     const { b } = this.mb(x, z);
-    b.quad([-24, 0.15, 21], [24, 0.15, 21], [24, 0.15, -21], [-24, 0.15, -21], TEX.KALDIRIM, { tint: [1.12, 1.07, 1.0] });
+    this.meydan(b, -24, 24, -21, 21, 0.15, [1.12, 1.07, 1.0]);
     b.box(2, 0, -2, 34, 9, 24, TEX.BAZALT, {}, 'nsew', 0.6);
     b.box(2, 9, -2, 34.8, 0.5, 24.8, TEX.KALKER, {}, 'tbnsew');
     b.box(2, 9.5, -2, 33, 0.1, 23, TEX.DAM, {}, 't');
@@ -493,7 +506,7 @@ export class Landmarks {
   private meryem() {
     const { x, z } = PLACES.meryem;
     const { b } = this.mb(x, z, 0.06);
-    b.quad([-20, 0.15, 17], [20, 0.15, 17], [20, 0.15, -17], [-20, 0.15, -17], TEX.KALDIRIM, { tint: [1.1, 1.06, 1] });
+    this.meydan(b, -20, 20, -17, 17, 0.15, [1.1, 1.06, 1]);
     b.box(4, 0, -4, 22, 7.4, 15, TEX.BAZALT, {}, 'nsew', 0.6);
     b.box(4, 7.4, -4, 22.6, 0.45, 15.6, TEX.KALKER, {}, 'tbnsew');
     b.lathe(4, -4, [[4.6, 7.8], [4.5, 10.4], [4.8, 10.5]], 8, TEX.KALKER, { flat: true });
