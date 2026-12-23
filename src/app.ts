@@ -4,6 +4,7 @@ import { detectTier, type Tier } from './core/quality';
 import { Save } from './core/save';
 import { Game } from './game/game';
 import { CHAPTERS } from './story/script';
+import { Explorer } from './story/places';
 import { Stage } from './story/stage';
 import { Story } from './story/story';
 import { M, i18n, tx } from './ui/i18n';
@@ -94,6 +95,7 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
   };
   story.onMenu = toMenu;
   g.systems.unshift(story);
+  g.systems.push(new Explorer(g, ui, audio, save));
   ui.applySettings();
   ui.onSkip = () => g.input.touchButton('act', true);
 

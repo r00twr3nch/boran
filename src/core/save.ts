@@ -1,5 +1,6 @@
 import type { Tier } from './quality';
 import type { Lang } from '../ui/i18n';
+import { PLACES, type PlaceId } from '../world/layout';
 
 export interface Settings {
   tier: Tier | 'auto';
@@ -19,10 +20,14 @@ export interface SaveData {
   chapter: number;
   done: boolean;
   towers: number[];
+  /** deftere yazılmış yerler */
+  places: PlaceId[];
+  /** yarışların en iyi süreleri (sn) */
+  best: Record<string, number>;
   settings: Settings;
 }
 const KEY = 'boran.kayit';
-export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, lang: null } });
+export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], places: [], best: {}, settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, lang: null } });
 
 const num = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
 /** Bozuk ya da eski kayıt oyunu kilitlememeli: her alan ayrı ayrı doğrulanır. */
@@ -40,6 +45,8 @@ export function parseSave(raw: string | null, chapters = 7): SaveData {
   d.chapter = Math.min(d.reached, Math.floor(num(o.chapter, 0, chapters - 1, 0)));
   d.done = o.done === true;
   if (Array.isArray(o.towers)) d.towers = [...new Set(o.towers.filter((n) => Number.isInteger(n) && n >= 0 && n < 200))];
+  if (Array.isArray(o.places)) d.places = [...new Set(o.places.filter((p) => typeof p === 'string' && Object.hasOwn(PLACES, p)))];
+  if (o.best && typeof o.best === 'object') for (const [k, v] of Object.entries(o.best)) if (/^[a-z]{1,12}$/.test(k) && typeof v === 'number' && v > 0 && v < 3600) d.best[k] = v;
   const s = (o.settings ?? {}) as Partial<Settings>;
   const t = d.settings;
   if (['auto', 'low', 'medium', 'high', 'ultra'].includes(s.tier as string)) t.tier = s.tier!;

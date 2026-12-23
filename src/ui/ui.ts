@@ -7,6 +7,10 @@ import type { Game } from '../game/game';
 import './style.css';
 import { LOAD, M, T, i18n, tx, type Lang } from './i18n';
 import { logo } from './logo';
+import { mapSvg } from './map';
+import { NOTES, PLACE_IDS, placeName, whereabouts } from '../story/places';
+import { RACES, RANKS, clock, rankOf, track } from '../story/races';
+import type { PlaceId } from '../world/layout';
 
 type El = HTMLElement;
 const h = (tag: string, cls = '', html = ''): El => {
@@ -88,6 +92,8 @@ export class UI {
   private meterEl = h('div', 'olcer gizli', '<span></span><div><i></i></div>');
   private tip = h('div', 'ipucu gizli');
   private news = h('div', 'haber gizli');
+  private foundEl = h('div', 'bulundu gizli');
+  private foundT = 0;
   private line = h('div', 'replik gizli', '<span class="kim"></span><span class="soz"></span>');
   private skipEl = h('button', 'gec gizli');
   private verseEl = h('div', 'kita');
@@ -100,7 +106,7 @@ export class UI {
   private strings: SVGPathElement[] = [];
   private stringA = [0, 0, 0, 0, 0];
   private have = 0;
-  private goalT: { t: T | null; n?: [number, number] } = { t: null };
+  private goalT: { t: T | null; n?: [number, number]; s?: string } = { t: null };
   private tipT: { k: PromptKey[]; t: T } | null = null;
   private newsT = 0;
   private breathO = 0;
@@ -133,7 +139,7 @@ export class UI {
     }
     this.breath = h('div', 'nefes', '<svg viewBox="0 0 130 20" width="100%" height="100%" aria-hidden="true"><path d="M5 6Q35 16 65 9Q95 16 125 6" fill="none" stroke="rgb(14 14 16 / .5)" stroke-width="5" stroke-linecap="round"/><path class="n" pathLength="100" d="M5 6Q35 16 65 9Q95 16 125 6" fill="none" stroke="#efe5d0" stroke-width="3" stroke-linecap="round"/></svg>');
     this.breathP = this.breath.querySelector('.n')!;
-    this.hudEl.append(this.goal, st, this.breath, this.meterEl, this.tip);
+    this.hudEl.append(this.goal, st, this.breath, this.meterEl, this.tip, this.foundEl);
     root.append(this.hudEl, h('div', 'perde ust'), h('div', 'perde alt2'), this.news, this.verseEl, this.line, this.skipEl, this.card, this.credits, this.touch, this.menuEl, this.panel);
     this.line.setAttribute('aria-live', 'polite');
     this.skipEl.onclick = () => this.onSkip();
@@ -160,9 +166,10 @@ export class UI {
   hud(on: boolean) {
     this.hudEl.classList.toggle('gizli', !on);
   }
-  objective(t: T | null, n?: [number, number]) {
+  /** Görev satırı; `s` verilirse sayacın yanında süre yazılır. */
+  objective(t: T | null, n?: [number, number], s?: string) {
     const same = t && this.goalT.t && t.tr === this.goalT.t.tr;
-    this.goalT = { t, n };
+    this.goalT = { t, n, s };
     if (same) return this.drawGoal();
     this.goal.classList.add('degis');
     setTimeout(() => {
@@ -171,8 +178,8 @@ export class UI {
     }, 420);
   }
   private drawGoal() {
-    const { t, n } = this.goalT;
-    if (t) this.goal.innerHTML = esc(tx(t)) + (n ? `<b>${n[0]} / ${n[1]}</b>` : '');
+    const { t, n, s } = this.goalT;
+    if (t) this.goal.innerHTML = esc(tx(t)) + (n ? `<b>${s ? `<em>${s}</em>` : ''}${n[0]} / ${n[1]}</b>` : '');
   }
   prompt(k: PromptKey | PromptKey[] | null, t?: T) {
     this.tipT = k && t ? { k: Array.isArray(k) ? k : [k], t } : null;
@@ -198,6 +205,12 @@ export class UI {
     this.news.textContent = tx(t);
     this.news.classList.remove('gizli');
     this.newsT = sec;
+  }
+  /** Yeni yer deftere yazıldı: görev yazısının altında kısa bir not. */
+  found(name: T, n: number, all: number) {
+    this.foundEl.innerHTML = `<b>${esc(tx(name))}</b><span>${tx(M.bookFound)} ${n}/${all}</span>`;
+    this.foundEl.classList.remove('gizli');
+    this.foundT = 4.5;
   }
   voices(n: number, ring = -1) {
     this.have = n;
@@ -270,6 +283,7 @@ export class UI {
     if (begun && !d.done) list.append(this.btn(M.cont, go(d.chapter), 'bas'), this.btn(M.chapters, () => this.openChapters()));
     else if (d.done) list.append(this.btn(M.free, () => { this.hideMenu(); this.act.free(); }, 'bas'), this.btn(M.chapters, () => this.openChapters()));
     else list.append(this.btn(M.start, go(0), 'bas'));
+    if (begun || d.places.length) list.append(this.btn(M.book, () => this.openBook()));
     list.append(this.btn(M.controls, () => this.openControls()), this.btn(M.settings, () => this.openSettings()));
     const foot = h('div', 'alt', `<span class="kulak">${tx(M.sound)}</span>`);
     foot.append(this.langPick());
@@ -321,7 +335,7 @@ export class UI {
     this.menuEl.classList.add('arka');
     this.root.classList.add('panolu');
     this.panelOpen = true;
-    this.focusSoon(() => this.panel.querySelector<El>('.liste button, .bolumler button:not(:disabled), .sec button[aria-pressed=true], .geri'));
+    this.focusSoon(() => this.panel.querySelector<El>('.liste button, .yerler button[aria-current=true], .bolumler button:not(:disabled), .sec button[aria-pressed=true], .geri'));
   }
   closePanel() {
     this.drop();
@@ -342,6 +356,7 @@ export class UI {
     const again = () => this.openPause();
     l.append(
       this.btn(M.resume, () => this.act.resume(), 'bas'),
+      this.btn(M.book, () => this.openBook(again)),
       this.btn(M.controls, () => this.openControls(again)),
       this.btn(M.settings, () => this.openSettings(again)),
       this.btn(M.restart, () => { this.closePanel(); this.act.restart(); }),
@@ -363,6 +378,49 @@ export class UI {
       w.append(b);
     });
     this.open(M.chapters, () => this.closePanel(), w);
+  }
+  /** Defter: harita, bulunan yerler ve yarış dereceleri. */
+  openBook(back = () => this.closePanel()) {
+    const d = this.save.data;
+    const g = this.g;
+    const f = g.player.flight;
+    const map = h('div', 'harita', mapSvg({
+      places: d.places,
+      towers: g.world.walls.towers.map((t, i) => ({ x: t.x, z: t.z, lit: d.towers.includes(i) })),
+      bird: this.menuOpen ? null : { x: f.pos.x, z: f.pos.z, yaw: f.yaw },
+      races: d.done ? RACES.map((r) => track(r.id, g.world)[0]) : [],
+    }));
+    const note = h('div', 'yernotu');
+    note.setAttribute('aria-live', 'polite');
+    const list = h('div', 'yerler');
+    const show = (id: PlaceId) => {
+      const got = d.places.includes(id);
+      note.innerHTML = `<h3>${esc(tx(placeName(id)))}</h3><p>${esc(tx(got ? NOTES[id].note : whereabouts(id)))}</p>`;
+      map.querySelectorAll('.yer-i').forEach((e) => e.classList.toggle('sec-i', (e as HTMLElement).dataset.id === id));
+      list.querySelectorAll('button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.id === id)));
+    };
+    for (const id of PLACE_IDS) {
+      const b = h('button', d.places.includes(id) ? 'var' : '', esc(tx(placeName(id))));
+      b.dataset.id = id;
+      b.onfocus = b.onmouseenter = b.onclick = () => show(id);
+      list.append(b);
+    }
+    map.querySelectorAll<SVGElement>('.yer-i').forEach((e) => e.addEventListener('pointerdown', () => show(e.dataset.id as PlaceId)));
+    const right = h('div', 'yazi');
+    right.append(list, note);
+    if (d.done) {
+      const w = h('div', 'yarislar', `<h3>${tx(M.races)}</h3>`);
+      for (const r of RACES) {
+        const t = d.best[r.id];
+        w.append(h('div', 'yaris', `<b>${esc(tx(r.name))}</b><span>${t ? clock(t) : tx(M.noTime)}</span><i>${t ? tx(RANKS[rankOf(r, t)]) : ''}</i>`));
+      }
+      right.append(w);
+    }
+    const box = h('div', 'defter');
+    box.append(map, right);
+    this.open(M.book, back, box);
+    this.panel.firstElementChild!.classList.add('genis');
+    show(d.places.at(-1) ?? 'dam');
   }
   openControls(back = () => this.closePanel()) {
     const w = h('div', 'tuslar');
@@ -493,6 +551,7 @@ export class UI {
     const wild = g.input.free && !this.menuOpen && !this.panelOpen;
     if (wild !== this.aim) document.documentElement.classList.toggle('imlec', (this.aim = wild));
     if (this.newsT > 0 && (this.newsT -= dt) <= 0) this.news.classList.add('gizli');
+    if (this.foundT > 0 && (this.foundT -= dt) <= 0) this.foundEl.classList.add('gizli');
     const f = g.player.flight;
     // nefes: yalnız eksikken görünür
     this.breathO = damp(this.breathO, f.stamina < 0.985 && !f.perched && g.control ? 1 : 0, 6, dt);

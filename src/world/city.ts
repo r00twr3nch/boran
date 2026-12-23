@@ -16,7 +16,7 @@ const KUMAS: RGB[] = [
 const c2 = (c: RGB, k = 1): RGB => [c[0] * 2 * k, c[1] * 2 * k, c[2] * 2 * k];
 
 const CW = 118;
-const warp = (p: P2): P2 => [p[0] + (noise2(p[0] * 0.012 + 3, p[1] * 0.012) - 0.5) * 11, p[1] + (noise2(p[0] * 0.012, p[1] * 0.012 + 9) - 0.5) * 11];
+export const warp = (p: P2): P2 => [p[0] + (noise2(p[0] * 0.012 + 3, p[1] * 0.012) - 0.5) * 11, p[1] + (noise2(p[0] * 0.012, p[1] * 0.012 + 9) - 0.5) * 11];
 
 export class City {
   chunks: Chunk[] = [];

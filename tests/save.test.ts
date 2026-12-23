@@ -25,3 +25,15 @@ describe('kayıt', () => {
     expect(parseSave('{"v":1,"reached":2,"chapter":5}').chapter).toBe(2);
   });
 });
+
+describe('defter ve yarış kaydı', () => {
+  it('bilinen yerleri ve geçerli süreleri okur, gerisini atar', () => {
+    const d = parseSave(JSON.stringify({ v: 1, places: ['han', 'han', 'ay', 3, 'toString', 'kopru'], best: { carsi: 31.4, sur: -2, dicle: 'x', '<b>': 4 } }));
+    expect(d.places).toEqual(['han', 'kopru']);
+    expect(d.best).toEqual({ carsi: 31.4 });
+  });
+  it('eski kayıt yeni alanlar olmadan da açılır', () => {
+    const d = parseSave('{"v":1,"reached":6,"chapter":6,"done":true,"towers":[3]}');
+    expect([d.places, d.best, d.towers]).toEqual([[], {}, [3]]);
+  });
+});
