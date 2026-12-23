@@ -44,8 +44,10 @@ const api = {
       b.update({ ...o.pose }, 1 / 60);
       pipe.casters.push(...b.casters);
     } else {
-      const m = (await mods['../src/people/people.ts']()) as { studio: (kind: string, t: number) => { root: THREE.Object3D; casters: THREE.Object3D[] } };
-      const h = m.studio(o.kind, o.time ?? 3);
+      const m = (await mods['../src/people/people.ts']()) as { studio: (kind: string, t: number, e: unknown) => { root: THREE.Object3D; casters: THREE.Object3D[] } };
+      const pr = (await mods['../src/people/props.ts']()) as Record<string, () => THREE.Object3D> & { equip: unknown };
+      const h = o.kind in pr ? { root: pr[o.kind](), casters: [] as THREE.Object3D[] } : m.studio(o.kind, o.time ?? 3, pr.equip);
+      if (!h.casters.length) h.root.traverse((x) => x.userData.depth && h.casters.push(x));
       h.root.userData.tmp = true;
       scene.add(h.root);
       pipe.casters.push(...h.casters);
