@@ -1,6 +1,6 @@
 import type { PersonId } from '../people/people';
 import { NAMES } from '../story/script';
-import { MEKTUPLAR, enAgir } from '../story/mektup';
+import { MEKTUPLAR } from '../story/mektup';
 import { cizimCiz, kagitCiz } from './kagit';
 import { T, tx } from './i18n';
 
@@ -109,6 +109,5 @@ export function mektupKarti(root: HTMLElement, i: number, hal: string, yan: 'sag
   }
   void el.offsetHeight;
   el.classList.add('acik');
-  return { el, yazim: t, sure: Math.max(t + 5, 5 + toplam * 0.06), sozler, coz: () => el.classList.add('tam') };
+  return { el, yazim: t, sure: Math.max(t + 6, 6 + toplam * 0.085), sozler, coz: () => el.classList.add('tam') };
 }
-export { enAgir };

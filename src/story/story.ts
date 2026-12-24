@@ -37,6 +37,7 @@ export class Story implements System {
     ui.verse(null);
     ui.title(null);
     ui.credit(null);
+    ui.mektup(null);
     ui.meter(null);
     ui.prompt(null);
     ui.canSkip(false);

@@ -256,8 +256,9 @@ export class Audio {
   }
   /** Replik: hece sayısı kadar notayla konuşan çalgı. */
   speak(v: Voice, text: string, at?: THREE.Vector3) {
-    if (!this.ready) return 0;
     const syl = Math.min(26, (text.match(/[aeıioöuüâîûêAEIİOÖUÜ]/g) ?? []).length || 1);
+    // ses kapalıyken de konuşan konuşur görünsün
+    if (!this.ready) return 0.02 + syl * 0.13;
     const S = (n: number) => HUSEYNI[clamp(n, 0, 11)];
     let d = 4;
     let t = 0.02;

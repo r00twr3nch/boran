@@ -8,10 +8,13 @@ import type { PersonId } from '../people/people';
 import type { T } from '../ui/i18n';
 import { tx } from '../ui/i18n';
 import type { PromptKey, UI } from '../ui/ui';
+import { MEKTUPLAR } from './mektup';
 import { NAMES, VERSES, VOICE } from './script';
 import { V, type Stage } from './stage';
 
 export class Cancelled extends Error {}
+/** kart: kişi solda durur, sağı mektup kartına kalır */
+export type Kare = 'yuz' | 'iki' | 'kus' | 'genis' | 'kart';
 interface Waiter { f: (dt: number) => boolean; ok: () => void; no: (e: Error) => void }
 
 /**
@@ -25,8 +28,8 @@ export class Ctx {
   private undo: (() => void)[] = [];
   /** Oyuncunun gitmesi gereken yer: işaret, altın ip ve otomatik pilot bunu izler. */
   goal: THREE.Vector3 | null = null;
-  /** Otomatik pilota ipucu */
-  hint: '' | 'takla' | 'dive' | 'skim' | 'act' | 'climb' = '';
+  /** Otomatik pilota ipucu; `kac` saldırı sürerken */
+  hint: '' | 'takla' | 'kac' | 'dive' | 'skim' | 'act' | 'climb' = '';
   private callT = 0;
   private skip = false;
   private airLine = 0;
@@ -167,7 +170,7 @@ export class Ctx {
   }
 
   /** Kişi ile kuş arasındaki çekimler */
-  frame(id: PersonId, kind: 'yuz' | 'iki' | 'kus' | 'genis', side = 1): Shot {
+  frame(id: PersonId, kind: Kare, side = 1): Shot {
     const p = this.st.cast[id];
     p.root.updateMatrixWorld(true);
     const head = p.headPos(V());
@@ -186,6 +189,18 @@ export class Ctx {
       from.copy(head).addScaledVector(near ? toB.clone().lerp(f, 0.5).normalize() : f, 1.3).addScaledVector(s, 0.6).add(V(0, -drop, 0));
       to.copy(head).add(V(0, -0.09, 0));
       fov = 34;
+    } else if (kind === 'kart') {
+      const drop = near ? 0.06 + 0.22 * clamp(head.y - bird.y, 0, 1.3) : 0.02;
+      const d = near ? toB.clone().lerp(f, 0.6).normalize() : f.clone();
+      from.copy(head).addScaledVector(d, 1.5).addScaledVector(s, 0.5).add(V(0, -drop, 0));
+      to.copy(head).add(V(0, -0.14, 0));
+      const v = to.clone().sub(from).setY(0).normalize();
+      const asp = this.g.cam.aspect;
+      // geniş ekranda yana, dar ekranda yukarıya alınır
+      if (asp > 1.15) to.addScaledVector(V(-v.z, 0, v.x), 0.235 * Math.min(asp, 2));
+      else to.y -= 0.34;
+      fov = 34;
+      ap = 0.5;
     } else if (kind === 'iki') {
       const mid = near ? head.clone().lerp(bird, 0.5) : head.clone().addScaledVector(f, 0.4);
       const asp = Math.max(1.2, this.g.cam.aspect);
@@ -221,12 +236,12 @@ export class Ctx {
       out.fov = fov - Math.min(2.5, t * 0.22);
       out.focus = out.p.distanceTo(kind === 'kus' ? bird : head);
       out.aperture = ap;
-      out.fill = kind === 'yuz' ? 1 : kind === 'iki' ? 0.8 : 0.5;
+      out.fill = kind === 'yuz' || kind === 'kart' ? 1 : kind === 'iki' ? 0.8 : 0.5;
     };
   }
 
   /** Replik. Sahne içinde ilerletilebilir; süre okuma hızına göre. */
-  async say(id: PersonId, t: T, o: { cam?: 'yuz' | 'iki' | 'kus' | 'genis' | null; side?: number; act?: import('../people/people').Act; hold?: number; shot?: Shot } = {}) {
+  async say(id: PersonId, t: T, o: { cam?: Kare | null; side?: number; act?: import('../people/people').Act; hold?: number; shot?: Shot } = {}) {
     const p = this.st.cast[id];
     if (o.act) p.act = o.act;
     if (o.cam) this.shot(this.frame(id, o.cam, o.side ?? 1));
@@ -262,6 +277,31 @@ export class Ctx {
     });
     await this.say(id, t, { hold: Math.max(0, list.length * sec - clamp(1.1 + tx(t).length * 0.058, 1.8, 8.5)) });
     off();
+  }
+  /**
+   * Mektup kartı: satırlar el yazısıyla belirir, yazanın çalgısı mırıldanır.
+   * İlk dokunuş yazıyı tamamlar, ikincisi mektubu kapatır; dokunulmazsa okuma süresi dolunca kapanır.
+   */
+  async mektup(i: number, hal = '', yan: 'sag' | 'orta' = 'sag') {
+    const k = this.ui.mektup(i, hal, yan)!;
+    const ses = VOICE[MEKTUPLAR[i].from];
+    this.au.play('kagit', { g: 0.8, rev: 0.25 });
+    let el = 0;
+    let n = 0;
+    let tam = false;
+    await this.until((dt) => {
+      el += dt;
+      while (!tam && n < k.sozler.length && el >= k.sozler[n].t) this.au.speak(ses, k.sozler[n++].s);
+      if (el > 0.35 && this.skip) {
+        if (tam || el > k.yazim) return true;
+        tam = true;
+        k.coz();
+      }
+      return el >= k.sure;
+    });
+    this.ui.mektup(null);
+    this.au.play('kagit', { g: 0.45, rate: 1.2, rev: 0.25 });
+    await this.wait(0.35);
   }
   /** Uçarken duyulan söz: akışı durdurmaz. */
   call(id: PersonId, t: T) {
