@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng, lerp, smooth, type P2 } from '../core/math';
 import { TEX } from '../render/textures';
 import { CINI, DUZ, KITABE, MeshBuilder, SU, type FaceOpt, type RGB, type V3 } from './builder';
+import { GULCE, yont } from './kabartma';
 import { cadir, elArabasi, elek, golgelik, ipliKareler, kesitBlok, merdiven, mira, nivo, toprakKufe, yigin } from './kazi';
 import type { Kisi } from './kirsal';
 import type { Landmarks as Anit } from './landmarks';
@@ -513,6 +514,7 @@ export class Ickale {
       b.box(0, 10.5, 0.06, w - 1.1, 0.95, 0.16, KITABE, {}, 'tbsew');
       b.box(0, 10.32, 0.06, w - 0.7, 0.16, 0.24, TEX.KALKER, {}, 'tbsew');
       b.box(0, 11.46, 0.06, w - 0.7, 0.16, 0.24, TEX.KALKER, {}, 'tbsew');
+      for (const q of [-1, 1]) yont(b, GULCE, q * 5.2, 8.72, 0, 0.12, 0.034);
       // köşe sütunceleri
       for (const q of [-1, 1]) {
         b.cyl(q * (w / 2 - 0.1), 0.02, 0.3, 0, H, 14, TEX.BAZALT);
