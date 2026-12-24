@@ -1,6 +1,7 @@
 import type { PersonId } from '../people/people';
 import type { MoodName } from '../render/sky';
 import { T } from '../ui/i18n';
+import type { PlaceId } from '../world/layout';
 
 /**
  * Güvercin Postası: hikâyeden sonra dostların birbirine yazdığı mektuplar.
@@ -137,7 +138,20 @@ export const HAL: Record<Iz | 'temiz', T>[] = [
 /** Bir mektubun izlerinden konuşulacak olanı */
 export const enAgir = (hal: string): Iz | 'temiz' => (hal.includes('g') ? 'g' : hal.includes('i') ? 'i' : hal.includes('b') ? 'b' : 'temiz');
 
-/** Defterde ve damgada görünen adları */
+/** Mektubun kimden kime gittiği, defterde */
+export const YOL: T[] = [
+  T('Zelal’den Hanna Usta’ya', 'Zelal to Master Hanna'),
+  T('Hanna Usta’dan Gülistan’a', 'Master Hanna to Gülistan'),
+  T('Gülistan’dan Havva Nine’ye', 'Gülistan to Granny Havva'),
+  T('Havva Nine’den Bekir Emmi’ye', 'Granny Havva to Uncle Bekir'),
+  T('Bekir Emmi’den Haydar’a', 'Uncle Bekir to Haydar'),
+  T('Haydar’dan Mirza Dede’ye', 'Haydar to Grandpa Mirza'),
+  T('Zelal’den Boran’a', 'Zelal to Boran'),
+];
+/** Okunduğu yer, haritada */
+export const VARIS: PlaceId[] = ['minare', 'han', 'boranhane', 'kopru', 'bostan', 'dam', 'dam'];
+
+/** Defterde görünen adları */
 export const IZ_AD: Record<Iz | 'temiz', T> = {
   b: T('buruşuk', 'creased'),
   i: T('ıslak', 'wet'),

@@ -7,20 +7,10 @@ import type { Game } from '../game/game';
 import './style.css';
 import { LOAD, M, T, i18n, tx, type Lang } from './i18n';
 import { logo } from './logo';
-import { mapSvg } from './map';
 import { mektupKarti, type Kart } from './mektup';
-import { NOTES, PLACE_IDS, placeName, whereabouts } from '../story/places';
-import { RACES, RANKS, clock, rankOf, track } from '../story/races';
-import type { PlaceId } from '../world/layout';
-
-type El = HTMLElement;
-const h = (tag: string, cls = '', html = ''): El => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (html) e.innerHTML = html;
-  return e;
-};
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+import { bosPosta } from '../story/mektup';
+import { defterKur, type Defter, type Sekme } from './defter';
+import { esc, h, type El } from './el';
 
 export interface MenuActions {
   start(chapter: number): void;
@@ -309,7 +299,7 @@ export class UI {
     list.append(this.btn(M.controls, () => this.openControls()), this.btn(M.settings, () => this.openSettings()));
     const foot = h('div', 'alt', `<span class="kulak">${tx(M.sound)}</span>`);
     foot.append(this.langPick());
-    this.menuEl.replaceChildren(h('div', '', logo()), h('p', 'yer', tx(M.place)), list, foot);
+    this.menuEl.replaceChildren(h('div', '', logo()), h('p', 'yer', tx(d.done && d.posta.n === 0 ? M.zelalWaits : M.place)), list, foot);
     this.menuEl.classList.remove('gizli');
     this.focusSoon(() => list.querySelector<El>('button'));
   }
@@ -345,6 +335,7 @@ export class UI {
     this.menuEl.classList.add('gizli');
   }
   private open(title: T, back: (() => void) | null, ...body: El[]) {
+    if (title !== M.book) this.defter = null;
     const ic = h('div', 'ic', `<h2>${tx(title)}</h2>`);
     ic.append(...body);
     if (back) {
@@ -357,9 +348,11 @@ export class UI {
     this.menuEl.classList.add('arka');
     this.root.classList.add('panolu');
     this.panelOpen = true;
-    this.focusSoon(() => this.panel.querySelector<El>('.liste button, .yerler button[aria-current=true], .bolumler button:not(:disabled), .sec button[aria-pressed=true], .geri'));
+    this.focusSoon(() => this.panel.querySelector<El>('.liste button, .yerler button[aria-current=true], .yaris, .zarf, .bolumler button:not(:disabled), .sec button[aria-pressed=true], .geri'));
   }
   closePanel() {
+    this.okuma?.kapat();
+    this.defter = null;
     this.drop();
     this.panel.classList.add('gizli');
     this.menuEl.classList.remove('arka');
@@ -402,50 +395,56 @@ export class UI {
     });
     this.open(M.chapters, () => this.closePanel(), w);
   }
-  /** Defter: harita, bulunan yerler ve yarış dereceleri. */
+  /** Mektup taşınırken gidilecek yer; defterin haritasında zarfla gösterilir */
+  durak: THREE.Vector3 | null = null;
+  private defter: Defter | null = null;
+  private sekme: Sekme = 'yer';
   openBook(back = () => this.closePanel()) {
-    const d = this.save.data;
-    const g = this.g;
-    const f = g.player.flight;
-    const map = h('div', 'harita', mapSvg({
-      places: d.places,
-      towers: g.world.walls.towers.map((t, i) => ({ x: t.x, z: t.z, lit: d.towers.includes(i) })),
-      bird: this.menuOpen ? null : { x: f.pos.x, z: f.pos.z, yaw: f.yaw },
-      races: d.done ? RACES.map((r) => track(r.id, g.world)[0]) : [],
-    }));
-    const note = h('div', 'yernotu');
-    note.setAttribute('aria-live', 'polite');
-    const list = h('div', 'yerler');
-    const show = (id: PlaceId) => {
-      const got = d.places.includes(id);
-      note.innerHTML = `<h3>${esc(tx(placeName(id)))}</h3><p>${esc(tx(got ? NOTES[id].note : whereabouts(id)))}</p>`;
-      map.querySelectorAll('.yer-i').forEach((e) => e.classList.toggle('sec-i', (e as HTMLElement).dataset.id === id));
-      list.querySelectorAll('button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.id === id)));
-    };
-    for (const id of PLACE_IDS) {
-      const b = h('button', d.places.includes(id) ? 'var' : '', esc(tx(placeName(id))));
-      b.dataset.id = id;
-      b.onfocus = b.onmouseenter = b.onclick = () => show(id);
-      list.append(b);
-    }
-    map.querySelectorAll<SVGElement>('.yer-i').forEach((e) => e.addEventListener('pointerdown', () => show(e.dataset.id as PlaceId)));
-    const right = h('div', 'yazi');
-    right.append(list, note);
-    if (d.done) {
-      const w = h('div', 'yarislar', `<h3>${tx(M.races)}</h3>`);
-      for (const r of RACES) {
-        const t = d.best[r.id];
-        const k = t ? rankOf(r, t) : 0;
-        const goal = k === 2 ? T('Rakip: kendi uçuşun', 'Rival: your own flight') : T(`Rakip: saksağan, ${clock(k ? r.gold : r.silver)}`, `Rival: the magpie, ${clock(k ? r.gold : r.silver)}`);
-        w.append(h('div', 'yaris', `<b>${esc(tx(r.name))}</b><small>${tx(goal)}</small><span>${t ? clock(t) : tx(M.noTime)}</span><i>${t ? tx(RANKS[k]) : ''}</i>`));
-      }
-      right.append(w);
-    }
-    const box = h('div', 'defter');
-    box.append(map, right);
-    this.open(M.book, back, box);
+    this.defter = defterKur({
+      g: this.g,
+      save: this.save,
+      ucusta: !this.menuOpen,
+      durak: this.menuOpen ? null : this.durak,
+      sekme: this.sekme,
+      secildi: (s) => (this.sekme = s),
+      oku: (i, hal) => this.yenidenOku(i, hal),
+      yeniden: () => {
+        this.save.data.posta = bosPosta();
+        this.save.write();
+        this.closePanel();
+        this.hideMenu();
+        this.act.free();
+      },
+    });
+    this.open(M.book, back, this.defter.el);
     this.panel.firstElementChild!.classList.add('genis');
-    show(d.places.at(-1) ?? 'dam');
+  }
+  /** Defterden açılan mektup: panonun üstünde, yazısı tamam; dokununca kapanır. */
+  private okuma: { el: El; kapat(): void } | null = null;
+  private yenidenOku(i: number, hal: string) {
+    const don = document.activeElement as El | null;
+    const geri = this.backTo;
+    const kart = mektupKarti(this.root, i, hal, 'orta');
+    kart.coz();
+    kart.el.classList.add('defterde');
+    const el = h('div', 'okuma');
+    const kapat = () => {
+      if (!this.okuma) return;
+      this.okuma = null;
+      this.backTo = geri;
+      this.audio.play('kagit', { g: 0.4, rate: 1.2 });
+      kart.el.classList.remove('acik');
+      el.classList.add('gizli');
+      setTimeout(() => (kart.el.remove(), el.remove()), 500);
+      don?.focus({ preventScroll: true });
+    };
+    el.append(this.btn(M.close, () => {}, 'geri'));
+    el.onclick = kapat;
+    this.root.append(el);
+    this.audio.play('kagit', { g: 0.7, rev: 0.2 });
+    this.okuma = { el, kapat };
+    this.backTo = kapat;
+    this.focusSoon(() => el.querySelector('button'));
   }
   openControls(back = () => this.closePanel()) {
     const w = h('div', 'tuslar');
@@ -553,8 +552,10 @@ export class UI {
   /** Menüde ok tuşları ve oyun koluyla gezinme. */
   private browse() {
     const i = this.g.input;
-    const box = this.panelOpen ? this.panel : this.menuOpen ? this.menuEl : null;
+    const box = this.okuma?.el ?? (this.panelOpen ? this.panel : this.menuOpen ? this.menuEl : null);
     if (!box) return;
+    const yan = (i.hit('PadR') ? 1 : 0) - (i.hit('PadL') ? 1 : 0);
+    if (yan && !this.okuma) this.defter?.kay(yan);
     const all = [...box.querySelectorAll<HTMLElement>('button:not(:disabled), input')];
     const el = document.activeElement as HTMLElement;
     const cur = all.indexOf(el);

@@ -38,6 +38,7 @@ export class Story implements System {
     ui.title(null);
     ui.credit(null);
     ui.mektup(null);
+    ui.durak = null;
     ui.meter(null);
     ui.prompt(null);
     ui.canSkip(false);

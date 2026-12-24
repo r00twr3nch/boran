@@ -97,7 +97,9 @@ export interface MapState {
   places: PlaceId[];
   towers: { x: number; z: number; lit: boolean }[];
   bird: { x: number; z: number; yaw: number } | null;
-  races: { x: number; z: number }[];
+  races: { id: string; pts: { x: number; z: number }[] }[];
+  /** Taşınan mektubun gideceği yer */
+  letter?: { x: number; z: number } | null;
 }
 
 /** Defterin haritası. Kuzey yukarıda; dünya x sağa, z aşağıya. */
@@ -111,7 +113,7 @@ export function mapSvg(s: MapState) {
     return `<path d="${v ? `M${g.x - 13} ${g.z}h26` : `M${g.x} ${g.z - 13}v26`}" stroke="#17181b" stroke-width="17"/><text x="${lx}" y="${ly}" text-anchor="${v ? 'middle' : 'start'}">${nm}</text>`;
   }).join('');
   const tow = s.towers.map((t) => `<circle cx="${f(t.x)}" cy="${f(t.z)}" r="${t.lit ? 11 : 8.5}" fill="${t.lit ? '#ffc46b' : '#17181b'}" stroke="${t.lit ? '#17181b' : '#efe5d0'}" stroke-width="${t.lit ? 3 : 4}"/>`).join('');
-  const races = s.races.map((r) => `<circle cx="${f(r.x)}" cy="${f(r.z)}" r="21" fill="none" stroke="#ffc46b" stroke-width="6"/>`).join('');
+  const races = s.races.map((r) => `<g class="yaris-i" data-id="${r.id}"><path d="${line(r.pts.map((p) => [p.x, p.z]))}"/><circle cx="${f(r.pts[0].x)}" cy="${f(r.pts[0].z)}" r="21"/></g>`).join('');
   const pl = (Object.keys(PLACES) as PlaceId[])
     .map((id) => {
       const p = PLACES[id];
@@ -119,7 +121,8 @@ export function mapSvg(s: MapState) {
       return `<g class="yer-i${got ? ' var' : ''}" data-id="${id}" transform="translate(${p.x} ${p.z})"><rect x="-13" y="-13" width="26" height="26" transform="rotate(45)"/></g>`;
     })
     .join('');
+  const letter = s.letter ? `<g class="mek-i" transform="translate(${f(s.letter.x)} ${f(s.letter.z)})"><path d="M0 0L0 -34"/><rect x="-37" y="-86" width="74" height="52"/><path d="M-37 -86L0 -55L37 -86"/></g>` : '';
   const b = s.bird;
   const bird = b ? `<path class="kus-i" d="M0 -34L20 22L0 9L-20 22Z" transform="translate(${f(b.x)} ${f(b.z)}) rotate(${f((b.yaw * 180) / Math.PI)})"/>` : '';
-  return `<svg viewBox="${X0} ${Y0} ${W} ${H}" role="img" aria-label="${tr ? 'Harita' : 'Map'}">${ground()}${tow}<g class="kapi-i">${gate}</g><g class="su-i"><text transform="translate(806 -190) rotate(82)">${tr ? 'Dicle' : 'Tigris'}</text></g>${races}${pl}${bird}<g class="yon-i" transform="translate(-520 -400)"><path d="M0 46V-34M-13 -12L0 -38L13 -12"/><text x="0" y="-52" text-anchor="middle">${tr ? 'K' : 'N'}</text></g></svg>`;
+  return `<svg viewBox="${X0} ${Y0} ${W} ${H}" role="img" aria-label="${tr ? 'Harita' : 'Map'}">${ground()}${tow}<g class="kapi-i">${gate}</g><g class="su-i"><text transform="translate(806 -190) rotate(82)">${tr ? 'Dicle' : 'Tigris'}</text></g>${races}${pl}${letter}${bird}<g class="yon-i" transform="translate(-520 -400)"><path d="M0 46V-34M-13 -12L0 -38L13 -12"/><text x="0" y="-52" text-anchor="middle">${tr ? 'K' : 'N'}</text></g></svg>`;
 }

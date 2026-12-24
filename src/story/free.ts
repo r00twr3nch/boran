@@ -245,6 +245,7 @@ export function freeFlight(c: Ctx, save: Save) {
     }
     // mektup taşınırken işaret alıcıyı gösterir, burçlar ancak yakındaysa
     const h = post.hedef;
+    ui.durak = h?.p ?? null;
     ui.markers = h ? [h] : [];
     if (best >= 0 && bd < (h ? 180 : 420)) ui.markers.push({ p: spot[best].p });
     if (!post.saksagan) for (const r of runs) if (r.pts[0].distanceTo(f.pos) < (h ? 150 : 260)) ui.markers.push({ p: r.pts[0], label: r.race.name });
