@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Rng, clamp, damp, lerp, noise2, sat, smooth } from '../core/math';
+import { Rng, damp, lerp, noise2, sat, smooth } from '../core/math';
 import { applyWorld, depthMaterial } from '../render/materials';
 import { ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
 import { LAYER, U } from '../render/shared';

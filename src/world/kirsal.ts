@@ -4,7 +4,7 @@ import { TEX } from '../render/textures';
 import { CAM, DESEN, DUZ, MeshBuilder, SU, type RGB, type V3 } from './builder';
 import type { TreeSpot } from './city';
 import type { Collision } from './collision';
-import { c2, dizi, fener, kilim, laundry, minder, rope } from './dam';
+import { dizi, fener, kilim, laundry, minder, rope } from './dam';
 import { kaya } from './kelek';
 import { OTURAN, TUNEK, UST, kiyi } from './kiyi';
 import { PLACES, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
@@ -646,7 +646,6 @@ export class Kirsal {
     this.solid(mb, 0, 1.35, 0, L * 0.94, 0.9, D * 0.66);
   }
   private cadirlar(f: Field) {
-    const r = this.r;
     const [cx, cz] = f.c;
     this.oba.set(cx, this.t.height(cx, cz), cz);
     this.busy.push({ x: cx, z: cz, r: 40 });

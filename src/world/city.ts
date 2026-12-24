@@ -5,7 +5,7 @@ import { ABLAK, CAM, DESEN, DUZ, MeshBuilder, SU, type RGB } from './builder';
 import { KUMAS, c2, fener, laundry, loft, taht } from './dam';
 import { tezgah } from './tezgah';
 import type { Collision } from './collision';
-import { PLACES, RESERVED, WALL } from './layout';
+import { RESERVED, WALL } from './layout';
 import type { Terrain } from './terrain';
 
 export interface TreeSpot { x: number; y: number; z: number; s: number; kind: 'dut' | 'kavak' | 'sogut' | 'cali' | 'kamis' | 'asma' | 'misir'; yaw?: number }

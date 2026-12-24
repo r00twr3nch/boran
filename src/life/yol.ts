@@ -7,7 +7,6 @@ const LEN = ROADS.map(({ p }) => {
   for (let i = 1; i < p.length; i++) l.push(l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
   return l;
 });
-export const yolBoyu = (k: number) => LEN[k][LEN[k].length - 1];
 
 export interface YolYeri { x: number; z: number; yaw: number }
 /** k. yolun s metresindeki yer; side yolun sağına öteler. Yön gidişe göredir (geri: ters bakar). */

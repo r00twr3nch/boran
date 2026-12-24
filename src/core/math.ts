@@ -5,7 +5,6 @@ export const DEG = Math.PI / 180;
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 export const sat = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export const invLerp = (a: number, b: number, v: number) => sat((v - a) / (b - a));
 export const smooth = (a: number, b: number, v: number) => {
   const t = sat((v - a) / (b - a));
   return t * t * (3 - 2 * t);
@@ -19,7 +18,6 @@ export const wrapPi = (a: number) => {
 };
 export const dampAngle = (a: number, b: number, lambda: number, dt: number) => a + wrapPi(b - a) * (1 - Math.exp(-lambda * dt));
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
 /** Tohumlu rastgele sayı üreteci (mulberry32). */
 export class Rng {
@@ -55,7 +53,6 @@ export const hash2 = (x: number, y: number) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-export const hash3 = (x: number, y: number, z: number) => hash2(x + Math.imul(z | 0, 7919), y + Math.imul(z | 0, 104729));
 
 /** Değer gürültüsü, [0,1]. Quintic ara değerleme sayesinde türevleri de süreklidir. */
 export const noise2 = (x: number, y: number) => {
@@ -99,8 +96,6 @@ export const ridge2 = (x: number, y: number, oct = 4) => {
   }
   return s / n;
 };
-/** Tek boyutlu, yumuşak, [-1,1] gürültü — kamera titremesi, rüzgâr salınımı. */
-export const wobble = (t: number, seed = 0) => noise2(t, seed * 13.37 + 0.5) * 2 - 1;
 
 export type P2 = [number, number];
 export const polyArea = (p: P2[]) => {
@@ -180,22 +175,3 @@ export const insetPoly = (p: P2[], dist: number): P2[] | null => {
   return Math.abs(polyArea(out)) < 1 ? null : out;
 };
 
-/** Catmull-Rom (merkezcil değil, düzgün) — 2B eğri örnekleme. */
-export const catmull = (pts: readonly (readonly number[])[], t: number): number[] => {
-  const n = pts.length - 1;
-  const f = clamp(t, 0, 1) * n;
-  const i = Math.min(Math.floor(f), n - 1);
-  const u = f - i;
-  const p0 = pts[Math.max(0, i - 1)];
-  const p1 = pts[i];
-  const p2 = pts[i + 1];
-  const p3 = pts[Math.min(n, i + 2)];
-  return p1.map(
-    (_, k) =>
-      0.5 *
-      (2 * p1[k] +
-        (-p0[k] + p2[k]) * u +
-        (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u * u +
-        (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * u * u * u),
-  );
-};

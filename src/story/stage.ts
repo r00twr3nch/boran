@@ -7,7 +7,7 @@ import { TONE, type Boid } from '../life/flock';
 import { LAYER, U } from '../render/shared';
 import { Person, clothMesh, type Act, type PersonId } from '../people/people';
 import { sayfa, tomar } from '../people/kagit';
-import { cushion, equip, hoe, saz, stool } from '../people/props';
+import { equip, hoe, saz, stool } from '../people/props';
 import { MeshBuilder } from '../world/builder';
 import { TAKOZ, cingirak, devKarpuz, islenenTas, kabaTas, tasGuvercin } from '../world/esya';
 import { FENER, GUVERTE, ISKARMOZ, KUREK, fenerCami, kaya, kelek, kurek } from '../world/kelek';
@@ -195,7 +195,6 @@ export class Stage {
   private tomarlar = {} as Record<Kagit, THREE.Mesh>;
   private sayfalar = {} as Record<Kagit, THREE.Mesh>;
   private stoolG = stool(0.5);
-  private cushionM = cushion([0.1, 0.16, 0.2]);
   private rocks!: THREE.Mesh;
 
   static async create(g: Game, tick: (f: number) => Promise<void>) {
@@ -254,7 +253,6 @@ export class Stage {
       m.position.set(0, 0.02 + TAKOZ, 0.62);
       cast.hanna.root.add(m);
     }
-    void this.cushionM;
     this.bell = new THREE.Group();
     this.bell.add(prop(cingirak));
     this.bell.visible = false;

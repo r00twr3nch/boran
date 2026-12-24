@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smooth, wrapPi } from '../core/math';
 import { applyWorld, depthMaterial } from '../render/materials';
-import { boxSdf, ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
+import { ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
 import { thin } from '../render/simplify';
 import { LAYER } from '../render/shared';
 
@@ -467,7 +467,7 @@ export class Person {
 
   private beardMesh() {
     const L = this.L;
-    const st = (x: number, y: number, z: number) => Math.sin(x * 260 + Math.sin(y * 60) * 2) * 0.0013 + Math.sin(x * 120 - y * 90) * 0.001;
+    const st = (x: number, y: number) => Math.sin(x * 260 + Math.sin(y * 60) * 2) * 0.0013 + Math.sin(x * 120 - y * 90) * 0.001;
     const f: Sdf = (x, y, z) => {
       const ax = Math.abs(x);
       let d = 1;
@@ -480,7 +480,7 @@ export class Person {
         b = smax(b, -(ellipsoid(x, y, z, 0, 0.055, 0.09, 0.021, 0.0085, 0.02)), 0.005);
         d = smin(d, b, 0.006);
       }
-      return d + st(x, y, z);
+      return d + st(x, y);
     };
     this.add(this.neck, part(f, [-0.085, -0.13, 0.0], [0.085, 0.115, 0.125], 0.0052, L.hair, 5));
   }

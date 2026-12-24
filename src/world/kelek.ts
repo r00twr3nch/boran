@@ -118,7 +118,7 @@ function tulum(mb: MeshBuilder, r: Rng, x: number, z: number, yaw: number) {
 }
 
 /** Ağzı bağlı, yan yatmış yük çuvalı */
-function denk(mb: MeshBuilder, r: Rng, x: number, y: number, z: number, yaw: number, s: number, tint: RGB, desen = 0) {
+function denk(mb: MeshBuilder, x: number, y: number, z: number, yaw: number, s: number, tint: RGB, desen = 0) {
   mb.push(x, y, z, yaw, s, s, s);
   const st: Durak[] = [];
   const R = [0.02, 0.15, 0.205, 0.226, 0.232, 0.224, 0.2, 0.13, 0.055, 0.075, 0.06, 0.006];
@@ -182,11 +182,11 @@ export function kelek(mb: MeshBuilder) {
   // yük: çuvallar, denk, küp ve ibrik; üstünden halat geçer
   const g = GUVERTE;
   const ham: RGB = [1.04, 0.92, 0.72];
-  denk(mb, r, -0.98, g, -0.62, 0.12, 1.12, ham);
-  denk(mb, r, -0.46, g, -0.66, 3.02, 1.16, [0.92, 0.8, 0.62]);
-  denk(mb, r, 0.06, g, -0.6, 0.1, 1.08, ham);
-  denk(mb, r, -0.72, g + 0.36, -0.62, 1.66, 1.06, [0.98, 0.84, 0.6]);
-  denk(mb, r, -0.2, g + 0.36, -0.7, 0.2, 0.98, [0.62, 0.76, 0.98], DESEN.yollu);
+  denk(mb, -0.98, g, -0.62, 0.12, 1.12, ham);
+  denk(mb, -0.46, g, -0.66, 3.02, 1.16, [0.92, 0.8, 0.62]);
+  denk(mb, 0.06, g, -0.6, 0.1, 1.08, ham);
+  denk(mb, -0.72, g + 0.36, -0.62, 1.66, 1.06, [0.98, 0.84, 0.6]);
+  denk(mb, -0.2, g + 0.36, -0.7, 0.2, 0.98, [0.62, 0.76, 0.98], DESEN.yollu);
   for (const z of [-0.86, -0.42]) {
     const q: V3[] = [[-1.42, g - 0.03, z], [-1.2, g + 0.42, z], [-0.86, g + 0.8, z], [-0.1, g + 0.77, z], [0.3, g + 0.4, z], [0.5, g - 0.03, z]];
     for (let i = 0; i < 5; i++) rope(mb, q[i], q[i + 1], -0.012, 0.013, 3, SICIM);

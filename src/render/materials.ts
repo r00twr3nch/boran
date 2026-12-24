@@ -175,4 +175,3 @@ export function depthMaterial(o: { vertex?: string; vertexPars?: string; map?: T
   return m;
 }
 export const DEPTH_DEFAULT = depthMaterial();
-export const DEPTH_DOUBLE = depthMaterial({ side: THREE.DoubleSide });

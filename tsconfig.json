@@ -3,7 +3,8 @@
     "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["vite/client", "node"],
     "strict": true, "noEmit": true, "skipLibCheck": true, "isolatedModules": true,
-    "esModuleInterop": true, "resolveJsonModule": true, "noFallthroughCasesInSwitch": true
+    "esModuleInterop": true, "resolveJsonModule": true, "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true, "noUnusedParameters": true
   },
   "include": ["dev", "src", "tests"]
 }
