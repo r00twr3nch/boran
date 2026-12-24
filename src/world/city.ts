@@ -272,7 +272,7 @@ export class City {
           hi.wall(q, p, base, y + 0.35, wallTex, { tint: [wt[0] * 1.05, wt[1] * 1.04, wt[2] * 1.02], uv: [0, base] }, base, 0.42);
           lo.wall(q, p, base, y + 0.35, wallTex, { tint: wt, uv: [0, base] }, base, 0.45);
           par(p, q, y, 0.35);
-          hi.detail(() => this.courtFacade(hi, p, q, base, y, i === main));
+          hi.detail(() => this.courtFacade(hi, p, q, base, y, i === main, this.gorunen(P, i, depth, p, q)));
         } else {
           // yan kenar: komşu kanattan yüksekse görünen kısım
           const j = Math.min(dp, dq) < 0.02 && Math.hypot(p[0] - a[0], p[1] - a[1]) + Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(p[0] - b[0], p[1] - b[1]) + Math.hypot(q[0] - b[0], q[1] - b[1]) ? (i + n - 1) % n : (i + 1) % n;
@@ -514,36 +514,70 @@ export class City {
     for (let i = 0; i < n; i++) this.window(mb, -w / 2 + ((i + 0.5) * w) / n, 0.75, 0.68, 1.35, d / 2, sh, false);
     mb.pop();
   }
-  /** Avluya bakan cephe: eyvan kemeri, pencereler, "cas" bezemeli çerçeveler. */
-  private courtFacade(mb: MeshBuilder, p: P2, q: P2, base: number, y: number, main: boolean) {
+  /** i. kanadın avlu cephesinin (q'dan p'ye) komşu kanatların dışında kalan, gerçekten görünen aralığı */
+  private gorunen(P: P2[], i: number, depth: number, p: P2, q: P2): P2 {
+    const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+    const ux = (p[0] - q[0]) / l;
+    const uz = (p[1] - q[1]) / l;
+    let u0 = 0;
+    let u1 = l;
+    P.forEach((a, j) => {
+      if (j === i) return;
+      const b = P[(j + 1) % P.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const nx = -(b[1] - a[1]) / L;
+      const nz = (b[0] - a[0]) / L;
+      const f = (q[0] - a[0]) * nx + (q[1] - a[1]) * nz - depth;
+      const g = ux * nx + uz * nz;
+      if (g > 1e-3) u0 = Math.max(u0, -f / g);
+      else if (g < -1e-3) u1 = Math.min(u1, -f / g);
+    });
+    return [u0, u1];
+  }
+  /** Çizilmeyecek parçaların dökümü: rastgele dizi aynı ilerlesin diye üretilip atılır */
+  private bos = new MeshBuilder();
+  /** Avluya bakan cephe: eyvan kemeri, pencereler, "cas" bezemeli çerçeveler. Hepsi görünen aralığa ortalanır. */
+  private courtFacade(mb: MeshBuilder, p: P2, q: P2, base: number, y: number, main: boolean, [u0, u1]: P2) {
     const rng = this.rng;
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
     if (l < 3.4) return;
     const yaw = Math.atan2(-(p[1] - q[1]), p[0] - q[0]);
     mb.push(q[0], base + 0.42, q[1], yaw);
     const two = y - base > 5.5;
+    const v = u1 - u0;
+    const c = (u0 + u1) / 2;
     if (main && l > 5) {
-      mb.push(l / 2, 0, 0.09);
-      mb.arch({ w: 4.4, h: Math.min(5.4, y - base - 0.7), ow: 3.2, spring: 2.5, k: 0.6, depth: 0.5, layer: ABLAK, inner: TEX.KALKER, fill: TEX.SIVA, vous: 0.42, seg: 8 });
-      mb.box(-2.2, 0, -0.05, 0.02, Math.min(5.4, y - base - 0.7), 0.1, TEX.KALKER, {}, 'w');
-      mb.box(2.2, 0, -0.05, 0.02, Math.min(5.4, y - base - 0.7), 0.1, TEX.KALKER, {}, 'e');
-      mb.pop();
+      const w = Math.min(4.4, v - 0.3);
+      const h = Math.min(5.4, y - base - 0.7);
+      if (w > 2.7) {
+        mb.push(c, 0, 0.09);
+        mb.arch({ w, h, ow: w - 1.2, spring: 2.5, k: 0.6, depth: 0.5, layer: ABLAK, inner: TEX.KALKER, fill: TEX.SIVA, vous: 0.42, seg: 8 });
+        mb.box(-w / 2, 0, -0.05, 0.02, h, 0.1, TEX.KALKER, {}, 'w');
+        mb.box(w / 2, 0, -0.05, 0.02, h, 0.1, TEX.KALKER, {}, 'e');
+        mb.pop();
+      }
       for (const s of [-1, 1]) {
         const x = l / 2 + s * (l / 4 + 1.1);
         if (Math.abs(x - l / 2) > 2.9 && x > 0.8 && x < l - 0.8) {
-          this.window(mb, x, 1.0, 0.9, 1.5, 0, [0.5, 0.7, 0.75], false);
-          if (two) this.window(mb, x, 4.2, 0.9, 1.5, 0, [0.5, 0.7, 0.75], false);
+          // kemerle duvar köşesinin tam ortası
+          const m = (w / 2 + v / 2) / 2;
+          const o = v / 2 - w / 2 > 1.35 ? mb : this.bos;
+          this.window(o, c + s * m, 1.0, 0.9, 1.5, 0, [0.5, 0.7, 0.75], false);
+          if (two) this.window(o, c + s * m, 4.2, 0.9, 1.5, 0, [0.5, 0.7, 0.75], false);
         }
       }
     } else {
       const k = Math.floor((l - 0.8) / 2.5);
       for (let i = 0; i < k; i++) {
-        const x = (l * (i + 0.5)) / k;
+        const x = u0 + (v * (i - g0 + 0.5)) / Math.max(1, gk);
+        const o = i >= g0 && i < g0 + gk ? mb : this.bos;
         if (i === (k >> 1) && rng.chance(0.8)) {
-          mb.quad([x - 0.5, 0, 0.03], [x + 0.5, 0, 0.03], [x + 0.5, 2.1, 0.03], [x - 0.5, 2.1, 0.03], TEX.AHSAP, { tint: [0.9, 0.85, 0.8], ao: 0.7 });
-          mb.box(x, 2.1, 0.05, 1.3, 0.2, 0.14, TEX.KALKER, {}, 'tbsew');
-        } else if (rng.chance(0.75)) this.window(mb, x, 0.95, 0.85, 1.4, 0, [0.6, 0.6, 0.6], false);
-        if (two && rng.chance(0.85)) this.window(mb, x, 4.2, 0.85, 1.45, 0, [0.5, 0.68, 0.7], rng.chance(0.3));
+      const gk = Math.min(k, Math.max(0, Math.floor((v - 0.2) / 1.9)));
+      const g0 = Math.floor((k - gk) / 2) + ((k - gk) % 2 && !(k % 2) ? 1 : 0);
+          o.quad([x - 0.5, 0, 0.03], [x + 0.5, 0, 0.03], [x + 0.5, 2.1, 0.03], [x - 0.5, 2.1, 0.03], TEX.AHSAP, { tint: [0.9, 0.85, 0.8], ao: 0.7 });
+          o.box(x, 2.1, 0.05, 1.3, 0.2, 0.14, TEX.KALKER, {}, 'tbsew');
+        } else if (rng.chance(0.75)) this.window(o, x, 0.95, 0.85, 1.4, 0, [0.6, 0.6, 0.6], false);
+        if (two && rng.chance(0.85)) this.window(o, x, 4.2, 0.85, 1.45, 0, [0.5, 0.68, 0.7], rng.chance(0.3));
       }
     }
     mb.pop();

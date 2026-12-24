@@ -141,7 +141,7 @@ export function taht(mb: MeshBuilder, rng: Rng, deco: Rng, yakin = false) {
   mb.detail(() => {
     const dosek = { tint: c2([0.62, 0.62, 0.6]), desen: DESEN.yollu };
     if (yakin) mb.cushion(0.02, 0.5, 0, 1.94, 0.17, 1.42, BEZ, dosek, 9, 6);
-    else mb.box(0.02, 0.5, 0, 1.92, 0.15, 1.4, BEZ, dosek, 'nsew');
+    else mb.box(0.02, 0.5, 0, 1.92, 0.15, 1.4, BEZ, dosek, 'nsewt');
     mb.cushion(0.36, 0.6, 0.01, 1.26, 0.17, 1.52, BEZ, { tint: b, desen: DESEN.yorgan }, 8, yakin ? 8 : 4, yakin);
     mb.cushion(-0.27, 0.63, 0.01, 0.26, 0.155, 1.5, BEZ, { tint: AK }, 4, yakin ? 6 : 3, yakin);
     const flat = deco.chance(0.5);
