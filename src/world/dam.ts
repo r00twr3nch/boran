@@ -120,7 +120,7 @@ export function laundry(mb: MeshBuilder, rng: Rng, deco: Rng, a: V3, b: V3, h: n
   mb.pop();
 }
 
-/** Taht: yaz geceleri damda yatılan yüksek sedir. Kimi cibinlikli. yakin: yakın planda görünecek ince örgü. */
+/** Taht: yaz geceleri damda yatılan yüksek sedir. Kimi cibinliklidir; öyleyse tülün yüksekliğini döndürür. yakin: yakın planda görünecek ince örgü. */
 export function taht(mb: MeshBuilder, rng: Rng, deco: Rng, yakin = false) {
   for (let i = 0; i < 4; i++) rng.next(); // eski direk seçimi: dizi kaymasın
   const a = c2(rng.pick(KUMAS));
@@ -167,6 +167,7 @@ export function taht(mb: MeshBuilder, rng: Rng, deco: Rng, yakin = false) {
     for (const z of [-1, 1]) mb.cloth((u, v) => [-1.02 + 2.04 * u, H - 0.01 - (1 - v) * (0.2 + 0.05 * Math.abs(Math.sin(u * Math.PI * 5))), z * 0.775], 5 * g, 1, 2, 0.25, t, (_u, v) => (1 - v) * 0.3);
     for (const x of [-1, 1]) mb.cloth((u, v) => [x * 1.025, H - 0.01 - (1 - v) * (0.2 + 0.05 * Math.abs(Math.sin(u * Math.PI * 4))), 0.77 - 1.54 * u], 4 * g, 1, 1.5, 0.25, t, (_u, v) => (1 - v) * 0.3);
   });
+  return net ? H : 0;
 }
 
 /** Tek yana eğimli tahta gövde ve taşkın çatısı; ön yüz +z, önü açık bırakılabilir */

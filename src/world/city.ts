@@ -588,8 +588,8 @@ export class City {
   }
 
   /** Damdaki iri eşya katıdır: içinden uçulmaz, üstüne konulur */
-  private esya(mb: MeshBuilder, x: number, z: number, sx: number, sy: number, sz: number) {
-    const p = mb.world(x, 0, z);
+  private esya(mb: MeshBuilder, x: number, z: number, sx: number, sy: number, sz: number, y = 0) {
+    const p = mb.world(x, y, z);
     this.col.box(p.x, p.y, p.z, sx, sy, sz, mb.yaw);
   }
 
@@ -621,8 +621,9 @@ export class City {
       mb.push(px, y, pz, ang + (rng.chance(0.3) ? Math.PI / 2 : 0) + rng.gauss() * 0.12);
       const r = rng.next();
       if (r < 0.2) {
-        taht(mb, rng, this.deco);
+        const tul = taht(mb, rng, this.deco);
         this.esya(mb, 0, 0, 2.16, 0.7, 1.64);
+        if (tul) this.esya(mb, 0, 0, 2.04, 0.1, 1.54, tul - 0.12);
       }
       else if (r < 0.34) mb.detail(() => mb.quad([-1.1, 0.03, 0.75], [1.1, 0.03, 0.75], [1.1, 0.03, -0.75], [-1.1, 0.03, -0.75], TEX.KILIM, { tint: rng.pick([[1, 1, 1], [1.2, 0.9, 0.8], [0.8, 0.9, 1.2]] as RGB[]) }));
       else if (r < 0.46) {
