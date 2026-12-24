@@ -52,6 +52,13 @@ describe('İçkale', () => {
   it('sarayın doğu kemerinden girip havuzun üstünden batı kemerinden çıkılır', () => {
     expect(uc(saray(18, 2.7, 0), saray(-14, 2.7, 0))).toEqual({ carpma: 0, gecti: true });
   });
+  it('yarım kemerin taşları havada durmaz', () => {
+    // batı kemerinin iki ucu: üzenginin hemen altında duvar vardır
+    for (const z of [-2.85, 2.85]) {
+      const [x, y, k] = saray(-6.15, 3.0, z);
+      expect(col.solid(x, y, k, 0.05), `z ${z}`).toBe(true);
+    }
+  });
   it('merdiven kemerin karşısından saraya kesintisiz çıkar', () => {
     let y = -1e3;
     let [ilk, son] = [0, 0];

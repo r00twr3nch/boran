@@ -149,8 +149,8 @@ export class Ickale {
       const [x, q] = [Math.cos(a) * R, Math.sin(a) * R];
       if (Math.abs(x) < 2.6 && q > 0) continue;
       const s = Math.min(1.15, 0.24 + Math.abs(r.gauss()) * 0.34);
-      const lay = r.chance(0.15) ? TEX.SIVA : TEX.KAYA;
-      const koy = () => dusukTas(b, r, x, yer(x, q), q, s, lay);
+      const acik = r.chance(0.15);
+      const koy = () => dusukTas(b, r, x, yer(x, q), q, s, acik);
       if (s < 0.5) b.detail(koy);
       else {
         koy();
@@ -287,15 +287,15 @@ export class Ickale {
       const m = Math.max(Math.abs(x), Math.abs(z));
       if (Math.hypot(x, z) < R + 0.5 || (Math.abs(x) < 1.9 && (z > 0 || z < -2)) || (m < C && r.chance(0.72))) continue;
       const s = 0.2 + Math.abs(r.gauss()) * 0.24;
-      const lay = r.chance(0.25) ? TEX.SIVA : TEX.KAYA;
-      const koy = () => dusukTas(b, r, x, zemin(x, z), z, s, lay);
+      const acik = r.chance(0.25);
+      const koy = () => dusukTas(b, r, x, zemin(x, z), z, s, acik);
       if (s < 0.42) b.detail(koy);
       else {
         koy();
         K(x, zemin(x, z) - 0.2, z, s * 0.9, s * 0.62 + 0.1, s * 0.7);
       }
     }
-    for (let i = 0; i < 7; i++) dusukTas(b, r, -4.6 + r.gauss() * 0.5, 0, 0.4 + i * 0.42 + r.gauss() * 0.2, 0.46, i % 2 ? TEX.KAYA : TEX.SIVA);
+    for (let i = 0; i < 7; i++) dusukTas(b, r, -4.6 + r.gauss() * 0.5, 0, 0.4 + i * 0.42 + r.gauss() * 0.2, 0.46, i % 2 === 0);
     b.pop();
   }
 
@@ -660,7 +660,7 @@ export class Ickale {
       b.pop();
     }
     L.meydan(b, -Q + 0.4, Q - 0.4, -Q + 0.4, Q - 0.4, 0.12, [1.1, 1.04, 0.96]);
-    for (let i = 0; i < 12; i++) dusukTas(b, r, r.range(-4.4, 4.4), 0.12, r.range(-4.4, 4.4), r.range(0.2, 0.55), i % 3 ? TEX.KAYA : TEX.SIVA);
+    for (let i = 0; i < 12; i++) dusukTas(b, r, r.range(-4.4, 4.4), 0.12, r.range(-4.4, 4.4), r.range(0.2, 0.55), i % 3 === 0);
     b.detail(() => {
       for (let i = 0; i < 40; i++) otlar(b, r, r.range(-4.8, 4.8), 0.11, (r.chance(0.5) ? 1 : -1) * r.range(3.6, 4.9), 7);
     });

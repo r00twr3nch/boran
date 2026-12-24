@@ -594,7 +594,7 @@ export function stoneMaterial(tex: SurfaceTextures) {
           if(id==23.0){ // yazı kuşağı: her bölme karodaki dört sıradan birini alır; bölmeler gülcede buluşur
             L=15.0; float s=floor(4.0*fract(sin(floor(tuv.x)*12.9898+4.1)*43758.5453)); vec3 tc=vec3(fract(tuv.x),(s+clamp(tuv.y*4.0,0.004,0.996))*0.25,L); vec2 gx=dFdx(tuv), gy=dFdy(tuv); a=textureGrad(tA,tc,gx,gy); n=textureGrad(tN,tc,gx,gy);
           } else { a=texture(tA,vec3(tuv,L)); n=texture(tN,vec3(tuv,L)); }
-          vec3 alb=mix(a.rgb,vec3(0.172,0.169,0.170),vDat.w)*tint;
+          vec3 alb=mix(a.rgb,L==2.0?vec3(0.47,0.39,0.275):vec3(0.172,0.169,0.170),vDat.w)*tint;
           vec2 nxy=(n.xy*2.0-1.0)*(1.0-vDat.w); // vDat.w: perdahlı yüz, iri kırıklar silinir
           { // yakın plan: gözenek, yonu izi, çakıl, lif
             float yk=yakinlik(dist); vec2 mq=tuv*SZ[int(L)]; vec2 gx=dFdx(mq), gy=dFdy(mq);

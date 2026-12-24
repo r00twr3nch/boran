@@ -1,10 +1,11 @@
-import { lerp, type P2, type Rng } from '../core/math';
-import { TEX } from '../render/textures';
+import { lerp, smooth, Rng, type P2 } from '../core/math';
+import { TEX, TEX_SIZE } from '../render/textures';
 import type { FaceOpt, MeshBuilder, V3 } from './builder';
 import type { Collision } from './collision';
 
-/** Taş sırasının yüksekliği: yıkık duvarın tepesi bu adımla eksilir */
-const SIRA = 0.4;
+/** Dokudaki taş sırasının yüksekliği: yıkık duvarın tepesi bu adımla eksilir */
+const SIRA = TEX_SIZE[TEX.BAZALT] / 11;
+const sirala = (y: number) => Math.round(y / SIRA) * SIRA;
 
 /** Yerel kutunun çarpışması: kurucunun o anki dönüşümüyle */
 export function kati(b: MeshBuilder, col: Collision, x: number, y: number, z: number, sx: number, sy: number, sz: number) {
@@ -12,24 +13,48 @@ export function kati(b: MeshBuilder, col: Collision, x: number, y: number, z: nu
   col.box(p.x, p.y, p.z, sx, sy, sz, b.yaw);
 }
 
-/** Yerde yatan kesme taş: yan dönmüş, bir köşesi toprağa gömülü */
-export function dusukTas(b: MeshBuilder, r: Rng, x: number, y: number, z: number, s: number, lay: number = TEX.KAYA, o: FaceOpt = {}) {
-  const [w, h, d] = [s * r.range(0.8, 1.5), s * r.range(0.55, 0.8), s * r.range(0.6, 0.95)];
+/**
+ * Yerde yatan kesme taş: yan dönmüş, bir köşesi toprağa gömülü. Kenarları aşınmış, üst köşelerinden biri kırıktır;
+ * tek parça olduğundan yüzünde derz yoktur.
+ */
+export function dusukTas(b: MeshBuilder, r: Rng, x: number, y: number, z: number, s: number, acik = false) {
+  const B = [s * r.range(0.8, 1.5), s * r.range(0.55, 0.8), s * r.range(0.6, 0.95)];
   const yaw = r.range(0, 6.283);
   const [ex, ez] = [r.gauss() * 0.13, r.gauss() * 0.13];
   const [c, sn] = [Math.cos(yaw), Math.sin(yaw)];
-  const P = (a: number, k: number, e: number): V3 => {
-    const X = (a * w) / 2;
-    const Z = (e * d) / 2;
-    return [x + X * c + Z * sn, y + k * h - h * 0.22 + X * ex + Z * ez, z - X * sn + Z * c];
+  const t = r.range(0.84, 1.12);
+  const o: FaceOpt = acik ? { tint: [t, t * 0.97, t * 0.92], glow: 0.86, uv: [r.range(0, 4), r.range(0, 4)] } : { tint: [1.24 * t, 1.2 * t, 1.14 * t], glow: 0.74, scale: 0.4, uv: [r.range(0, 4), r.range(0, 4)] };
+  const lay = acik ? TEX.KALKER : TEX.KAYA;
+  const kirik = r.int(0, 3);
+  // köşe i: bitleri x, y, z yönü. Her köşe, değdiği üç yüzde ayrı ayrı içeri çekilir
+  const pah = Array.from({ length: 8 }, (_, i) => Math.min(...B) * (i === (kirik & 1) + 2 + (kirik & 2) * 2 ? r.range(0.3, 0.42) : r.range(0.05, 0.13)));
+  const P = (i: number, eks: number): V3 => {
+    const q = [0, 1, 2].map((k) => ((i >> k) & 1 ? 1 : -1) * (B[k] / 2 - (k === eks ? 0 : pah[i])));
+    return [x + q[0] * c + q[2] * sn, y + q[1] + B[1] * 0.28 + q[0] * ex + q[2] * ez, z - q[0] * sn + q[2] * c];
   };
-  const q = (a: V3, e: V3, f: V3, g: V3, ao: FaceOpt['ao']) => b.quad(a, e, f, g, lay, { ...o, uv: [r.range(0, 4), r.range(0, 4)], ao });
-  const kn: FaceOpt['ao'] = [0.55, 0.55, 1, 1];
-  q(P(-1, 0, 1), P(1, 0, 1), P(1, 1, 1), P(-1, 1, 1), kn);
-  q(P(1, 0, -1), P(-1, 0, -1), P(-1, 1, -1), P(1, 1, -1), kn);
-  q(P(1, 0, 1), P(1, 0, -1), P(1, 1, -1), P(1, 1, 1), kn);
-  q(P(-1, 0, -1), P(-1, 0, 1), P(-1, 1, 1), P(-1, 1, -1), kn);
-  q(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), 1);
+  const yuzey = (p: V3[]) => {
+    const [a, e, f] = p;
+    const [p0, p1, p2, q0, q1, q2] = [e[0] - a[0], e[1] - a[1], e[2] - a[2], f[0] - a[0], f[1] - a[1], f[2] - a[2]];
+    let n: V3 = [p1 * q2 - p2 * q1, p2 * q0 - p0 * q2, p0 * q1 - p1 * q0];
+    const m = p.reduce<V3>((t, v) => [t[0] + v[0] / p.length, t[1] + v[1] / p.length, t[2] + v[2] / p.length], [0, 0, 0]);
+    const ters = n[0] * (m[0] - x) + n[1] * (m[1] - y - B[1] * 0.28) + n[2] * (m[2] - z) < 0;
+    if (ters) n = [-n[0], -n[1], -n[2]];
+    const l = Math.hypot(...n) || 1;
+    const N: V3 = [n[0] / l, n[1] / l, n[2] / l];
+    // doku, yüzün baktığı eksene göre serilir
+    const [u, v] = Math.abs(N[1]) > 0.6 ? [0, 2] : Math.abs(N[0]) > Math.abs(N[2]) ? [2, 1] : [0, 1];
+    const k = p.map((q) => b.vert(q, N, q[u], q[v], lay, o, 0.55 + 0.45 * smooth(-0.1, B[1] * 0.5, q[1] - y)));
+    if (ters) k.reverse();
+    b.tri(k[0], k[1], k[2]);
+    if (k[3] !== undefined) b.tri(k[0], k[2], k[3]);
+  };
+  for (let e = 0; e < 3; e++) {
+    const [g, h] = [1 << ((e + 1) % 3), 1 << ((e + 2) % 3)];
+    // yüzler (alt yüz toprakta kalır) ve e ekseni boyunca uzanan pahlar
+    for (const w of [0, 1 << e]) if (e !== 1 || w) yuzey([P(w, e), P(w + g, e), P(w + g + h, e), P(w + h, e)]);
+    for (const w of [0, g, h, g + h]) if (w & 2 || e === 1) yuzey([P(w, (e + 1) % 3), P(w + (1 << e), (e + 1) % 3), P(w + (1 << e), (e + 2) % 3), P(w, (e + 2) % 3)]);
+  }
+  for (let i = 0; i < 8; i++) if (i & 2) yuzey([P(i, 0), P(i, 1), P(i, 2)]);
 }
 
 type Boy = number | ((u: number) => number);
@@ -47,13 +72,34 @@ interface Dilim { x0: number; x1: number; a0: number; a1: number; L: number; R: 
 
 /** Kırık tepenin yüzü: düzlüklerde toprak birikmiş, eğimlerde harçlı moloz dolgu açıkta */
 const ustu = (r: Rng, egim: number): [number, FaceOpt] =>
-  egim < 0.2 && r.chance(0.6) ? [TEX.TOPRAK, { tint: [0.92, 0.88, 0.82] }] : [TEX.SIVA, { tint: r.chance(0.5) ? [0.42, 0.39, 0.36] : [0.52, 0.47, 0.41] }];
+  egim < 0.2 && r.chance(0.6) ? [TEX.TOPRAK, { tint: [0.78, 0.81, 0.86] }] : [TEX.SIVA, { tint: r.chance(0.5) ? [0.42, 0.39, 0.36] : [0.52, 0.47, 0.41] }];
+
+/** Eğik kopan dilimi taş sıralarını izleyen basamaklara böler: taşlar yamuk kesilmiş gibi durmaz */
+function basamakla(r: Rng, S: Dilim[]): Dilim[] {
+  return S.flatMap((c) => {
+    const n = Math.min(Math.round(Math.abs(c.R - c.L) / SIRA), Math.floor((c.x1 - c.x0) / 0.19) - 1);
+    if (!c.on || n < 1) return [c];
+    const w = Array.from({ length: n + 1 }, () => r.range(0.6, 1.5));
+    const t = w.reduce((a, q) => a + q, 0);
+    let u = 0;
+    return w.map((q, i) => {
+      const v = i === n ? 1 : u + q / t;
+      const h = Math.max(sirala(lerp(c.L, c.R, i / n)), lerp(c.a0, c.a1, (u + v) / 2) + 0.05);
+      const d = { x0: lerp(c.x0, c.x1, u), x1: lerp(c.x0, c.x1, v), a0: lerp(c.a0, c.a1, u), a1: lerp(c.a0, c.a1, v), L: h, R: h, on: true };
+      u = v;
+      return d;
+    });
+  });
+}
 
 /** Dilimleri yan yana örer: tepesi kırık, içi moloz dolgu. Yerel x boyunca, kalınlığı z = 0 çevresinde. */
-function dilimler(b: MeshBuilder, col: Collision, r: Rng, S: Dilim[], kal: number, lay: number, o: FaceOpt) {
+function dilimler(b: MeshBuilder, col: Collision, r0: Rng, ham: Dilim[], kal: number, lay: number, o: FaceOpt) {
+  // süsler kendi zarını atar: ayrıntı değişince duvarların boyu değişmesin
+  const r = new Rng(Math.floor(r0.next() * 1e9));
+  const S = basamakla(r, ham);
   const k = kal / 2;
   // sınırlarda ön ve arka tepenin kot farkı: komşular aynı eğimi paylaşır
-  const D = Array.from({ length: S.length + 1 }, () => r.range(-0.17, 0.17));
+  const D = Array.from({ length: S.length + 1 }, () => r.range(-0.05, 0.05));
   const u0 = r.range(0, 9);
   let bas = -1;
   S.forEach((c, i) => {
@@ -85,13 +131,13 @@ function dilimler(b: MeshBuilder, col: Collision, r: Rng, S: Dilim[], kal: numbe
     yan(S[i - 1], false);
     yan(S[i + 1], true);
     b.detail(() => {
-      const n = 2 + Math.round(Math.abs(R - L) * 2.8 + r.next());
+      const n = Math.round((x1 - x0) * 2.6 + Math.abs(R - L) * 2.8 + r.next());
       for (let j = 0; j < n; j++) {
         const u = r.range(0.1, 0.9);
         const z = r.range(-0.75, 0.75) * k;
-        dusukTas(b, r, lerp(x0, x1, u), lerp(L, R, u) + (lerp(d0, d1, u) * z) / k + 0.02, z, r.range(0.16, 0.36), lay === TEX.KALKER ? TEX.SIVA : TEX.KAYA);
+        dusukTas(b, r, lerp(x0, x1, u), lerp(L, R, u) + (lerp(d0, d1, u) * z) / k + 0.02, z, r.range(0.16, 0.36), lay === TEX.KALKER);
       }
-      if (r.chance(0.42)) {
+      if (r.chance((x1 - x0) * 0.56)) {
         const u = r.range(0.2, 0.8);
         otlar(b, r, lerp(x0, x1, u), lerp(L, R, u) - 0.03, r.range(-0.6, 0.6) * k, 7);
       }
@@ -126,7 +172,7 @@ function bol(r: Rng, x0: number, x1: number) {
 function tepe(r: Rng, sol: number, sag: number, alt: number): [number, number] {
   const v = (sol + sag) / 2;
   if (r.chance(0.42)) {
-    const y = Math.max(alt + 0.3, alt + Math.round((v - alt) / SIRA) * SIRA);
+    const y = Math.max(alt + 0.3, sirala(v));
     return [y, y];
   }
   return [Math.max(alt + 0.25, sol), Math.max(alt + 0.25, sag)];
@@ -247,6 +293,8 @@ export function kemerli(b: MeshBuilder, col: Collision, r: Rng, q: Kemerli) {
     const ayak = Math.abs((x0 + x1) / 2) > ow / 2;
     const [a0, a1] = ayak ? [alt, alt] : [dis(x0) - 0.12, dis(x1) - 0.12];
     const [L, R] = ayak ? tepe(r, V[i], V[i + 1], alt) : [V[i], V[i + 1]];
-    return { x0, x1, a0, a1, L: Math.max(L, a0), R: Math.max(R, a1), on: ayak || (L + R) / 2 > (a0 + a1) / 2 + 0.25 };
+    // kemer taşı kalan yanda ayak, üzengiye kadar ayaktadır
+    const tut = ayak && (x0 < 0 ? sol : sag) > 0 && Math.min(Math.abs(x0), Math.abs(x1)) < ow / 2 + t - 0.1 ? spring : -1e9;
+    return { x0, x1, a0, a1, L: Math.max(L, a0, tut), R: Math.max(R, a1, tut), on: ayak || (L + R) / 2 > (a0 + a1) / 2 + 0.25 };
   }), kal, lay, o);
 }
