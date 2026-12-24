@@ -21,7 +21,7 @@ for (const [name, s] of Object.entries(shots)) {
   const info = await p.evaluate((s) => (s.fly ? window.B.fly(s) : s.js ? (0, eval)(s.js) : s.ch !== undefined ? window.B.scene(s) : window.B.shot(s)), { w: W, h: H, frames: 3, ...s });
   if (opt.ui || s.ui) {
     await p.waitForTimeout(1300);
-    await p.screenshot({ path: `.shots/${name}.jpg`, type: 'jpeg', quality: 90, timeout: 90000 });
+    await p.screenshot({ path: `.shots/${name}.jpg`, type: 'jpeg', quality: 90, timeout: 240000 });
     console.log(name, JSON.stringify(info), Date.now() - t + 'ms');
     continue;
   }
