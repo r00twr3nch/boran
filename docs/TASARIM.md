@@ -45,14 +45,16 @@ Kara bazalt + kireç beyazı + bakır rengi ışık. Bütün doku, model ve sesl
 Doygun kırmızı yalnız Boran'ın kurdelesinindir; öteki kırmızılar soldurulur ki göz oyuncuyu her karede bulsun.
 
 ## Hikâyenin yanında
-- **Defter:** 21 yer. Yakınından alçak geçilince yazılır; bulunmamış yer yalnız yönünü söyler. Harita kodla çizilir,
+- **Defter:** 22 yer. Yakınından alçak geçilince yazılır; bulunmamış yer yalnız yönünü söyler. Harita kodla çizilir,
   tarla sınırları oyundaki bölünmeyle aynı işlevden gelir.
 - **Serbest uçuş:** Yedi bölüm bitince açılır. Gün döner, 82 burcun mangalı yakılabilir, üç yarış uçulur.
 - **Rakip:** Yarış halkasının çevresinde saksağan bekler; önce orta derecenin, sonra en üst derecenin süresiyle uçar. O da geçilince
   oyuncunun kendi en iyi uçuşu ak bir güvercin olarak yanında uçar. Her halkada aradaki fark yazılır.
 - **Fotoğraf modu:** Kare donar; kamera, açı, alan derinliği ve ışık değişir, yüksek çözünürlüklü kare kaydedilir.
 - **Yakından geçince:** Sürüler ürküp açılır ve toplanır, köpek kuşu izler, köylüler başını çevirir, çocuklar el sallar.
-  Gece ve fırtınada sokaklar tenhalaşır, sürü ağıla çekilir.
+  Gece ve fırtınada sokaklar tenhalaşır, sürü ağıla çekilir, uçurtmalar toplanır.
+- **Uçurtmalar:** On iki damda birer çocuk, altı ayrı desende kâğıt uçurtma. Yanından geçen kuş uçurtmayı savurur ve nefes kazanır.
+  Desenlerde doygun kırmızı, bayrak ve simge çağrışımı yoktur.
 - **Tarlada:** Üç çift öküz ovayı sürer; ardında toprak koyulaşır, kargalar sabanın açtığı evleğe iner.
 - **Elde:** Kanat, konma, sürtünüp geçme ve yakın gök gürültüsü oyun kolunda ve telefonda titreşimle duyulur; Ayarlar'dan kapanır.
 

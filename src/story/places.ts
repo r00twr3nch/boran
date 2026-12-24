@@ -34,6 +34,7 @@ export const NOTES: Record<PlaceId, Note> = {
   bostan: { r: 60, note: T('Karpuz, Dicle’nin bıraktığı kuma kazılan çukurlarda büyür. Her çukura boranhaneden gübre konur. Bekçi geceyi çardakta geçirir.', 'Watermelons grow in pits dug into the sand the Tigris leaves behind, each one fed from the pigeon towers. The watchman spends the night on his platform.') },
   oba: { r: 50, note: T('Kara çadır keçi kılından dokunur: yağmurda ilmekleri kapanır, güneşte açılır, içi hep serin kalır. Sürüler güzün yayladan buraya iner.', 'A black tent is woven from goat hair. Its weave closes in the rain and opens in the sun, so it stays cool inside. The flocks come down here from the summer pastures in autumn.') },
   koy: { r: 60, note: T('Evleri samanlı çamurdan. Yağmurdan sonra damların toprağı taş silindirle yeniden sıkıştırılır; buna loğlamak denir.', 'Its houses are made of mud and straw. After rain, the earth on every roof is pressed down again with a stone roller called a loğ.') },
+  ucurtma: { r: 30, note: T('Çıtası kamıştan, kâğıdı gazeteden, tutkalı undan, kuyruğu yırtık basmadan. Yanından geçen kuşa rüzgârı yeter.', 'Reeds for the frame, newspaper for the skin, flour for the glue, torn calico for the tail. Its wind is enough to carry any bird that passes close.') },
 };
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 export const placeName = (id: PlaceId): T => T(PLACES[id].tr, PLACES[id].en);

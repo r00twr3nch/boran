@@ -8,6 +8,7 @@ import type { World } from '../world/world';
 import { cityDist } from '../world/layout';
 import { ARD } from '../life/cift';
 import { KAFILE, ciftYeri, kafileYeri } from '../life/yol';
+import type { Ucurtma } from '../life/ucurtma';
 
 /** Uzaktan görülen yürüyen figürler: tek örgü, köşe gölgelendiricide adım. */
 function figure(woman: boolean) {
@@ -107,8 +108,8 @@ vec3 giysi(vec3 o, out float kv){
   if(o.y<0.1) return koyu;
   kv=0.8; return vB*(0.9+0.2*step(0.5,fract(a*7.0)));
 }`;
-/** sabit: yerinden ayrılmayan köylü; yolcu: köy yolunda kafileyle yürüyen; ciftci: sabanın ardında */
-const enum Role { gezen, musteri, satici, sabit, yolcu, ciftci }
+/** sabit: yerinden ayrılmayan köylü; yolcu: köy yolunda kafileyle yürüyen; ciftci: sabanın ardında; ucurtma: damda ip tutan çocuk */
+const enum Role { gezen, musteri, satici, sabit, yolcu, ciftci, ucurtma }
 interface Walker { x: number; y: number; z: number; yaw: number; v: number; v0: number; ph: number; s: number; w: boolean; stop: number; top: number[]; bot: number[]; hat: number[]; d: number; role: Role; stall: number; yaw0: number; cloak: boolean; wave: number; /** evine çekildi */ in: boolean; /** Kişiye özgü sıra: gece kimin dışarıda kalacağı */ h: number }
 /** Bir cinsiyetin bir ayrıntı kademesi: her karede görünenlerle baştan doldurulur. */
 interface Batch { m: THREE.InstancedMesh; T: THREE.InstancedBufferAttribute; B: THREE.InstancedBufferAttribute; H: THREE.InstancedBufferAttribute; W: THREE.InstancedBufferAttribute }
@@ -120,7 +121,7 @@ export class Crowd {
   readonly meshes: THREE.InstancedMesh[] = [];
   readonly walkers: Walker[] = [];
   private batches: Batch[][] = [];
-  constructor(private world: World, n: number) {
+  constructor(private world: World, n: number, private ucurtma: readonly Ucurtma[]) {
     const r = new Rng(301);
     const VP = 'attribute vec4 aCol; attribute vec4 aT; attribute vec3 aB; attribute vec3 aH; attribute vec3 aW; varying vec4 vC,vT; varying vec3 vB,vH,vO;';
     const VX = `vC=aCol; vO=position; vT=aT; vB=aB; vH=aH; { float ph=aW.x, am=aW.y; float sd=sign(position.x+1e-4); if(aW.z<-0.01&&aCol.y>0.5){ float c=cos(aW.z), s=-sin(aW.z); vec2 q=vec2(transformed.y-1.35,transformed.z); transformed.yz=vec2(1.35+q.x*c+q.y*s,q.y*c-q.x*s); transformed.x-=sd*(1.35-position.y)*0.24; }
@@ -163,6 +164,10 @@ export class Crowd {
       ek(0, 0, 0, i % 2 === 0, i % 2 ? 0.7 : 0.97, Role.yolcu, i * 2 + 1);
     });
     world.kirsal.ciftler.forEach((_, i) => ek(0, 0, 0, false, 1.01, Role.ciftci, i));
+    ucurtma.forEach((k, i) => {
+      ek(k.x, k.z, 0, i % 3 === 1, k.boy, Role.ucurtma, i);
+      Object.assign(this.walkers[this.walkers.length - 1], { y: k.y, stop: 1e9 });
+    });
     const tubes = [yuz(false), yuz(true), [{ p: [[0.46, 0.01, 0.29], [0.435, 1.0, 0.25], [0.41, 1.74, 0.21], [0.4, 1.8, 0.25], [0.4, 1.78, 0.29]], r: [0.017, 0.018, 0.02, 0.018, 0.014], c: [6, 0, 1, 0] }]];
     for (const k of [0, 1, 2]) {
       const cap = this.walkers.filter((q) => (k === 2 ? q.cloak : q.w === (k === 1))).length;
@@ -299,6 +304,18 @@ export class Crowd {
     }
     const fwd = this.view;
     for (const w of this.walkers) {
+      if (w.role === Role.ucurtma) {
+        // iki eli önde, gözü uçurtmada
+        const k = this.ucurtma[w.stall];
+        w.yaw = Math.atan2(k.p.x - w.x, k.p.z - w.z);
+        w.wave = -1.95 - 0.1 * Math.sin(t * 1.9 + k.ph);
+        // ipi topladıktan sonra kuş uzaklaşana dek damda kalır
+        if (k.a > 0) w.in = false;
+        else if (kesme || w.d > 60) w.in = true;
+        w.ph += 1.7 * dt;
+        w.d = Math.hypot(w.x - cam.x, w.y - cam.y, w.z - cam.z);
+        continue;
+      }
       if (w.role === Role.ciftci) {
         const c = this.world.kirsal.ciftler[w.stall];
         const p = ciftYeri(c, t, ARD, 0, this.yer);

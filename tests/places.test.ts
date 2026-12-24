@@ -4,7 +4,7 @@ import { RACES, clock, rankOf } from '../src/story/races';
 
 describe('defter', () => {
   it('her yerin iki dilde notu ve erişilir bir yarıçapı var', () => {
-    expect(PLACE_IDS).toHaveLength(21);
+    expect(PLACE_IDS).toHaveLength(22);
     for (const id of PLACE_IDS) {
       expect(NOTES[id].note.tr.length, id).toBeGreaterThan(30);
       expect(NOTES[id].note.en.length, id).toBeGreaterThan(30);

@@ -152,6 +152,10 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     }
   };
   g.life.flock.onScare = (at, n) => audio.play('kanat', { g: Math.min(0.9, 0.3 + n * 0.08), at, ref: 9, rev: 0.2 });
+  g.life.ucurtmalar.onPass = (at) => {
+    audio.play('kanat', { g: 0.45, rate: 1.7, dur: 0.7, at, ref: 6, rev: 0.15 });
+    g.input.rumble(0.05, 0.3, 90);
+  };
   g.life.herds.onSound = (tur, at, alarm) => {
     // çanın ve sesin perdesi hayvandan hayvana değişir
     const k = Math.random();

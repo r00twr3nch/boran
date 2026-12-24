@@ -42,6 +42,7 @@ export const PLACES = {
   bostan: { x: 636, z: 436, tr: 'Dicle Bostanı', en: 'The Tigris Melon Patch' },
   oba: { x: -725, z: 252, tr: 'Kıl Çadır Obası', en: 'The Black-Tent Camp' },
   koy: { x: -150, z: -640, tr: 'Kerpiç Köy', en: 'The Mudbrick Village' },
+  ucurtma: { x: 70, z: 170, tr: 'Uçurtmalı Dam', en: 'The Kite Roof' },
 } as const;
 export type PlaceId = keyof typeof PLACES;
 

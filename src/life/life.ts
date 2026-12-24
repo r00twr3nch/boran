@@ -6,6 +6,7 @@ import { PLACES } from '../world/layout';
 import { Ciftler } from './cift';
 import { Flock, TONE, type Boid } from './flock';
 import { Herds } from './herd';
+import { Ucurtmalar, ucurtmaYerleri } from './ucurtma';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -15,6 +16,7 @@ export class Life implements System {
   readonly crowd: Crowd;
   readonly herds: Herds;
   readonly ciftler: Ciftler;
+  readonly ucurtmalar: Ucurtmalar;
   /** Hevsel'deki yabani sürüler (3. bölümde toplanır) */
   readonly wild: number[] = [];
   /** Öbeklerin asıl üyeleri; bölüm yeniden başlayınca geri dönebilsinler */
@@ -23,7 +25,8 @@ export class Life implements System {
     const w = g.world;
     const q = g.q;
     this.flock = new Flock(Math.max(700, q.flock), w.col);
-    this.crowd = new Crowd(w, { low: 90, medium: 160, high: 240, ultra: 320 }[q.tier]);
+    this.ucurtmalar = new Ucurtmalar(g, ucurtmaYerleri(w));
+    this.crowd = new Crowd(w, { low: 90, medium: 160, high: 240, ultra: 320 }[q.tier], this.ucurtmalar.list);
     this.herds = new Herds(w, { low: 16, medium: 24, high: 34, ultra: 48 }[q.tier]);
     g.scene.add(this.flock.mesh, this.flock.far, ...this.crowd.meshes, ...this.herds.meshes);
     w.casters.push(this.flock.mesh, ...this.crowd.meshes, ...this.herds.meshes);
@@ -69,6 +72,7 @@ export class Life implements System {
   }
   update(dt: number, t: number) {
     this.ciftler.update(dt, t, this.g.cam.position);
+    this.ucurtmalar.update(dt, t, this.g.cam.position);
     this.crowd.cift = this.herds.cift = this.ciftler.acik;
     const f = this.g.player.flight;
     const L = this.flock.leader;
