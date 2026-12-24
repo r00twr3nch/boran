@@ -150,7 +150,7 @@ async function desktop() {
   await p.waitForTimeout(400);
   check('Esc uçuşa döner', !(await S(p)).paused);
   // --- serbest uçuş ve konma
-  await p.evaluate(() => { B.a.story.free(); });
+  await p.evaluate(() => { B.a.save.data.done = true; B.a.save.data.posta.n = 7; B.a.story.free(); });
   await p.waitForFunction(() => B.g.control && !B.g.rig.cinematic, null, { timeout: 10000 });
   await p.evaluate(() => { const f = B.g.player.flight; const r = B.g.world.marks.roof; f.place(new B.THREE.Vector3(r.x - 6, r.y + 3, r.z + 0.5), Math.PI / 2, 0, 9); B.g.rig.snap(f); });
   await p.waitForFunction(() => /Kon/.test(document.querySelector('.ipucu:not(.gizli)')?.textContent ?? ''), null, { timeout: 5000 }).then(() => check('konma ipucu çıkar', true), () => check('konma ipucu çıkar', false));
@@ -159,6 +159,40 @@ async function desktop() {
   await k.down('Space'); await p.waitForTimeout(500); await k.up('Space');
   check('boşlukla havalanır', !(await S(p)).perched);
   await snap(p, 'serbest');
+  // --- Güvercin Postası: ilk mektup elle taşınır, kart boşlukla okunur
+  await p.evaluate(() => { B.a.save.data.posta = { n: 0, hal: [] }; B.a.story.free(); });
+  await p.waitForFunction(() => B.state().soz, null, { timeout: 30000 });
+  const gec = async (bitti, sn = 60000) => { const t = Date.now(); while (!(await p.evaluate(bitti)) && Date.now() - t < sn) { await k.press('Space'); await p.waitForTimeout(180); } };
+  await gec(() => B.g.control && !B.g.rig.cinematic);
+  await p.waitForTimeout(600);
+  s = await S(p);
+  check('Zelal mektubu verir', s.perched && /Hanna/.test(s.gorev), s.gorev);
+  await k.down('Space'); await p.waitForTimeout(500); await k.up('Space');
+  check('postacı havalanır', !(await S(p)).perched);
+  await p.evaluate(() => { const f = B.g.player.flight, q = B.state().goal; f.place(new B.THREE.Vector3(q[0] + 9, q[1] + 5, q[2]), -Math.PI / 2, -0.2, 9); B.g.rig.snap(f); });
+  await p.waitForFunction(() => B.state().soz, null, { timeout: 30000 });
+  await k.press('Space');
+  await p.locator('.mektup.acik').waitFor({ timeout: 20000 });
+  await p.waitForTimeout(700);
+  await snap(p, 'mektup');
+  await k.press('Space');
+  await p.waitForTimeout(500);
+  const tam = await p.locator('.mektup.acik.tam').count();
+  await k.press('Space');
+  await p.waitForFunction(() => !document.querySelector('.mektup.acik'), null, { timeout: 8000 }).then(() => check('ilk boşluk yazıyı tamamlar, ikincisi kapatır', tam === 1), () => check('mektup kapanır', false));
+  await gec(() => B.g.control && !B.g.rig.cinematic);
+  await p.waitForTimeout(600);
+  s = await S(p);
+  check('ikinci mektup ayağa bağlanır', /Gülistan/.test(s.gorev) && (await p.evaluate(() => B.a.save.data.posta.n)) === 1, s.gorev);
+  await k.press('Escape');
+  await p.getByRole('button', { name: 'Defter' }).click();
+  await p.getByRole('tab', { name: 'Mektuplar' }).click();
+  await p.locator('button.zarf').first().click();
+  await p.locator('.mektup.defterde.acik').waitFor({ timeout: 5000 });
+  await k.press('Escape');
+  await p.waitForTimeout(900);
+  check('mektup defterde yeniden okunur, Esc yalnız onu kapatır', !(await p.locator('.mektup').count()) && (await text(p, '.pano h2')) === 'Defter' && (await p.locator('.zarf.yolda').count()) === 1);
+  await snap(p, 'mektuplar');
   check('sayfa hatası yok', !p.err.length, p.err.join(' / '));
 }
 
