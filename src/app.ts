@@ -198,7 +198,7 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
       landT = 0.2;
       const can = g.control && !g.paused && !p.flight.perched && p.flight.speed < 24 && !!p.findPerch();
       ui.canLand = can;
-      const tip = can && story.mode === 'free';
+      const tip = can && story.mode === 'free' && !story.ctx?.hint;
       if (tip !== landTip) ui.prompt(tip ? 'act' : null, M.land);
       landTip = tip;
     }

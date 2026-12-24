@@ -76,10 +76,8 @@ export class Raft {
       m.layers.disable(LAYER.SHADOW_MID);
       this.root.add(m);
     }
-    haydar.root.position.set(0.22, GUVERTE + 0.015, 0.9);
-    haydar.root.rotation.y = Math.PI;
+    this.binsin();
     haydar.grip = { R: V(), L: V(), lean: 0, twist: 0 };
-    this.root.add(haydar.root);
     this.halo = new Lamps([V()], this.uE);
     this.light.layers.enableAll();
     g.scene.add(this.light, this.halo.mesh);
@@ -87,6 +85,15 @@ export class Raft {
   }
   get pos() {
     return this.root.position;
+  }
+  /** Haydar küreğinin başına geçer. */
+  binsin() {
+    const H = this.haydar;
+    this.root.add(H.root);
+    H.root.position.set(0.22, GUVERTE + 0.015, 0.9);
+    H.root.rotation.y = Math.PI;
+    H.act = 'pole';
+    H.look = null;
   }
   /** Kürek: pala suya girer, geriye çekilir, sudan çıkıp öne döner; kabza ellerin yerini belirler. */
   private row(dt: number, storm: number) {
@@ -137,7 +144,7 @@ export class Raft {
     this.root.rotation.set(Math.sin(t * 1.7) * amp * 0.5, -this.yaw, Math.sin(t * 1.1 + 2) * amp * 0.6, 'YXZ');
     this.root.updateMatrix();
     this.row(dt, storm);
-    this.haydar.update(dt, t);
+    if (this.haydar.root.parent === this.root) this.haydar.update(dt, t);
     W.raft(this.root.position.x, this.root.position.z, -this.yaw, this.speed);
 
     this.flame = damp(this.flame, this.lit, this.lit > this.flame ? 3 : 14, dt);
@@ -268,12 +275,15 @@ export class Stage {
 
   put(id: PersonId, p: THREE.Vector3, yaw: number, act: Act = 'idle') {
     const c = this.cast[id];
+    // Haydar karaya çıkıyorsa keleğinden iner
+    if (c.root.parent === this.raft.root) this.g.scene.add(c.root);
     c.root.position.copy(p);
     c.root.rotation.y = yaw;
     c.root.visible = true;
     c.act = act;
     c.look = null;
     c.talking = 0;
+    c.elibos = false;
     c.root.updateMatrixWorld(true);
     return c;
   }
@@ -351,7 +361,7 @@ export class Stage {
     const y = this.g.world.kirsal.kiyi;
     this.put('bekir', y.yer.clone().add(V(0, 0.13, 0)), y.yaw, 'mey');
     this.cast.haydar.root.visible = true;
-    this.cast.haydar.act = 'pole';
+    this.raft.binsin();
     this.raft.root.visible = false;
     this.bell.visible = false;
     this.thief.root.visible = this.raptor.root.visible = false;
@@ -359,6 +369,25 @@ export class Stage {
     this.bellTilt = null;
     this.magpie.hidden = this.hawk.hidden = true;
     this.saz.visible = true;
+  }
+
+  /** Akşam sofrası: herkes Mirza'nın damında, kilimin çevresinde. */
+  sofra() {
+    const R = this.g.world.marks.roof;
+    const at = (x: number, y: number, z: number) => V(R.x + x, R.y + y, R.z + z);
+    const bak = (id: PersonId, a: THREE.Vector3, b: THREE.Vector3, act: Act) => this.put(id, a, Math.atan2(b.x - a.x, b.z - a.z), act);
+    const orta = at(-1.4, 0, 2.8);
+    this.put('mirza', at(-2.9, 0.18, 2.8), Math.PI / 2, 'saz');
+    bak('haydar', at(-2.35, 0, 1.5), orta, 'idle');
+    bak('bekir', at(-2.5, 0.13, 4.2), orta, 'mey');
+    bak('hanna', at(-1.15, 0, 4.8), orta, 'idle').elibos = true;
+    bak('gulistan', at(0.2, 0, 4.35), orta, 'tray');
+    bak('zelal', at(0.75, 0, 2.9), orta, 'idle');
+    bak('havva', at(-0.9, 0, 0.45), orta, 'idle').elibos = true;
+    this.tezgah = false;
+    this.melon.position.copy(at(-1.62, -0.02, 0.2));
+    this.melon.visible = true;
+    this.stoolG.visible = false;
   }
 
   /** Fırtına gecesi: Keçi Burcu'nda ateşin çevresi. */
@@ -389,14 +418,15 @@ export class Stage {
   update(dt: number, t: number) {
     const cam = this.g.cam.position;
     for (const p of Object.values(this.cast)) {
-      if (!p.root.visible || (p.id === 'haydar' && !this.raft.root.visible)) continue;
+      const salda = p.root.parent === this.raft.root;
+      if (!p.root.visible || (salda && !this.raft.root.visible)) continue;
       const d = p.root.getWorldPosition(this.wp).distanceTo(cam);
       p.lod(d);
       if (p.id === 'hanna') {
         this.tas[0].visible = this.tezgah && d < 45;
         this.tas[1].visible = this.tezgah && d >= 45;
       }
-      if (p.id === 'haydar') continue; // salla birlikte güncellenir
+      if (salda) continue; // salla birlikte güncellenir
       if (d < 90) p.update(dt, t);
     }
     this.raft.update(dt, t);

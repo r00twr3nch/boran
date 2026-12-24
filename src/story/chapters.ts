@@ -12,12 +12,12 @@ import { BOGAZ, V, riverPoint, tunek } from './stage';
 
 export type Chapter = (c: Ctx) => Promise<void>;
 const place = (id: keyof typeof PLACES): T => ({ tr: PLACES[id].tr, en: PLACES[id].en });
-const yawTo = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(b.x - a.x, -(b.z - a.z));
+export const yawTo = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(b.x - a.x, -(b.z - a.z));
 
 const roofPerch = (c: Ctx) => tunek(c.g);
-const hannaSeat = (c: Ctx) => c.st.cast.hanna.root.localToWorld(V(0.12, 0.53, 0.66));
-const hanSeat = () => V(PLACES.han.x - 3.85, 0, PLACES.han.z + 4.2);
-const melonSeat = () => V(PLACES.boranhane.x + 12.6, 0, PLACES.boranhane.z - 2.6);
+export const hannaSeat = (c: Ctx) => c.st.cast.hanna.root.localToWorld(V(0.12, 0.53, 0.66));
+export const hanSeat = () => V(PLACES.han.x - 3.85, 0, PLACES.han.z + 4.2);
+export const melonSeat = () => V(PLACES.boranhane.x + 12.6, 0, PLACES.boranhane.z - 2.6);
 
 /** Anlatılan yerleri gösteren planlar */
 const look = {
@@ -1156,19 +1156,12 @@ const sabah: Chapter = async (c) => {
   const f = c.bird;
   const R = g.world.marks.roof;
   await open(c, { mood: 'sabah2', at: V(R.x + 0.35, R.y + 0.03, R.z + 2.35), yaw: -1.6, voices: 5, music: { dem: 0.7, kaval: 0.7, baglama: 0.5 }, shot: glide([620, 40, 520], [560, 30, 460], [220, 4, 300], [215, 8, 270], 8, 46, 40) });
-  // Haydar evde
-  const H = st.cast.haydar;
-  const hp = H.root.parent!;
-  const hold = { p: H.root.position.clone(), r: H.root.rotation.y };
-  g.scene.add(H.root);
-  c.defer(() => { hp.add(H.root); H.root.position.copy(hold.p); H.root.rotation.y = hold.r; H.act = 'pole'; });
-  c.every((dt, t) => H.update(dt, t));
   st.put('haydar', V(R.x + 1.7, R.y, R.z + 3.5), -1.9, 'idle');
   st.put('zelal', V(R.x + 0.8, R.y, R.z + 1.2), -0.9, 'idle');
   st.put('mirza', V(R.x - 2.9, R.y + 0.18, R.z + 2.8), Math.PI / 2, 'saz');
   st.cast.mirza.look = f.pos;
   st.cast.zelal.look = st.cast.mirza.headPos(V());
-  H.look = st.cast.mirza.headPos(V());
+  st.cast.haydar.look = st.cast.mirza.headPos(V());
   await c.scene(async () => {
     await c.say('haydar', T('Gece ne ay vardı ne kıyı. Bir ses vardı baba. Senin sesin.', 'Last night there was no moon and no shore. There was a voice, Father. Yours.'), { cam: 'yuz' });
     await c.say('mirza', T('Benim değil oğul. Taşın, çarşının, bahçenin, suyun sesiydi. Ben yalnız ağzımı açtım.', 'Not mine, my son. It was the stone, the bazaar, the gardens, the water. I only opened my mouth.'), { cam: 'yuz' });

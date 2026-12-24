@@ -138,7 +138,9 @@ export class Person {
   readonly tools: THREE.Object3D[] = [];
   /** Okuduğu mektup (gövdeye bağlı kâğıt) */
   kagit: THREE.Object3D | null = null;
-  private okuyor = false;
+  private gizli = false;
+  /** Elindeki işi bırakmış: çekiç, çapa görünmez */
+  elibos = false;
   talking = 0;
   look: THREE.Vector3 | null = null;
   private eyes: THREE.Mesh[] = [];
@@ -521,9 +523,9 @@ export class Person {
     const s = this.seed;
     const p = this.pose;
     const oku = this.act === 'read';
-    if (oku !== this.okuyor) {
-      this.okuyor = oku;
-      for (const o of this.tools) o.visible = !oku;
+    if ((oku || this.elibos) !== this.gizli) {
+      this.gizli = oku || this.elibos;
+      for (const o of this.tools) o.visible = !this.gizli;
     }
     if (this.kagit) this.kagit.visible = oku;
     const br = Math.sin(t * 1.5 + s);
@@ -669,7 +671,10 @@ export class Person {
     let hp = p.headPitch - stoop * 0.8;
     let gy = Math.sin(t * 0.7 + s) > 0.6 ? 0.18 : 0;
     let gp = 0;
-    if (this.look) {
+    if (oku) {
+      gp = 0.3;
+      gy = 0.1 * Math.sin(t * 1.9);
+    } else if (this.look) {
       const w = this.neck.parent!.worldToLocal(this.look.clone()).sub(this.neck.position);
       const yaw = clamp(wrapPi(Math.atan2(w.x, w.z)), -1.15, 1.15);
       const pit = clamp(-Math.atan2(w.y - 0.1, Math.hypot(w.x, w.z)), -0.75, 0.6);
