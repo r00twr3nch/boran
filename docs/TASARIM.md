@@ -93,7 +93,7 @@ uzaktakinin sade hâli çizilir.
 
 **Taş.** Burçlardaki kartal, aslan ve gülceler yükseklik alanından yontulup duvarın eğrisine sarılır (`world/kabartma.ts`). Yazı kuşağının
 dört ayrı bölmesi dokuya bir kez pişirilir (`render/yazi.ts`), bölmeler gülcelerde buluşur. Yıkık duvarlar taş sırası boyunca basamak basamak
-kopar, kemerler taş taş örülür (`world/orgu.ts`); çizilen her taşın çarpışması vardır.
+kopar, kemerler taş taş örülür (`world/orgu.ts`); çarpışma da çizilen örgüyü izler, kemerlerin içinden uçulur.
 
 **Canlılar.** İnsan, hayvan ve kuş gövdeleri mesafe alanından örülür (`render/sdf.ts`); boynuz, kulak, göz ve değnek gibi ızgaradan ince
 parçalar boru olarak eklenir (`render/tube.ts`). Kalabalığın giysisi köşe rengiyle değil parça düzeyinde boyanır, sınırlar yakında da keskindir.
