@@ -40,7 +40,7 @@ export const MEKTUPLAR: Mektup[] = [
     from: 'hanna', to: 'gulistan', kagit: 'kese', vakit: 'ogle',
     hitap: T('Gülistan,', 'Gülistan,'),
     metin: [
-      T('Avlunda, merdivenin yanındaki sütunda bir çizik vardı. Kırk yıl önce sen kahve getirdin, benim elim kaydı. Ustalığıma yediremedim, sustum.', 'There was a scratch on the column by the stairs in your courtyard. Forty years ago you brought the coffee and my chisel slipped. I was too proud to say so.'),
+      T('Avlunda, şadırvanın güneyindeki sütunda bir çizik vardı. Kırk yıl önce sen kahve getirdin, benim elim kaydı. Ustalığıma yediremedim, sustum.', 'There was a scratch on the column south of the fountain in your courtyard. Forty years ago you brought the coffee and my chisel slipped. I was too proud to say so.'),
       T('Ondan sonra her güz geldim, kimse görmeden o çiziğe bir yaprak ekledim. Kırk yaprak oldu.', 'Every autumn since, I came by and cut one more petal around it when nobody was looking. There are forty now.'),
       T('Bu gülü kim oyuyor diye sorar dururmuşsun. Bendim.', 'I hear you keep asking who is carving that rose. I am.'),
     ],

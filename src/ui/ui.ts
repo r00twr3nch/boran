@@ -8,6 +8,7 @@ import './style.css';
 import { LOAD, M, T, i18n, tx, type Lang } from './i18n';
 import { logo } from './logo';
 import { mapSvg } from './map';
+import { mektupKarti, type Kart } from './mektup';
 import { NOTES, PLACE_IDS, placeName, whereabouts } from '../story/places';
 import { RACES, RANKS, clock, rankOf, track } from '../story/races';
 import type { PlaceId } from '../world/layout';
@@ -268,6 +269,17 @@ export class UI {
   credit(head: T | null, body?: T, big = false) {
     this.credits.classList.toggle('gizli', !head);
     if (head) this.credits.innerHTML = big ? logo('logo2') + `<p>${esc(tx(body!))}</p>` : `<h3>${esc(tx(head))}</h3><p>${esc(tx(body!))}</p>`;
+  }
+
+  private kart: Kart | null = null;
+  /** Mektubu açar; null kapatır. */
+  mektup(i: number | null, hal = '', yan: 'sag' | 'orta' = 'sag') {
+    const old = this.kart?.el;
+    if (old) {
+      old.classList.remove('acik');
+      setTimeout(() => old.remove(), 700);
+    }
+    return (this.kart = i === null ? null : mektupKarti(this.root, i, hal, yan));
   }
 
   // ------------------------------------------------------------------ menü ve panolar

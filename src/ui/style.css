@@ -181,6 +181,45 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
 .jenerik p { margin: 0.35em 0 0; font-size: 1.2em; max-width: 28em; }
 .jenerik .logo2 { width: min(20em, 60vw); }
 
+/* ---------------------------------------------------------------- mektup */
+.mektup { --m: min(1.28 * var(--u), 3.05vh + 2px); font-size: var(--m); top: 50%; left: 50%; width: min(25.5em, 88vw); color: #2b2a33; transform: translate(-50%, -44%) rotate(calc(var(--egim) - 5deg)) scale(0.94); opacity: 0; transition: opacity 0.4s ease, transform 0.75s cubic-bezier(0.2, 0.75, 0.2, 1); user-select: text; -webkit-user-select: text; }
+.mektup.y-sag { left: max(50%, min(67%, 100% - 14em)); }
+.mektup.acik { opacity: 1; transform: translate(-50%, -50%) rotate(var(--egim)); }
+.mektup > canvas { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0.5em 1.4em rgb(0 0 0 / 0.55)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.5)); }
+.mek-ic { position: relative; padding: 2.1em 2.2em 1.9em 3.6em; line-height: 1.52; }
+.mek-ic p { margin: 0; text-indent: 1.5em; }
+.mek-ic .hitap, .mek-ic .not2 { text-indent: 0; }
+.mek-ic .imza { text-align: right; text-indent: 0; padding-right: 1.4em; }
+.mek-ic span { opacity: 0; transition: opacity 0.22s linear; }
+.mektup.acik span { opacity: 1; transition-delay: var(--g); }
+.mektup.tam span, .mektup.tam .cizim { transition-duration: 0.12s !important; transition-delay: 0s !important; }
+.mektup.islak .akti { color: rgb(from currentColor r g b / 0.62); text-shadow: 0 0.05em 0.09em currentColor, 0.02em 0.16em 0.2em currentColor; }
+/* eller: yazı tipi, kalemin rengi ve kalınlığı */
+.el-zelal { font-family: 'Mali', cursive; color: #3a4568; }
+.el-mirza { font-family: 'Bad Script', cursive; color: #2c2724; }
+.el-hanna { font-family: 'Kalam', cursive; color: #2a2320; }
+.el-gulistan { font-family: 'Marck Script', cursive; color: #362a55; }
+.el-bekir { font-family: 'Caveat', cursive; color: #22435f; }
+.el-haydar { font-family: 'Patrick Hand', cursive; color: #4b2c61; }
+.el-havva { font-family: 'Mali', cursive; color: #221f1d; }
+.mektup.el-zelal .mek-ic { font-size: 0.93em; line-height: 1.62; }
+.mektup.el-hanna .mek-ic { font-size: 1.03em; padding-left: 2.6em; -webkit-text-stroke: 0.35px currentColor; }
+.mektup.el-gulistan .mek-ic { font-size: 1.2em; line-height: 1.36; padding: 3.6em 2.1em 1.6em; }
+.mektup.el-bekir .mek-ic { font-size: 1.28em; line-height: 1.22; padding: 1.7em 1.7em 1.3em; }
+.mektup.el-haydar .mek-ic { font-size: 1.1em; line-height: 1.36; padding: 1.7em 2em 1.8em; }
+.mektup.el-havva .mek-ic { padding: 1.4em 1.4em 1.2em; }
+.cizim { display: block; width: 100%; aspect-ratio: 1.32; clip-path: inset(0 100% 0 0); transition: clip-path 3s cubic-bezier(0.4, 0.1, 0.6, 1); }
+.mektup.acik .cizim { clip-path: inset(0 0 0 0); transition-delay: var(--g); }
+.mektup.el-havva .imza { font-size: 1.5em; letter-spacing: 0.14em; text-transform: uppercase; line-height: 1; }
+.imzalar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 1.3em; margin: 0.5em -1.4em 0 -2.4em; }
+.imzalar .el-mirza { font-size: 1.2em; }
+.imzalar .el-hanna { font-size: 1.15em; }
+.imzalar .el-gulistan { font-size: 1.35em; }
+.imzalar .el-bekir { font-size: 1.45em; }
+.imzalar .el-haydar { font-size: 1.2em; }
+.imzalar svg { width: 2.4em; vertical-align: -0.45em; }
+#ui.sinema > .mektup { z-index: 1; }
+
 /* ---------------------------------------------------------------- fotoğraf */
 .fotolu > *:not(.foto) { visibility: hidden !important; }
 .fotolu::after { display: none; }
@@ -255,5 +294,5 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
   .harita svg { height: 46vh; max-width: 92vw; margin: 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .kita p, .kart .serit i, .yukle .tas, .gorev { transition-duration: 0.01s; transform: none; filter: none; }
+  .kita p, .kart .serit i, .yukle .tas, .gorev, .mektup, .mek-ic span, .cizim { transition-duration: 0.01s; transform: none; filter: none; }
 }
