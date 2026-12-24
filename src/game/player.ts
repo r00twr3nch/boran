@@ -6,6 +6,7 @@ import { Trail } from '../fx/ribbon';
 import type { Particles } from '../fx/particles';
 import type { Ortu, OrtuTur } from '../world/ortu';
 import type { Water } from '../world/water';
+import type { Yer } from './yoklama';
 
 /** Kopup uçuşan yaprakların rengi */
 const YAPRAK: Record<OrtuTur, [number, number, number][]> = {
@@ -14,12 +15,15 @@ const YAPRAK: Record<OrtuTur, [number, number, number][]> = {
   yaprak: [[0.17, 0.27, 0.07], [0.24, 0.33, 0.08], [0.6, 0.42, 0.09]],
 };
 
+/** Süren iniş: başlangıç, tepe ve hedef; son, ölçülmüş gerçek konma yeridir */
+export interface Inis { t: number; dur: number; a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; yaw: number; yaw0: number; son: THREE.Vector3 | null }
+
 /** Oyuncunun kuşu: uçuş modeli, görsel poz, konma/kalkma ve iz efektleri. */
 export class Player {
   readonly flight: Flight;
   readonly bird = new Bird();
   readonly trails = [new Trail(), new Trail()];
-  landing: { t: number; dur: number; a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; yaw: number; yaw0: number } | null = null;
+  landing: Inis | null = null;
   /** Senaryonun kuşu elle sürdüğü yol (sinematik) */
   puppet: ((t: number, dt: number) => { p: THREE.Vector3; yaw: number; pitch: number; roll: number; speed: number; flap: boolean; tuck?: number; perched?: boolean }) | null = null;
   private puppetT = 0;
@@ -38,7 +42,11 @@ export class Player {
 
   /** Olayları dinleyen ötekiler: taşınan mektup çarpmayı ve suyu böyle öğrenir */
   readonly dinle = new Set<(e: FlightEvent) => void>();
-  private zemin = (x: number, y: number, z: number) => this.air.floorAt(x, y, z);
+  /** Konduğu yerin ölçülmüş yüzeyi (yoksa çarpışma zemini) */
+  private yer: Yer | null = null;
+  private zemin = (x: number, y: number, z: number) => (this.yer?.p.equals(this.flight.pos) ? this.yer.h(x, z) : null) ?? this.air.floorAt(x, y, z);
+  private eski = new THREE.Vector3();
+  private kalkis = 0;
   /** Yaprağa sürtünmenin şiddeti (0..1): hışırtı sesi buna uyar */
   hisir = 0;
 
@@ -69,7 +77,7 @@ export class Player {
     }
     return null;
   }
-  land(at: THREE.Vector3, yaw?: number) {
+  land(at: THREE.Vector3, yaw?: number): Inis {
     const f = this.flight;
     const to = at.clone();
     const L = f.pos.distanceTo(to);
@@ -80,7 +88,18 @@ export class Player {
     const d = to.clone().setY(to.y + 0.5).sub(f.pos);
     const l = d.length() - 0.8;
     if (l > 1.5 && this.air.cast(f.pos, d.normalize(), l, 0.12) < l) mid.y = Math.max(mid.y, Math.max(f.pos.y, to.y + 2.4) + 1.8);
-    this.landing = { t: 0, dur: clamp(0.55 + L / Math.max(9, f.speed), 0.7, 1.7), a: f.pos.clone(), b: mid, c: to, yaw: y1, yaw0: f.yaw };
+    this.yer = null;
+    return (this.landing = { t: 0, dur: clamp(0.55 + L / Math.max(9, f.speed), 0.7, 1.7), a: f.pos.clone(), b: mid, c: to, yaw: y1, yaw0: f.yaw, son: null });
+  }
+  /** Yüzey ölçülünce iniş oraya kayar; ölçü geç kaldıysa kuş yerinde düzelir. */
+  oturt(l: Inis, y: Yer) {
+    const f = this.flight;
+    if (this.landing === l) l.son = y.p;
+    else if (f.perched && !this.puppet && f.pos.distanceTo(l.c) < 0.01) {
+      f.pos.copy(y.p);
+      f.ufuk = y.ufuk;
+    } else return;
+    this.yer = y;
   }
   setPuppet(p: Player['puppet']) {
     this.puppet = p;
@@ -113,6 +132,11 @@ export class Player {
       const l = this.landing;
       f.look(s, dt);
       l.t += dt / l.dur;
+      if (l.son) {
+        l.c.lerp(l.son, 1 - Math.exp(-8 * dt));
+        l.b.y = damp(l.b.y, Math.max(l.b.y, l.son.y + 0.9), 8, dt);
+        if (l.t >= 1) l.c.copy(l.son);
+      }
       const k = 1 - Math.pow(1 - Math.min(1, l.t), 1.9);
       const p = f.pos.clone();
       f.pos.set(0, 0, 0).addScaledVector(l.a, (1 - k) ** 2).addScaledVector(l.b, 2 * k * (1 - k)).addScaledVector(l.c, k * k);
@@ -129,14 +153,25 @@ export class Player {
       if (l.t >= 1) {
         const [ay, ap] = [f.aimYaw, f.aimPitch];
         f.perch(l.c, f.yaw);
+        if (l.son) f.ufuk = this.yer?.ufuk ?? null;
         f.aimYaw = ay;
         f.aimPitch = ap;
         this.landing = null;
       }
     } else {
-      if (f.perched && (s.flap || s.takla)) f.takeOff(f.aimYaw, 0.55);
+      const q = this.eski.copy(f.pos);
+      if (f.perched && (s.flap || s.takla)) {
+        f.takeOff(f.aimYaw, 0.55);
+        this.kalkis = 0.4;
+      }
       f.update(s, dt);
+      if ((this.kalkis -= dt) > 0) {
+        // kuş gerçek taştan kalkar, uçuş yüzeyi biraz yukarıdadır: ilk adımların itmesi çizimde yumuşar
+        q.addScaledVector(f.vel, dt).sub(f.pos);
+        if (q.lengthSq() < 9) f.kay.add(q);
+      }
     }
+    f.kay.multiplyScalar(Math.exp(-10 * dt));
 
     // --- görsel poz
     const perched = f.perched;
@@ -159,7 +194,7 @@ export class Player {
     let roll = f.roll;
     if (f.taklaT >= 0) pitch += easeInOut(f.taklaT) * Math.PI * 2;
     if (f.tumble > 0) roll += Math.sin(this.time * 26) * f.tumble * 0.9;
-    const p = this.pose.copy(f.pos);
+    const p = this.pose.copy(f.pos).add(f.kay);
     if (perched) {
       p.y += 0.112 + 0.004 * Math.sin(this.time * 3.1);
       pitch = 0.3 + 0.03 * noise2(this.time * 0.7, 3);

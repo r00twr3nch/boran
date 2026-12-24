@@ -77,6 +77,10 @@ export class Flight {
   taklaT = -1;
   tumble = 0;
   perched = false;
+  /** Çizilen yerin gerçek yerden farkı: kalkışta uçuş yüzeyine çıkma sıçraması burada erir */
+  readonly kay = new THREE.Vector3();
+  /** Konmuşken çevresinin görüş ufku: arkada kuşu kapatan bir şey varsa kamera onun üstünden bakar */
+  ufuk: ((yaw: number, max: number) => number) | null = null;
   /** Yüzeye en yakın mesafe (m), 99 = açık hava */
   near = 99;
   nearWater = false;
@@ -110,6 +114,8 @@ export class Flight {
     this.roll = this.tumble = this.rush = this.tuck = this.yawRate = 0;
     this.taklaT = -1;
     this.perched = false;
+    this.kay.set(0, 0, 0);
+    this.ufuk = null;
     dirOf(yaw, pitch, this.dir);
     this.vel.copy(this.dir).multiplyScalar(speed);
   }

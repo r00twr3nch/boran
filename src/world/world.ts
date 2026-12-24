@@ -67,6 +67,7 @@ export class World {
     this.marks = new Landmarks(this.terrain, this.col, this.city);
     for (const b of this.marks.builders) this.addSolid(b);
     for (const m of sofralar(this.marks.sofra)) {
+      m.layers.enable(LAYER.YER);
       this.root.add(m);
       this.casters.push(m);
     }
@@ -105,6 +106,7 @@ export class World {
     m.layers.enable(LAYER.SHADOW_MID);
     m.layers.enable(LAYER.SHADOW_FAR);
     m.layers.enable(LAYER.REFLECT);
+    m.layers.enable(LAYER.YER);
     this.casters.push(m);
     this.root.add(m);
     return m;
@@ -126,6 +128,7 @@ export class World {
     H.matrixAutoUpdate = C.matrixAutoUpdate = false;
     C.userData.depth = this.depth;
     H.layers.set(LAYER.MAIN);
+    H.layers.enable(LAYER.YER);
     C.layers.set(LAYER.SHADOW_NEAR);
     for (const l of [LAYER.SHADOW_MID, LAYER.SHADOW_FAR, LAYER.REFLECT]) C.layers.enable(l);
     this.casters.push(C);
@@ -141,6 +144,7 @@ export class World {
     H.matrixAutoUpdate = L.matrixAutoUpdate = C.matrixAutoUpdate = false;
     H.userData.depth = C.userData.depth = this.depth;
     H.layers.set(LAYER.MAIN);
+    H.layers.enable(LAYER.YER);
     // ince ayrıntının gölgesi yalnız üst kademelerde ve yalnız yakında
     if (this.q.tier === 'low' || this.q.tier === 'medium') C.layers.set(LAYER.SHADOW_NEAR);
     else {

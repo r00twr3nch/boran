@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Rng } from '../core/math';
+import { Rng, polyDist, type P2 } from '../core/math';
 import type { Game, System } from '../game/game';
 import { Crowd } from '../people/crowd';
 import { PLACES } from '../world/layout';
@@ -34,19 +34,21 @@ export class Life implements System {
     const F = this.flock;
     // damlarda, sur üstünde ve avlularda tünekler
     const sit = (x: number, y: number, z: number, tone?: number) => F.add(V(x, y + 0.13, z), { mode: 'perch', fold: 1, group: -1, ...(tone === undefined ? {} : { tone }) });
-    const bunch = (x: number, z: number, yTop: number, n: number, rad: number) => {
+    const bunch = (x: number, z: number, yTop: number, n: number, rad: number, dam?: P2[]) => {
       for (let i = 0; i < n; i++) {
         const px = x + r.gauss() * rad;
         const pz = z + r.gauss() * rad;
         const y = w.col.floorAt(px, yTop, pz);
+        if (dam && Math.abs(polyDist(px, pz, dam)) < 0.55) continue; // korkuluğun içine oturmasın
         if (Math.abs(y - w.col.floorAt(px + 0.2, yTop, pz + 0.2)) < 0.2 && y > yTop - 9) sit(px, y, pz);
       }
     };
     const roofs = w.city.roofs;
     for (let i = 0; i < 46; i++) {
-      const o = roofs[r.int(0, roofs.length - 1)];
+      const k = r.int(0, roofs.length - 1);
+      const o = roofs[k];
       if (Math.hypot(o.x - PLACES.dam.x, o.z - PLACES.dam.z) < 26) continue;
-      bunch(o.x, o.z, o.y + 1.5, r.int(3, 8), 1.6);
+      bunch(o.x, o.z, o.y + 1.5, r.int(3, 8), 1.6, w.city.damlar[k]);
     }
     bunch(PLACES.uluCami.x, PLACES.uluCami.z + 6, w.terrain.height(PLACES.uluCami.x, PLACES.uluCami.z) + 2, 26, 6);
     bunch(PLACES.keci.x, PLACES.keci.z, 40, 9, 4);

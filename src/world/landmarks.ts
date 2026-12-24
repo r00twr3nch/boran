@@ -79,6 +79,21 @@ export class Landmarks {
     });
     this.col.raster(q, b.world(0, y, 0).y);
   }
+  /** Eğimli yüzeyin çarpışması: f yerel (x, z) noktasındaki yerel yükseklik */
+  private cyuzey(b: MeshBuilder, x0: number, z0: number, x1: number, z1: number, f: (x: number, z: number) => number) {
+    const o = b.world(0, 0, 0);
+    const u = b.world(1, 0, 0).sub(o);
+    const v = b.world(0, 0, 1).sub(o);
+    const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => b.world(x, 0, z));
+    const xs = q.map((p) => p.x);
+    const zs = q.map((p) => p.z);
+    this.col.yuzey(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), (wx, wz) => {
+      const [dx, dz] = [wx - o.x, wz - o.z];
+      const x = dx * u.x + dz * u.z;
+      const z = dx * v.x + dz * v.z;
+      return x < x0 || x > x1 || z < z0 || z > z1 ? -1e3 : o.y + f(x, z);
+    });
+  }
   private win(b: MeshBuilder, x: number, y: number, z: number, w: number, h: number, ry = 0, arch = true) {
     b.push(x, y, z, ry);
     if (arch) b.arch({ w: w + 0.7, h: h + 0.7, ow: w, spring: h * 0.62, depth: 0.22, layer: TEX.KALKER, fill: CAM, vous: 0.24, seg: 6 });
@@ -219,16 +234,17 @@ export class Landmarks {
       b.quad([cx + w / 2 + o, y, cz - d / 2 - o], [cx - w / 2 - o, y, cz - d / 2 - o], [cx - w / 2 - o, y + rise, cz], [cx + w / 2 + o, y + rise, cz], TEX.KURSUN);
       b.quad([cx + w / 2, y - 0.2, cz + d / 2], [cx + w / 2, y - 0.2, cz - d / 2], [cx + w / 2, y + rise, cz], [cx + w / 2, y + rise, cz], B);
       b.quad([cx - w / 2, y - 0.2, cz - d / 2], [cx - w / 2, y - 0.2, cz + d / 2], [cx - w / 2, y + rise, cz], [cx - w / 2, y + rise, cz], B);
+      this.cyuzey(b, cx - w / 2 - o, cz - d / 2 - o, cx + w / 2 + o, cz + d / 2 + o, (_x, z) => y + rise * (1 - Math.abs(z - cz) / (d / 2 + o)));
     };
     roof(-29, hz, 34, hd, hh, 4.2);
     roof(29, hz, 34, hd, hh, 4.2);
-    this.craster(b, -46, hz - hd / 2, 46, hz + hd / 2, hh + 2.2);
+    this.craster(b, -46, hz - hd / 2, 46, hz + hd / 2, hh);
     // orta sahın (dik çatı)
     b.box(0, 0, hz - 0.6, 24, 14.5, hd + 1.8, B, {}, 'nsew', 0.6);
     b.push(0, 0, hz - 0.6, Math.PI / 2);
     roof(0, 0, hd + 1.8, 24, 14.5, 5.2);
     b.pop();
-    this.craster(b, -12, hz - 10.6, 12, hz + 9.4, 17);
+    this.craster(b, -12, hz - 10.6, 12, hz + 9.4, 14.5);
     // harim cephesi
     b.push(0, 0, hz - hd / 2 - 0.95, Math.PI);
     b.push(0, 0, 0.7);
@@ -538,9 +554,15 @@ export class Landmarks {
     const { x, z } = PLACES.ickale;
     const { b } = this.mb(x, z);
     // höyük
-    b.lathe(8, -8, [[42, -1], [38, 1.6], [30, 5], [20, 7.2], [0.1, 7.8]], 40, TEX.TOPRAK, { tint: [1.05, 0.98, 0.84] });
-    const M = b.world(8, 0, -8);
-    for (const [r, y] of [[36, 1.8], [30, 4.4], [24, 6], [18, 7]]) this.col.rasterDisc(M.x, M.z, r, M.y + y);
+    const hoyuk: P2[] = [[42, -1], [38, 1.6], [30, 5], [20, 7.2], [0.1, 7.8]];
+    b.lathe(8, -8, hoyuk, 40, TEX.TOPRAK, { tint: [1.05, 0.98, 0.84] });
+    this.cyuzey(b, -34, -50, 50, 34, (x, z) => {
+      const r = Math.hypot(x - 8, z + 8);
+      const i = hoyuk.findIndex((q, k) => k > 0 && r >= q[0]);
+      if (r > 42 || i < 0) return r > 42 ? -1e3 : 7.8;
+      const [[r0, y0], [r1, y1]] = [hoyuk[i - 1], hoyuk[i]];
+      return y0 + ((y1 - y0) * (r0 - r)) / (r0 - r1);
+    });
     // saray kalıntısı: dört eyvanlı plan, yarım duvarlar
     const r = this.rng;
     b.push(8, 7, -8, 0.4);

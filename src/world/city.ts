@@ -28,6 +28,8 @@ export class City {
   /** Çarşı tezgâhları: satıcı arkasında, müşteri önünde durur */
   stalls: { x: number; z: number; yaw: number }[] = [];
   roofs: Roof[] = [];
+  /** roofs ile aynı sırada damların kenarı */
+  damlar: P2[][] = [];
   lots: P2[][] = [];
   courts: { x: number; y: number; z: number; r: number }[] = [];
   /** Tüten bacalar; s dumanın boyu */
@@ -404,6 +406,7 @@ export class City {
         for (const s of [-1, 1]) mb.box(s * 0.28, h, 0, 0.12, 0.26, 0.5, TEX.KALKER);
         mb.box(0, h + 0.26, 0, 0.9, 0.1, 0.76, TEX.KALKER);
         mb.detail(() => mb.box(0, h, 0, 0.42, 0.24, 0.44, DUZ, { tint: [0.1, 0.09, 0.08] }, 'ns'));
+        this.esya(mb, 0, 0, 0.9, h + 0.36, 0.76);
         mb.pop();
         if (r.chance(0.42)) this.smokes.push({ x: p[0], y: y + h + 0.3, z: p[1], s: r.range(0.7, 1.25) });
       }
@@ -541,11 +544,11 @@ export class City {
     const rng = this.rng;
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
     if (l < 3.4) return;
+    const v = u1 - u0;
+    const c = (u0 + u1) / 2;
     const yaw = Math.atan2(-(p[1] - q[1]), p[0] - q[0]);
     mb.push(q[0], base + 0.42, q[1], yaw);
     const two = y - base > 5.5;
-    const v = u1 - u0;
-    const c = (u0 + u1) / 2;
     if (main && l > 5) {
       const w = Math.min(4.4, v - 0.3);
       const h = Math.min(5.4, y - base - 0.7);
@@ -568,12 +571,12 @@ export class City {
       }
     } else {
       const k = Math.floor((l - 0.8) / 2.5);
+      const gk = Math.min(k, Math.max(0, Math.floor((v - 0.2) / 1.9)));
+      const g0 = Math.floor((k - gk) / 2) + ((k - gk) % 2 && !(k % 2) ? 1 : 0);
       for (let i = 0; i < k; i++) {
         const x = u0 + (v * (i - g0 + 0.5)) / Math.max(1, gk);
         const o = i >= g0 && i < g0 + gk ? mb : this.bos;
         if (i === (k >> 1) && rng.chance(0.8)) {
-      const gk = Math.min(k, Math.max(0, Math.floor((v - 0.2) / 1.9)));
-      const g0 = Math.floor((k - gk) / 2) + ((k - gk) % 2 && !(k % 2) ? 1 : 0);
           o.quad([x - 0.5, 0, 0.03], [x + 0.5, 0, 0.03], [x + 0.5, 2.1, 0.03], [x - 0.5, 2.1, 0.03], TEX.AHSAP, { tint: [0.9, 0.85, 0.8], ao: 0.7 });
           o.box(x, 2.1, 0.05, 1.3, 0.2, 0.14, TEX.KALKER, {}, 'tbsew');
         } else if (rng.chance(0.75)) this.window(o, x, 0.95, 0.85, 1.4, 0, [0.6, 0.6, 0.6], false);
@@ -581,6 +584,13 @@ export class City {
       }
     }
     mb.pop();
+    if (this.bos.count) this.bos = new MeshBuilder();
+  }
+
+  /** Damdaki iri eşya katıdır: içinden uçulmaz, üstüne konulur */
+  private esya(mb: MeshBuilder, x: number, z: number, sx: number, sy: number, sz: number) {
+    const p = mb.world(x, 0, z);
+    this.col.box(p.x, p.y, p.z, sx, sy, sz, mb.yaw);
   }
 
   /** Damda hayat: taht, kilim, çamaşır, biber, loğ taşı, küp, güvercinlik. */
@@ -600,6 +610,7 @@ export class City {
     const w = bl;
     const d = Math.abs(polyArea(P)) / bl;
     this.roofs.push({ x: c[0], y, z: c[1], yaw: ang, w, d });
+    this.damlar.push(P);
     const spots = Math.max(1, Math.floor((w * amt) / 3.4));
     for (let s = 0; s < spots; s++) {
       const u = (s + 0.5) / spots - 0.5;
@@ -609,7 +620,10 @@ export class City {
       if (polyDist(px, pz, P) < 1) continue;
       mb.push(px, y, pz, ang + (rng.chance(0.3) ? Math.PI / 2 : 0) + rng.gauss() * 0.12);
       const r = rng.next();
-      if (r < 0.2) taht(mb, rng, this.deco);
+      if (r < 0.2) {
+        taht(mb, rng, this.deco);
+        this.esya(mb, 0, 0, 2.16, 0.7, 1.64);
+      }
       else if (r < 0.34) mb.detail(() => mb.quad([-1.1, 0.03, 0.75], [1.1, 0.03, 0.75], [1.1, 0.03, -0.75], [-1.1, 0.03, -0.75], TEX.KILIM, { tint: rng.pick([[1, 1, 1], [1.2, 0.9, 0.8], [0.8, 0.9, 1.2]] as RGB[]) }));
       else if (r < 0.46) {
         // kurutulan biber/salça/bulgur
@@ -630,9 +644,14 @@ export class City {
       } else if (r < 0.72) {
         for (let k = 0; k < 3; k++) {
           const s2 = rng.range(0.7, 1.15);
-          mb.detail(() => mb.lathe(k * 0.75 - 0.7, rng.gauss() * 0.2, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2]], 9, TEX.KUM, { tint: [1.02 + k * 0.05, 0.62 + k * 0.02, 0.44], scale: 0.4 }));
+          const kz = rng.gauss() * 0.2;
+          this.esya(mb, k * 0.75 - 0.7, kz, 0.56 * s2, 0.9 * s2, 0.56 * s2);
+          mb.detail(() => mb.lathe(k * 0.75 - 0.7, kz, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2]], 9, TEX.KUM, { tint: [1.02 + k * 0.05, 0.62 + k * 0.02, 0.44], scale: 0.4 }));
         }
-      } else if (r < 0.8) loft(mb);
+      } else if (r < 0.8) {
+        loft(mb);
+        this.esya(mb, 0, 0.05, 1.8, 2, 1.1);
+      }
       mb.pop();
     }
     if (w > 6 && rng.chance(0.3 * amt)) {

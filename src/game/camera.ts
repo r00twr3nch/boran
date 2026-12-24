@@ -81,6 +81,9 @@ export class CameraRig {
     this.lookW = 0;
     this.glanceW = 0;
   }
+  /** Tünekte kameranın fazladan yükselişi (radyan) */
+  private ust = 0;
+  private boy = 3;
   bump(v: number) {
     this.shake = Math.min(1.4, Math.max(this.shake, v));
   }
@@ -108,14 +111,34 @@ export class CameraRig {
     const perch = f.perched ? 1 : 0;
     const want = perch ? 2.35 : 2.3 + smooth(12, 50, sp) * 0.95 + clamp((sp - this.smoothSpeed) * 0.05, -0.5, 1.1);
     this.dist = damp(this.dist, want, 5, dt);
-    const target = this.fp.copy(f.pos);
+    const target = this.fp.copy(f.pos).add(f.kay);
     target.y += perch ? 0.42 : 0.5;
-    const cp = pitch * 0.92 - (perch ? 0.13 : 0.1);
+    let cp = pitch * 0.92 - (perch ? 0.13 : 0.1);
+    // tünekte arkadaki korkuluk, yatak, küp kuşu kapatıyorsa üstünden bakacak kadar yüksel
+    // ya da engelin önünde dur: hangisi bakışı daha az bozuyorsa
+    let ust = 0;
+    let boy = want;
+    if (perch && f.ufuk) {
+      let en = 1e9;
+      for (const D of [want, 1.9, 1.5, 1.15]) {
+        const u = f.ufuk(yaw + Math.PI, D + 0.2);
+        const q = u > -0.5 ? clamp(u - Math.asin((0.32 * Math.cos(u)) / D) + 0.05, 0, 1.15) : 0;
+        const ek = Math.max(0, q + cp);
+        const puan = ek + (want - D) * 0.35;
+        if (puan >= en) continue;
+        en = puan;
+        ust = ek;
+        boy = D;
+      }
+    }
+    this.ust = damp(this.ust, ust, 5, dt);
+    this.boy = damp(this.boy, boy, 5, dt);
+    cp -= this.ust;
     dirOf(yaw, clamp(cp, -1.45, 1.3), this.d);
     const back = this.d.clone().negate();
     const free = Math.max(0.55, this.air.cast(target, back, this.dist + 0.5, 0.22) - 0.45);
     this.room = free < this.room ? damp(this.room, free, 26, dt) : damp(this.room, free, 3, dt);
-    const dist = Math.min(this.dist, this.room);
+    const dist = Math.min(this.dist, this.room, this.boy);
     const pos = target.addScaledVector(back, dist);
     const water = this.air.waterY + 0.35;
     if (pos.y < water && Math.abs(f.pos.y - this.air.waterY) < 30) pos.y = Math.max(pos.y, Math.min(water, f.pos.y + 0.6));

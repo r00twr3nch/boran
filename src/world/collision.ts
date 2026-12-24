@@ -90,11 +90,9 @@ export class Collision {
         this.pay[k] = pay;
       }
   }
-  /** Yükseklik alanında daire (kule) */
-  rasterDisc(x: number, z: number, r: number, y: number) {
-    const p: P2[] = [];
-    for (let i = 0; i < 20; i++) p.push([x + Math.cos((i / 20) * 6.2832) * r, z + Math.sin((i / 20) * 6.2832) * r]);
-    this.raster(p, y);
+  /** Eğimli yüzey (çatı, höyük): f her noktanın yüksekliğini verir, dışarıda -1e3 */
+  yuzey(x0: number, z0: number, x1: number, z1: number, f: (x: number, z: number) => number) {
+    this.tara(x0, z0, x1, z1, f, 0);
   }
   roofAt(x: number, z: number) {
     const i = Math.floor(x - X0);

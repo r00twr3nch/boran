@@ -21,6 +21,7 @@ import { Life } from '../life/life';
 import { CameraRig } from './camera';
 import { Ortu } from '../world/ortu';
 import { Player } from './player';
+import { Yoklama } from './yoklama';
 
 export interface System {
   update(dt: number, t: number): void;
@@ -37,6 +38,7 @@ export class Game {
   world!: World;
   player!: Player;
   rig!: CameraRig;
+  yoklama!: Yoklama;
   life!: Life;
   fx = new Particles();
   ambient!: Ambient;
@@ -100,6 +102,7 @@ export class Game {
     this.player = new Player(this.world.col, this.fx, this.world.water, new Ortu(this.world.foliage.spots));
     this.pipe.casters.push(...this.player.bird.casters);
     this.rig = new CameraRig(this.cam, this.world.col);
+    this.yoklama = new Yoklama(r, scene, (x, z) => this.world.terrain.floor(x, z));
     this.ambient = new Ambient(q.tier === 'low' ? 160 : 420, q.tier === 'low' ? 1400 : q.tier === 'medium' ? 3000 : 5200);
     this.fires = new Fires(140, q.tier === 'low' ? 1 : q.tier === 'ultra' ? 4 : 3);
     scene.add(this.player.bird.root, ...this.player.bird.ribbonMeshes, ...this.player.trails.map((t) => t.strip.mesh), this.fx.mesh, this.ambient.root, this.fires.root, this.storm.root, this.thread.strip.mesh);
@@ -170,6 +173,7 @@ export class Game {
     this.pipe.render(MOODS.sabah, this.focus, true, 0);
     p.focus = focus;
     p.aperture = aperture;
+    this.yoklama.hazirla(this.focus);
     while (undo.length) undo.pop()!();
     this.pipe.cut();
   }
@@ -180,6 +184,15 @@ export class Game {
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
     this.pipe.setSize(w, h);
+  }
+
+  /** Oyuncunun kuşu konar: hedef, çizilen yüzeye göre birkaç kare içinde kesinleşir. */
+  kon(at: THREE.Vector3) {
+    const p = this.player;
+    const l = p.land(at);
+    const { col } = this.world;
+    const kapali = col.cast(p.pos, new THREE.Vector3(0, 1, 0), 14, 0) < 14;
+    void this.yoklama.bak(at, col.waterY + 0.1, Math.max(p.pos.y, at.y + 1.6) + 0.2, kapali).then((y) => y && p.oturt(l, y));
   }
 
   /** Havayı ve ışığı `sec` saniyede hedefe taşır. */

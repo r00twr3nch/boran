@@ -192,7 +192,7 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     }
     if (!g.paused && g.control && !g.rig.cinematic && i.act && !p.landing) {
       const at = p.findPerch();
-      if (at) p.land(at);
+      if (at) g.kon(at);
     }
     if ((landT -= dt) < 0) {
       landT = 0.2;
