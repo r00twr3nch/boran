@@ -32,6 +32,9 @@ export interface WorldOpts {
  * MeshStandardMaterial'i oyunun dünyasına bağlar: güneş gölgesi, bulut gölgesi, ıslaklık,
  * atmosferik perspektif, yaprak geçirgenliği.
  */
+/** Yükseklikten normal: yakın planda örgüde olmayan kabartı */
+export const GLSL_KABART = `vec3 kabart(vec3 p, vec3 n, float h){ vec3 a=dFdx(p), b=dFdy(p), r1=cross(b,n), r2=cross(n,a); float d=dot(a,r1); return normalize(abs(d)*n-sign(d)*(dFdx(h)*r1+dFdy(h)*r2)); }`;
+
 export function applyWorld<T extends THREE.Material>(mat: T, o: WorldOpts = {}): T {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, o.uniforms ?? {});

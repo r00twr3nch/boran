@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import { Rng, clamp, noise2, segDist, smooth } from '../core/math';
-import { applyWorld, depthMaterial } from '../render/materials';
+import { GLSL_KABART, applyWorld, depthMaterial } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { TreeSpot } from './city';
 import { WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
@@ -154,7 +154,7 @@ function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
   }
   if (s.trunk > 0) {
     const seg = lod ? 5 : 8;
-    const limb = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number) => {
+    const limb = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, a0 = 0.55, a1 = 0.9) => {
       const d = b.clone().sub(a).normalize();
       const x = new THREE.Vector3().crossVectors(Math.abs(d.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), d).normalize();
       const z = new THREE.Vector3().crossVectors(d, x);
@@ -166,7 +166,7 @@ function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
           pos.push(p.x + n.x * r, p.y + n.y * r, p.z + n.z * r);
           nor.push(n.x, n.y, n.z);
           uv.push(0.25, 0.25);
-          dat.push((p.y / s.h) * 0.18 * v, 0.55 + 0.35 * v, 1, i / seg);
+          dat.push((p.y / s.h) * 0.18 * v, v ? a1 : a0, 1, i / seg);
         }
         if (i) {
           const k = base + i * 2;
@@ -179,8 +179,11 @@ function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
       limb(V(1.72, 0, 1.3), V(1.58, 1.4, 1.36), 0.075, 0.06);
       limb(V(1.58, 1.4, 1.36), V(1.7, 2.56, 1.25), 0.06, 0.045);
       if (!lod) for (const [x, z] of [[-1.2, 0.9], [0.2, -1.2], [-1.6, -0.8]]) limb(V(1.7, 2.56, 1.25), V(x, 2.62, z), 0.04, 0.015);
-    } else if (kind === 'kavak') limb(V(0, -0.5, 0), V(0, 14, 0), s.trunk, 0.05);
-    else {
+    } else if (kind === 'kavak') {
+      limb(V(0, -0.5, 0), V(0, 14, 0), s.trunk, 0.05);
+      if (!lod) limb(V(0, -0.5, 0), V(0, 0.75, 0), s.trunk * 1.9, s.trunk * 0.94, 0.38, 0.58);
+    } else {
+      if (!lod) limb(V(0, -0.5, 0), V(0.05, 0.8, 0.02), s.trunk * 2.3, s.trunk * 1.21, 0.38, 0.7);
       limb(V(0, -0.5, 0), V(0.12, 2.6, 0.05), s.trunk * 1.35, s.trunk);
       if (!lod) for (const b of s.blobs) limb(V(0.12, 2.5, 0.05), V(b[0] * 0.75, b[1], b[2] * 0.75), s.trunk * 0.62, 0.05);
     }
@@ -283,11 +286,14 @@ export class Foliage {
         key: `leaf${kind === 'kamis' || kind === 'misir'}${lod}`,
         vertexPars: VPARS + 'varying float vTone; uniform vec3 uEye; uniform float uLodR;',
         vertex: `${kind === 'misir' || kind === 'kamis' ? VERT_IT : VERT} vTone=fract(sin(dot(iM[3].xz,vec2(12.98,78.23)))*43758.5); { float de=distance(iM[3].xyz,uEye)${kind === 'misir' ? '*2.0' : ''}; if(${lod ? 'de<uLodR' : 'de>=uLodR'}) transformed*=0.0; }`,
-        fragPars: 'varying vec4 vDat; varying float vTone; uniform float uYak;',
+        fragPars: `varying vec4 vDat; varying float vTone; uniform float uYak; ${lod ? '' : GLSL_KABART}`,
         surface: `
           ${lod ? '' : `{ float k=mix(1.0,smoothstep(${kind === 'misir' ? '1.5,4.0' : '0.7,2.5'},distance(vWPos,cameraPosition)),uYak); ${m.alphaToCoverage ? 'diffuseColor.a*=clamp(k*1.25-0.125+(ign(gl_FragCoord.xy)-0.5)*0.25,0.0,1.0); if(k<0.02) discard;' : 'if(k<ign(gl_FragCoord.xy)) discard;'} } // ağacın içinden geçerken kuş görünür kalır`}
           if(vDat.z>1.5){ vec3 sm=mix(vec3(0.27,0.205,0.085),vec3(0.56,0.42,0.185),vDat.w); sm=mix(sm,vec3(0.17,0.21,0.065),smoothstep(0.55,0.95,fract(vTone*3.7+vDat.w*1.3))*0.55*(1.0-smoothstep(0.55,1.0,vDat.y))); diffuseColor=vec4(sm*mix(0.84,1.16,vTone),1.0); roughnessFactor=0.8; }
-          else if(vDat.z>0.5){ float bk=texture(uNoise,vec2(vDat.w*0.6,vWPos.y*0.22)).b; diffuseColor=vec4(mix(vec3(0.085,0.066,0.052),vec3(0.22,0.185,0.15),bk),1.0); roughnessFactor=0.95; }
+          else if(vDat.z>0.5){ float bk=texture(uNoise,vec2(vDat.w*0.6,vWPos.y*0.22)).b; diffuseColor=vec4(mix(vec3(0.085,0.066,0.052),vec3(0.22,0.185,0.15),bk),1.0); roughnessFactor=0.95;
+            ${lod ? '' : `float yk=1.0-smoothstep(10.0,34.0,distance(vWPos,cameraPosition)); if(yk>0.01){ // kabuk: boyuna yarıklar, enine kırıklar, yer yer liken
+              vec2 q=vec2(vDat.w,vWPos.y); float ka=(texture(uNoise,q*vec2(2.0,0.7)+0.3).g-0.5)*0.10; float yr=texture(uNoise,vec2(q.x*7.0+ka,q.y*0.62)).g*0.6+texture(uNoise,vec2(q.x*3.0+ka,q.y*0.35)).g*0.4, kr=texture(uNoise,vec2(q.x*4.0,q.y*2.6+ka*3.0)).r; float h=smoothstep(0.34,0.60,yr)*(0.74+0.26*smoothstep(0.34,0.46,kr)); float li=smoothstep(0.60,0.72,texture(uNoise,q*vec2(2.0,0.55)+vTone).b);
+              vec3 kb=diffuseColor.rgb*mix(0.52,1.24,h); kb=mix(kb,vec3(0.21,0.225,0.13),li*0.45*h); diffuseColor.rgb=mix(diffuseColor.rgb,kb,yk); normal=kabart(-vViewPosition,normal,h*0.022*yk); }`} }
           else { vec3 au=mix(vec3(1.0),mix(vec3(1.55,1.12,0.42),vec3(1.7,0.80,0.34),fract(vTone*7.0)),smoothstep(0.66,1.0,vTone)*0.75); diffuseColor.rgb*=mix(0.70,1.25,vDat.w)*mix(0.82,1.18,vTone)*au*1.2; }
           boranAO=vDat.y; if(!gl_FrontFacing&&(vDat.z<0.5||vDat.z>1.5)){ normal=-normal; }`,
         translucency: trans,

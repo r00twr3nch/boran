@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng, damp, lerp, clamp, smooth } from '../core/math';
-import { applyWorld, depthMaterial } from '../render/materials';
+import { GLSL_KABART, applyWorld, depthMaterial } from '../render/materials';
 import { ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
 import { LAYER, U } from '../render/shared';
 import { type Tube, attach } from '../render/tube';
@@ -62,7 +62,7 @@ function kepenek() {
  * Erkek: gömlek, yelek, kuşak, şalvar, kasket ya da poşu. Kadın: basma etek, önlük, yazma.
  */
 const GIYSI = `
-vec3 kabart(vec3 p, vec3 n, float h){ vec3 a=dFdx(p), b=dFdy(p), r1=cross(b,n), r2=cross(n,a); float d=dot(a,r1); return normalize(abs(d)*n-sign(d)*(dFdx(h)*r1+dFdy(h)*r2)); }
+${GLSL_KABART}
 float kare(vec2 q){ vec2 f=abs(fract(q)-0.5); return step(0.25,f.x)+step(0.25,f.y); }
 vec3 giysi(vec3 o, out float kv){
   float ax=abs(o.x), a=atan(o.x,o.z); vec3 ten=vec3(0.33,0.19,0.125), koyu=vec3(0.04,0.028,0.02); kv=0.0;
