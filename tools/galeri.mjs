@@ -24,6 +24,8 @@ const KARELER = {
   'ekran/bahce': { js: bahce },
   'ekran/korkuluk': { js: korkuluk },
   'ekran/final': { ch: 6, at: 52 },
+  'ekran/mektup': { js: mektup },
+  'ekran/sofra': { js: sofra },
 };
 
 /** Saksağanla yan yana: kamera rakibin gerisinde, oyuncu bir kanat boyu yanında */
@@ -113,6 +115,32 @@ async function korkuluk() {
     g.cam.updateMatrixWorld();
     if (i > kare - 10) g.render(i === kare - 9 ? 1.2 : 1 / 60);
   }
+}
+
+/** Damda gün batımı: Mirza Dede oğlunun mektubunu okur, Boran yanındaki mindere konmuş */
+async function mektup() {
+  const { B } = window;
+  const g = B.g, st = B.a.stage, R = g.world.marks.roof, V = (x, y, z) => new B.THREE.Vector3(R.x + x, R.y + y, R.z + z);
+  const kare = { p: V(-0.98, 0.86, 1.24).toArray(), t: V(-2.92, 0.58, 2.2).toArray(), mood: 'gunbatimi', fov: 36, time: 20 };
+  B.shot({ ...kare, frames: 2 });
+  st.put('mirza', V(-2.9, 0.18, 2.8), Math.PI / 2, 'idle');
+  st.oku('mirza', 5);
+  g.player.flight.perch(V(-2.9, 0.2, 1.78), Math.PI);
+  for (let i = 0; i < 110; i++) g.simulate(1 / 60);
+  B.shot({ ...kare, frames: 14 });
+}
+
+/** Akşam sofrası: bütün dostlar kilimin çevresinde */
+async function sofra() {
+  const { B } = window;
+  const g = B.g, st = B.a.stage, R = g.world.marks.roof, V = (x, y, z) => new B.THREE.Vector3(R.x + x, R.y + y, R.z + z);
+  const kare = { p: V(3.3, 1.62, -0.35).toArray(), t: V(-1.35, 0.72, 2.95).toArray(), mood: 'gunbatimi', fov: 42, time: 20 };
+  B.shot({ ...kare, frames: 2 });
+  st.sofra();
+  for (const [a, b] of [['gulistan', 'hanna'], ['hanna', 'gulistan'], ['havva', 'bekir'], ['haydar', 'mirza']]) st.cast[a].look = st.cast[b].headPos(V(0, 0, 0));
+  g.player.flight.perch(V(-0.42, 0.03, 2.62), Math.PI / 2);
+  for (let i = 0; i < 110; i++) g.simulate(1 / 60);
+  B.shot({ ...kare, frames: 14 });
 }
 
 const arg = process.argv.slice(2);

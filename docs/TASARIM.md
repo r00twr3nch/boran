@@ -50,7 +50,14 @@ Doygun kırmızı yalnız Boran'ın kurdelesinindir; öteki kırmızılar soldur
 
 ## Hikâyenin yanında
 - **Defter:** 22 yer. Yakınından alçak geçilince yazılır; bulunmamış yer yalnız yönünü söyler. Harita kodla çizilir,
-  tarla sınırları oyundaki bölünmeyle aynı işlevden gelir.
+  tarla sınırları oyundaki bölünmeyle aynı işlevden gelir. Seçilen yarışın yolu haritada belirir; teslim edilen mektuplar
+  yolda aldıkları izlerle saklanır ve yeniden okunur.
+- **Güvercin Postası:** Hikâyenin son sözü. Zelal'in sorusu bir mektup olur, her mektup bir sonrakini yazdırır; kırk yıllık bir gülün
+  sırrı, bir davet, kurumla çizilmiş bir karpuz ve baba oğulun yüz yüze söyleyemedikleri elden ele geçer. Taşımanın bir bedeli vardır:
+  çarpınca kâğıt buruşur, suya değince ıslanır, oyalanınca ya da Hevsel'e inerken saksağan dalar. Takla atan kurtulur, kaptıran kovalar.
+  Mektup hiçbir hâlde kaybolmaz, yalnız alan kişinin sözü değişir. Akşam sofra damda kurulur; yedinci mektup Boran'a yazılmıştır.
+- **Mektup kâğıdı:** Her evin kâğıdı başkadır: çizgili defter, kese kâğıdı, hanın hesap kâğıdı, takvim yaprağı, kareli kâğıt. Kâğıt ve izleri
+  tuvale kodla çizilir, üstündeki el yazısı gerçek metindir; ekran okuyucu da okur.
 - **Serbest uçuş:** Yedi bölüm bitince açılır. Gün döner, 82 burcun mangalı yakılabilir, üç yarış uçulur.
 - **Rakip:** Yarış halkasının çevresinde saksağan bekler; önce orta derecenin, sonra en üst derecenin süresiyle uçar. O da geçilince
   oyuncunun kendi en iyi uçuşu ak bir güvercin olarak yanında uçar. Her halkada aradaki fark yazılır.

@@ -6,7 +6,8 @@
 Dicle'de bir salı evine sesiyle getirmişti; şimdi o türküyü bilen kimse kalmadı. Dostları birer kıtasını saklıyor.
 Sen de onun güvercinisin: **Boran**.
 
-Tarayıcıda çalışan, hikâyeli, üçüncü şahıs bir uçuş oyunu. Yedi bölüm, yaklaşık yarım saat. Ölüm ve savaş yok.
+Tarayıcıda çalışan, hikâyeli, üçüncü şahıs bir uçuş oyunu. Yedi bölüm yaklaşık yarım saat sürer, ardından
+Güvercin Postası'yla bütün şehir serbest uçuşa açılır. Ölüm ve savaş yok.
 Metinler Türkçe ve İngilizce. Masaüstünde klavye, fare ve oyun koluyla, telefonda dokunarak oynanır.
 
 | | |
@@ -17,6 +18,7 @@ Metinler Türkçe ve İngilizce. Masaüstünde klavye, fare ve oyun koluyla, tel
 | ![Fırtına gecesi Boran, keleğin fener direğine konmuş](docs/ekran/fener.jpg) | ![Fırtına bulutlarının üstünde ay ışığı](docs/ekran/bulut.jpg) |
 | ![Boran ile saksağan, On Gözlü Köprü'ye doğru yarışıyor](docs/ekran/yaris.jpg) | ![Surların önünde çift süren öküzler ve ardından yürüyen kargalar](docs/ekran/cift.jpg) |
 | ![Boran, Hevsel'de lahana sıralarının üstünden boranhaneye doğru alçaktan uçuyor](docs/ekran/bahce.jpg) | ![Bostan korkuluğunun tepesinden bir karga havalanıyor, Boran yanından geçiyor](docs/ekran/korkuluk.jpg) |
+| ![Mirza Dede gün batımında damda bir mektup okuyor, Boran yanındaki mindere konmuş](docs/ekran/mektup.jpg) | ![Akşam sofrası: dostlar Mirza Dede'nin damında kilimin çevresinde, yanlarında kocaman bir karpuz](docs/ekran/sofra.jpg) |
 | ![Boran, damlardan uçurulan kâğıt bir uçurtmanın yanından geçiyor](docs/ekran/ucurtma.jpg) | ![Boran sabah sürüsüyle Hevsel'in üstünde; ileride Dicle ve On Gözlü Köprü](docs/ekran/final.jpg) |
 
 ## Çalıştırma
@@ -61,13 +63,17 @@ Damlara, duvarlara ve suya yakın uçtukça hızın artar.
   ve tepesine karga konmuş korkuluklar. Mısırın içinden uçarsan saplar iki yana açılır, serçeler topluca kalkar.
 - **Uçurtmalar:** Çocuklar damlarda kâğıt uçurtma uçurur. Yanından geçersen savrulur, rüzgârı da nefesini tazeler.
 - **Uçuş:** Kaldırma, sürükleme, soluk, yüzeye yakın uçuş, dalış, takla ve sürüyle uçma.
+- **Güvercin Postası:** Hikâyeden sonra Zelal ayağına bir mektup bağlar; her mektup bir sonrakini yazdırır. Altı mektup taşırsın,
+  her birinin eli, kâğıdı ve kalemi başkadır. Duvara çarparsan kâğıt buruşur, suya değerse ıslanır, saksağan da gümüş sanıp kapar;
+  alan kişi mektubun hâline göre konuşur. Akşam herkes Mirza Dede'nin damında buluşur.
 - **Defter:** Şehrin 22 gerçek ve gündelik yeri, harita üstünde. Yakınından geçtiğin yer kısa bir notla deftere yazılır.
+  Hikâye bitince yarışların yolları ve taşıdığın mektuplar da burada durur; mektupları yeniden okuyabilirsin.
 - **Serbest uçuş:** Hikâye bitince bütün gün döngüsüyle açılır. 82 burçta yakılacak meşaleler ve üç yarış vardır:
   Çarşı Yolu, Sur Turu, Dicle Akıntısı. Dereceler: Esinti, Rüzgâr, Boran. Rakibin saksağandır;
   en üst dereceyi alınca kendi en iyi uçuşun ak bir güvercin olarak yanında uçar.
 - **Fotoğraf modu:** Kamerayı serbestçe gezdir, odağı, günün saatini ve havayı değiştir, kareyi kaydet.
 
-Bütün modeller, dokular, müzik ve sesler bu depodaki kodla üretilir. Dışarıdan alınan tek şey iki açık lisanslı yazı tipi
+Bütün modeller, dokular, müzik ve sesler bu depodaki kodla üretilir. Dışarıdan alınan tek şey açık lisanslı yazı tipleri
 ve Three.js kütüphanesidir.
 
 ## Teknik
@@ -80,7 +86,8 @@ TypeScript, Three.js (WebGL2) ve Vite. Başlıca parçalar:
 | `src/world` | Arazi, tarlalar, şehir planı, surlar, anıtlar, damlar, tezgâhlar, köyler, ağaçlar, su, çarpışma |
 | `src/bird` | Uçuş modeli ve tüylü güvercin |
 | `src/people`, `src/life` | Mesafe alanından örülen insanlar, çarşı kalabalığı, kuş ve koyun sürüleri |
-| `src/story` | Bölümler, sahneler, metin, Defter, yarışlar |
+| `src/story` | Bölümler, sahneler, metin, Güvercin Postası, yarışlar |
+| `src/ui` | Menüler, Defter ve harita, mektup kâğıtları, fotoğraf modu |
 | `src/audio`, `tools/audio` | Oyun içi ses ve müziği sentezleyen betikler |
 | `dev` | Yalnız geliştirmede yüklenen kare alma ve otomatik pilot arayüzü (`?dev=1`) |
 
@@ -94,7 +101,7 @@ Tasarım kararları: [docs/TASARIM.md](docs/TASARIM.md)
 ```bash
 npm test                    # birim testleri
 npm run dev                 # aşağıdakiler çalışan sunucu ister
-node tools/e2e.mjs          # otomatik pilot yedi bölümü baştan sona oynar; oynarken derlenen gölgelendiriciyi hata sayar
+node tools/e2e.mjs          # otomatik pilot yedi bölümü ve postayı baştan sona oynar; oynarken derlenen gölgelendiriciyi hata sayar
 node tools/play.mjs         # gerçek klavye, fare ve dokunma olaylarıyla dener
 node tools/stats.mjs        # kademe kademe üçgen ve çizim çağrısı dökümü
 node tools/galeri.mjs       # bu sayfadaki kareleri oyundan yeniden çeker
@@ -109,12 +116,16 @@ bard who has lost his voice. Fly over the basalt walls, the bazaar, the Hevsel G
 verses of his song from the friends who kept them, and carry it back through the storm. Seven chapters, about half an hour,
 no combat. The game is fully bilingual; pick the language on the first screen or in Settings.
 
-After the story the whole region opens for free flight with a full day cycle: 82 towers to light, three races
-against a magpie (and then against the ghost of your own best flight), a notebook of 22 places to find, and a photo mode (`C`). It plays with mouse and keyboard, a gamepad, or touch.
+After the story comes the Pigeon Post: six letters, each one prompting the next, carried over the roofs, the gardens and the river.
+Paper creases when you hit a wall, gets wet when you touch the water, and a magpie takes it for silver; whoever opens it will
+mention its condition. The whole region is then open for free flight with a full day cycle: 82 towers to light, three races
+against that same magpie (and then against the ghost of your own best flight), a notebook of 22 places to find, and a photo
+mode (`C`). It plays with mouse and keyboard, a gamepad, or touch.
 
 Run it with `npm install && npm run dev`. Every model, texture, sound and piece of music is generated by the code in this
-repository; the only outside pieces are two open-licensed typefaces and Three.js.
+repository; the only outside pieces are a few open-licensed typefaces and Three.js.
 
 ## Lisans
 
-Kod ve içerik MIT lisanslıdır ([LICENSE](LICENSE)). Alegreya ve Alegreya Sans yazı tipleri SIL Open Font License ile dağıtılır.
+Kod ve içerik MIT lisanslıdır ([LICENSE](LICENSE)). Yazı tipleri SIL Open Font License ile dağıtılır:
+Alegreya ve Alegreya Sans; mektuplarda Mali, Kalam, Marck Script, Caveat, Patrick Hand ve Bad Script.
