@@ -423,7 +423,9 @@ export class UI {
       const w = h('div', 'yarislar', `<h3>${tx(M.races)}</h3>`);
       for (const r of RACES) {
         const t = d.best[r.id];
-        w.append(h('div', 'yaris', `<b>${esc(tx(r.name))}</b><span>${t ? clock(t) : tx(M.noTime)}</span><i>${t ? tx(RANKS[rankOf(r, t)]) : ''}</i>`));
+        const k = t ? rankOf(r, t) : 0;
+        const goal = k === 2 ? T('Rakip: kendi uçuşun', 'Rival: your own flight') : T(`Rakip: saksağan, ${clock(k ? r.gold : r.silver)}`, `Rival: the magpie, ${clock(k ? r.gold : r.silver)}`);
+        w.append(h('div', 'yaris', `<b>${esc(tx(r.name))}</b><small>${tx(goal)}</small><span>${t ? clock(t) : tx(M.noTime)}</span><i>${t ? tx(RANKS[k]) : ''}</i>`));
       }
       right.append(w);
     }

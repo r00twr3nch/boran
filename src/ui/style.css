@@ -98,11 +98,12 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
 .yerler button { padding: 0.22em 0.7em; font-size: 1.06em; color: var(--kirec2); border-left: 3px solid rgb(239 229 208 / 0.16); }
 .yerler button.var { color: var(--kirec); border-color: var(--kurdele); }
 .yerler button[aria-current='true'] { background: var(--kirec); color: var(--bazalt); font-weight: 700; }
-.yernotu { min-height: 8.4em; margin-top: 1.3em; }
+.yernotu { min-height: 7.4em; margin-top: 1.1em; }
 .yernotu h3, .yarislar h3 { font: 500 1.7em/1.15 var(--serif); margin: 0 0 0.3em; }
 .yernotu p { margin: 0; font-size: 1.12em; line-height: 1.5; max-width: 34em; }
 .yarislar h3 { font-size: 1.35em; }
-.yaris { display: grid; grid-template-columns: minmax(0, 1fr) 8em 5em; gap: 1em; padding: 0.28em 0; border-top: 1px solid rgb(239 229 208 / 0.13); }
+.yaris { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) 7.4em 3.8em; align-items: baseline; gap: 1em; padding: 0.28em 0; border-top: 1px solid rgb(239 229 208 / 0.13); }
+.yaris small { font-size: 0.92em; color: var(--kirec2); }
 .yaris span { font-variant-numeric: tabular-nums; text-align: right; color: var(--kirec2); }
 .yaris i { font-style: normal; font-weight: 700; color: var(--kehribar); }
 .bolumler { display: grid; gap: 3px; }
@@ -240,6 +241,7 @@ input[type='range']::-moz-range-thumb { width: 0.8em; height: 1.35em; border: 0;
   .ayar { grid-template-columns: auto 7em; gap: 0.6em; }
   .fotobar { padding-top: 2em; padding-bottom: 0.7em; }
   .yernotu { order: -1; margin: 0 0 0.6em; min-height: 6.4em; }
+  .yarislar { margin-top: 0.9em; }
   .yernotu h3 { font-size: 1.4em; }
   .kita { font-size: 1.45em; }
 }
