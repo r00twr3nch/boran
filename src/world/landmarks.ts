@@ -7,6 +7,7 @@ import type { City, TreeSpot } from './city';
 import { dizi, fener, kilim, kumes, laundry, minder, taht } from './dam';
 import type { Collision } from './collision';
 import { PLACES, WATER_Y } from './layout';
+import { gulKasnak } from './esya';
 import type { Terrain } from './terrain';
 
 export interface Eye { p: THREE.Vector3; w: number; h: number; dir: THREE.Vector3 }
@@ -88,7 +89,7 @@ export class Landmarks {
     b.pop();
   }
   /** Revak: n kemerli, sütunlu dizi. Yerel x boyunca, +z'ye bakar. */
-  private arcade(b: MeshBuilder, x0: number, x1: number, z: number, n: number, h: number, depth: number, layer: number, y = 0, top: number = TEX.DAM, solidBack = true) {
+  private arcade(b: MeshBuilder, x0: number, x1: number, z: number, n: number, h: number, depth: number, layer: number, y = 0, top: number = TEX.DAM, solidBack = true, gul = -1) {
     const w = (x1 - x0) / n;
     const spring = h * 0.55;
     for (let i = 0; i < n; i++) {
@@ -98,7 +99,14 @@ export class Landmarks {
     }
     for (let i = 0; i <= n; i++) {
       const x = x0 + w * i;
-      b.cyl(x, z + 0.02, 0.3, y, y + spring - 0.5, 10, TEX.KALKER);
+      if (i === gul) {
+        // Hanna Usta'nın kırk güzde oyduğu gül: kasnak yakında kabartmalı, uzakta düz
+        const [g0, g1] = [y + 1.12, y + 1.6];
+        b.cyl(x, z + 0.02, 0.3, y, g0, 24, TEX.KALKER);
+        b.cyl(x, z + 0.02, 0.27, g0, g1, 12, TEX.SIVA, { tint: [1.02, 0.97, 0.86] });
+        b.cyl(x, z + 0.02, 0.3, g1, y + spring - 0.5, 24, TEX.KALKER);
+        b.detail(() => gulKasnak(b, x, z + 0.02, 0.3, g0, g1));
+      } else b.cyl(x, z + 0.02, 0.3, y, y + spring - 0.5, 10, TEX.KALKER);
       b.box(x, y + spring - 0.5, z - 0.1, 0.95, 0.5, 0.95, TEX.KALKER);
       b.box(x, y, z - 0.1, 0.85, 0.35, 0.85, TEX.BAZALT);
       this.cbox(b, x, y, z - 0.35, 0.85, spring, 0.8);
@@ -330,7 +338,7 @@ export class Landmarks {
         this.arcade(b, 2.6, len / 2, off, 2, 4.9, 3, ABLAK, 0);
         b.push(0, 0, off).arch({ w: 5.2, h: 5.25, ow: 4.2, spring: 2.6, depth: 0.7, layer: ABLAK, inner: TEX.KALKER, back: true, vous: 0.5 });
         b.pop();
-      } else this.arcade(b, -len / 2, len / 2, off, n, 4.9, 3, ABLAK, 0);
+      } else this.arcade(b, -len / 2, len / 2, off, n, 4.9, 3, ABLAK, 0, TEX.DAM, true, ry === Math.PI ? 3 : -1);
       this.arcade(b, -len / 2, len / 2, off, n + 1, 4.7, 3, ABLAK, 5.3, TEX.DAM);
       // korkuluk
       b.box(0, 5.3, off + 0.02, len, 0.75, 0.12, TEX.KALKER, { tint: [1.05, 1.02, 0.96] });
@@ -803,6 +811,14 @@ export class Landmarks {
     const h = this.city.house(P, { storeys: 2, plain: true });
     const y = h!.y;
     this.roof = { x, y, z };
+    // korkuluk: Boran'ın tüneği bunun üstünde
+    P.forEach((p, i) => {
+      const q = P[(i + 1) % P.length];
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const ux = (q[0] - p[0]) / l;
+      const uz = (q[1] - p[1]) / l;
+      this.col.box((p[0] + q[0]) / 2 - uz * 0.16, y, (p[1] + q[1]) / 2 + ux * 0.16, l, 0.75, 0.32, Math.atan2(-uz, ux));
+    });
     const { b } = this.mb(x, z, 0, y);
     // köşk odası + güvercinlik
     b.box(-4.9, 0, -3.4, 5, 2.9, 4.6, TEX.EV, {}, 'nsew', 0.7);

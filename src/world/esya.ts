@@ -1,4 +1,5 @@
-import { Rng, noise2, smooth } from '../core/math';
+import { Rng, clamp, noise2, smooth } from '../core/math';
+import { boxSdf, ellipsoid, limb, sdfMesh, smin, type Sdf } from '../render/sdf';
 import { TEX } from '../render/textures';
 import { BEZ, DUZ, METAL, type MeshBuilder, type RGB, type V3 } from './builder';
 import { govde, type Durak } from './kelek';
@@ -143,6 +144,100 @@ function madalyon(x: number, y: number) {
   const cizgi = 1 - 0.16 * Math.max(on(Math.abs(r - 0.168) - 0.001, 0.0035), on(yil - 0.001, 0.0035), on(Math.abs(r - 0.078) - 0.001, 0.0035));
   const is = smooth(0.03, -0.02, x + Math.sin(y * 50) * 0.008);
   return oyma * is + cizgi * (1 - is);
+}
+
+/** Kırk yapraklı gül: sekizer yapraktan beş halka, göbeğinde ilk çizik. 1 = taşın yüzü, 0 = oyulmuş zemin. */
+function kirkYaprak(x: number, y: number) {
+  const r = Math.hypot(x, y);
+  const a = Math.atan2(y, x) + Math.PI;
+  const w = Math.PI / 4;
+  let h = 0.98 * smooth(0.19, 0.203, r);
+  const R = [0.052, 0.087, 0.121, 0.154, 0.186];
+  for (let k = 4; k >= 0; k--) {
+    const s = a / w + (k % 2) * 0.5 + k * 0.07;
+    const t = s - Math.floor(s) - 0.5;
+    const q = Math.abs(t) * 2;
+    const uc = R[k] * (1 - 0.15 * q ** 2.6);
+    const ic = on(r - uc, 0.0022);
+    if (ic <= 0) continue;
+    // yaprak ucuna doğru kalkar, ortasında damar, komşusuyla arasında derz
+    const kok = k ? R[k - 1] * 0.8 : 0;
+    const u = clamp((r - kok) / (uc - kok), 0, 1);
+    const p = 0.24 + 0.1 * (4 - k) + 0.34 * Math.sin(u * 2.2) - 0.13 * on(Math.abs(t) * w * r - 0.0009, 0.0022) * (1 - u * 0.5) - 0.34 * smooth(0.8, 1, q) - 0.16 * smooth(0.9, 1, u);
+    h = h * (1 - ic) + Math.min(0.99, p) * ic;
+  }
+  // kırk yıl önce kayan çekicin izi, gülün göbeğinden geçer
+  return h - 0.5 * on(dogru(x, y, -0.036, -0.044, 0.03, 0.041, 0.0008, 0.0026), 0.0016);
+}
+/** Sütunun oymalı kasnağı: gül +z yüzünde, arkası düz. Merkez ekseni (x, z). */
+export function gulKasnak(mb: MeshBuilder, x: number, z: number, r: number, y0: number, y1: number) {
+  const cy = (y0 + y1) / 2;
+  const D = 0.024;
+  const e = 0.0016;
+  const cizgi = (y: number) => smooth(0, 0.014, Math.min(y - y0, y1 - y)); // üst ve alt derz
+  const serit = (a0: number, a1: number, nu: number, nv: number, f: (u: number, v: number) => number) => {
+    const b0 = mb.count;
+    for (let j = 0; j <= nv; j++)
+      for (let i = 0; i <= nu; i++) {
+        const a = a0 + ((a1 - a0) * i) / nu;
+        const y = y0 + ((y1 - y0) * j) / nv;
+        const u = a * r;
+        const v = y - cy;
+        const H = (u: number, v: number) => (f(u, v) - 1) * D + (noise2(u * 34 + 5, v * 34) - 0.5) * 0.0014;
+        const d = H(u, v);
+        const du = (H(u + e, v) - H(u - e, v)) / (2 * e);
+        const dv = (H(u, v + e) - H(u, v - e)) / (2 * e);
+        const s = Math.sin(a);
+        const c = Math.cos(a);
+        const g = 0.0065;
+        const cukur = Math.max(0, Math.max(f(u + g, v), f(u - g, v), f(u, v + g), f(u, v - g)) - f(u, v));
+        const t = (1 - 0.3 * (1 - f(u, v))) * (1 - 0.6 * cukur);
+        mb.vert([x + s * (r + d), y, z + c * (r + d)], [s - c * du, -dv, c + s * du], u + 1.62, v + 0.94, TEX.SIVA, { tint: [1.02 * t, 0.97 * t, 0.86 * t], scale: 0.6 }, (0.45 + 0.55 * cizgi(y)) * (1 - 0.6 * cukur));
+        if (i && j) {
+          const k = b0 + j * (nu + 1) + i;
+          mb.tri(k - nu - 2, k - nu - 1, k);
+          mb.tri(k - nu - 2, k, k - 1);
+        }
+      }
+  };
+  const G = 0.206 / r;
+  serit(-G, G, 170, 176, kirkYaprak);
+  serit(G, Math.PI * 2 - G, 26, 34, () => 0.98);
+}
+
+/** Hanna Usta'nın Boran'a yonttuğu arkadaş: avuç içi kadar bazalt güvercin. Önü +z, tabanı y = 0. */
+export function tasGuvercin(mb: MeshBuilder) {
+  const f: Sdf = (x, y, z) => {
+    const ax = Math.abs(x);
+    let d = limb(x, y, z, [0, 0.1, -0.062], [0, 0.124, 0.034], 0.046, 0.056);
+    d = smin(d, limb(x, y, z, [0, 0.145, 0.052], [0, 0.197, 0.07], 0.041, 0.028), 0.04);
+    d = smin(d, ellipsoid(x, y, z, 0, 0.214, 0.077, 0.027, 0.0265, 0.032), 0.018);
+    d = smin(d, limb(x, y, z, [0, 0.208, 0.104], [0, 0.2, 0.121], 0.0085, 0.003), 0.008);
+    // kuyruk: geriye doğru yassılaşır
+    d = smin(d, ellipsoid(x, y + (z + 0.13) * -0.16, z, 0, 0.082, -0.136, 0.036, 0.0125, 0.075), 0.03);
+    // kanatlar: gövdeye yaslı, uçları kuyruğun üstünde kavuşur
+    const kanat = ellipsoid(ax, y, z + 0.0, 0.044 - Math.max(0, -z - 0.03) * 0.24, 0.12 + z * 0.12, -0.036, 0.0185, 0.037, 0.094);
+    d = smin(d, kanat, 0.006);
+    // telek çizgileri ve göz
+    if (kanat < 0.006 && z < 0.02) d += 0.0016 * on(Math.abs((((y - z * 0.42 + 1) % 0.0135) + 0.0135) % 0.0135 - 0.00675) - 0.0008, 0.0022) * smooth(0.03, -0.01, z);
+    d += 0.002 * on(Math.hypot(z - 0.088, y - 0.218) - 0.0036, 0.0016) * (ax > 0.012 ? 1 : 0);
+    // altındaki taş: ayakları kaidede kalmış
+    d = smin(d, limb(ax, y, z, [0.019, 0.03, 0.0], [0.021, 0.085, -0.006], 0.013, 0.02), 0.02);
+    d = smin(d, boxSdf(x, y, z, 0, 0.017, -0.004, 0.066, 0.017, 0.087, 0.006), 0.008);
+    return d + (noise2(x * 70 + 9, y * 70 + z * 45) - 0.5) * 0.0016;
+  };
+  const g = sdfMesh(f, [-0.075, -0.005, -0.225], [0.075, 0.25, 0.135], 0.0046);
+  const P = g.getAttribute('position');
+  const N = g.getAttribute('normal');
+  const b = mb.count;
+  for (let i = 0; i < P.count; i++) {
+    const p: V3 = [P.getX(i), P.getY(i), P.getZ(i)];
+    const n: V3 = [N.getX(i), N.getY(i), N.getZ(i)];
+    const t = 0.94 + 0.3 * noise2(p[0] * 30, p[1] * 30 + p[2] * 20) + 0.16 * Math.max(0, n[1]);
+    mb.vert(p, n, p[0] + p[2] * 0.8, p[1] + p[2] * 0.45, TEX.KAYA, { tint: [t, t * 0.985, t * 0.95], scale: 0.42, glow: 0.9 }, clamp(0.62 + p[1] * 3 + n[1] * 0.2, 0.4, 1));
+  }
+  const I = g.index!;
+  for (let i = 0; i < I.count; i += 3) mb.tri(b + I.getX(i), b + I.getX(i + 1), b + I.getX(i + 2));
 }
 
 /** Hanna Usta'nın önündeki bazalt: iki yüzünde kabartma, üstünde yarım madalyon, çevresinde yonga ve aletler. */
