@@ -297,12 +297,27 @@ export class Game {
     this.input.endFrame();
   }
 
+  private basili = true;
+  private elde = 0;
+  /**
+   * Konmuş kuş, kanat tuşu bir kez bırakılmadan ve kumanda yarım saniye oyuncuda kalmadan havalanmaz:
+   * sözü boşlukla geçen ya da çırparak konan parmak kuşu istemeden kaldırmasın.
+   */
+  private bekle(live: boolean, dt: number) {
+    const kon = this.player.flight.perched;
+    if (!live || !kon) this.basili = true;
+    else if (!this.input.flap) this.basili = false;
+    this.elde = live ? this.elde + dt : 0;
+    return kon && (this.basili || this.elde < 0.5);
+  }
+
   simulate(dt: number) {
     this.time += dt;
     U.uTime.value = this.time;
     const i = this.input;
     const live = this.control && !this.rig.cinematic;
-    const s: Stick = this.pilot ? this.pilot(dt) : live ? { turn: i.turn, pitch: i.pitch, lookX: i.lookX, lookY: i.lookY, flap: i.flap, dive: i.dive, takla: i.takla } : { ...NO_STICK };
+    const dur = this.bekle(live, dt);
+    const s: Stick = this.pilot ? this.pilot(dt) : live ? { turn: i.turn, pitch: i.pitch, lookX: i.lookX, lookY: i.lookY, flap: i.flap && !dur, dive: i.dive, takla: i.takla && !dur } : { ...NO_STICK };
     // hava
     if (this.moodT < 1) {
       this.moodT = Math.min(1, this.moodT + dt / this.moodDur);
