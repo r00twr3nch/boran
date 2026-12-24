@@ -821,7 +821,8 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     for (let k = 1; k <= ALTINCI.length; k++) {
       ui.verse(ALTINCI, k);
       ui.pluck(k, 1);
-      await c.wait(k === ALTINCI.length ? 5.6 : 4.2);
+      const ses = c.dize('zelal', ALTINCI[k - 1]);
+      await c.wait(Math.max(k === ALTINCI.length ? 5.6 : 4.2, ses + 0.5));
     }
     ui.verse(null);
     for (const id of ['hanna', 'gulistan', 'havva', 'haydar'] as const) st.cast[id].talking = 0;

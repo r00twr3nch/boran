@@ -8,7 +8,7 @@ import './style.css';
 import { LOAD, M, T, i18n, tx, type Lang } from './i18n';
 import { logo } from './logo';
 import { mektupKarti, type Kart } from './mektup';
-import { TASINAN, bosPosta } from '../story/mektup';
+import { MEKTUPLAR, TASINAN, bosPosta } from '../story/mektup';
 import { defterKur, type Defter, type Sekme } from './defter';
 import { esc, h, type El } from './el';
 
@@ -275,7 +275,7 @@ export class UI {
       old.classList.remove('acik');
       setTimeout(() => old.remove(), 700);
     }
-    return (this.kart = i === null ? null : mektupKarti(this.root, i, hal, yan));
+    return (this.kart = i === null ? null : mektupKarti(this.root, i, hal, yan, (s) => this.audio.sozSure(MEKTUPLAR[i].from, s)));
   }
 
   // ------------------------------------------------------------------ menü ve panolar
@@ -522,6 +522,7 @@ export class UI {
     row(M.volume, slide(0, 1, s.volume, (v) => (s.volume = v)));
     row(M.music, slide(0, 1, s.music, (v) => (s.music = v)));
     row(M.sfx, slide(0, 1, s.sfx, (v) => (s.sfx = v)));
+    row(M.voices, slide(0, 1, s.voices, (v) => (s.voices = v)));
     row(M.sens, slide(0.3, 2.5, s.sens, (v) => (s.sens = v)));
     row(M.invert, pick<boolean>([[false, M.off], [true, M.on]], s.invertY, (v) => (s.invertY = v)));
     row(M.shake, pick<boolean>([[true, M.on], [false, M.off]], s.shake, (v) => (s.shake = v)));
@@ -533,6 +534,7 @@ export class UI {
     this.audio.volume = s.volume;
     this.audio.musicVolume = s.music;
     this.audio.sfxVolume = s.sfx;
+    this.audio.voiceVolume = s.voices;
     this.g.input.sensitivity = s.sens;
     this.g.input.invertY = s.invertY;
     this.g.rig.shakeOn = s.shake;

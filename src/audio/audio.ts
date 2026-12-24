@@ -3,6 +3,8 @@ import { indir } from '../core/indir';
 import { clamp, damp, lerp, sat, smooth } from '../core/math';
 import { cityDist, riverAt, WATER_Y } from '../world/layout';
 import type { Game } from '../game/game';
+import { i18n } from '../ui/i18n';
+import { SOZ_SURE, sozId } from './soz';
 
 export type Stem = 'dem' | 'erbane' | 'baglama' | 'kaval' | 'mey' | 'koro' | 'kovala' | 'firtina';
 const STEMS: Record<Stem, number> = { dem: 0.62, erbane: 0.66, baglama: 0.86, kaval: 0.27, mey: 0.5, koro: 0.6, kovala: 0.6, firtina: 0.62 };
@@ -30,6 +32,9 @@ export class Audio {
   private sfxBus!: GainNode;
   private rev!: GainNode;
   private duck!: GainNode;
+  private sozBus!: GainNode;
+  private sozDuck!: GainNode;
+  private agizOlc!: AnalyserNode;
   private stems = new Map<Stem, GainNode>();
   private bufs = new Map<string, AudioBuffer>();
   private loops = new Map<LoopName, GainNode>();
@@ -40,6 +45,7 @@ export class Audio {
   volume = 0.9;
   musicVolume = 0.85;
   sfxVolume = 1;
+  voiceVolume = 1;
   muted = false;
   ready = false;
   private flapN = 0;
@@ -52,6 +58,110 @@ export class Audio {
     for (const n of [...Object.keys(STEMS), ...SFX, ...Object.keys(LOOPS)])
       this.data.set(n, indir(`${base}${n}.mp3`));
     for (const p of this.data.values()) p.catch(() => {});
+    // konuşmalar ana dosyalardan sonra, arkadan iner
+    void Promise.allSettled(this.data.values()).then(() => (this.sozSira = true));
+  }
+
+  // ------------------------------------------------------------------ konuşma
+  /** Replik kayıtları sıkışık hâlde bekler (hepsi çözülse yüz megabaytı aşar), söylenince çözülür. */
+  private sozler = new Map<string, ArrayBuffer>();
+  private sozSira = false;
+  private soz: { buf: AudioBuffer | null; s: AudioBufferSourceNode | null; g: GainNode; t0: number; off: number; kis: number } | null = null;
+  private agizV = new Float32Array(512);
+
+  /** Kayıtları anlatı sırasıyla, dörder dörder indirir. */
+  private async sozIndir() {
+    this.sozSira = false;
+    const base = new URL('audio/soz/', document.baseURI).href;
+    const sira = Object.keys(SOZ_SURE);
+    const isci = async () => {
+      for (let id = sira.shift(); id; id = sira.shift()) {
+        try {
+          this.sozler.set(id, await indir(`${base}${id}.mp3`));
+        } catch (e) {
+          console.warn('söz', id, e);
+        }
+      }
+    };
+    await Promise.all([isci(), isci(), isci(), isci()]);
+  }
+  /** Söz seslendirilecekse kaç saniye süreceği, yoksa 0. */
+  sozSure(kisi: string, text: string) {
+    if (i18n.lang !== 'tr') return 0;
+    const id = sozId(kisi, text);
+    return this.sozler.has(id) || !this.ready ? SOZ_SURE[id] ?? 0 : 0;
+  }
+  /** Kişinin kendi sesi; kaydı yoksa ya da henüz inmediyse çalgısı. Süreyi döner. */
+  soyle(kisi: string, v: Voice, text: string, o: { at?: THREE.Vector3; rev?: number; kis?: number } = {}) {
+    this.sus();
+    const sure = this.sozSure(kisi, text);
+    if (!sure) return this.speak(v, text, o.at);
+    const c = this.ctx;
+    const d = this.sozler.get(sozId(kisi, text));
+    if (!c || !this.ready || !d) return sure;
+    const q: NonNullable<Audio['soz']> = (this.soz = { buf: null, s: null, g: c.createGain(), t0: 0, off: 0, kis: o.kis ?? 0.5 });
+    q.g.connect(this.sozBus);
+    const r = c.createGain();
+    r.gain.value = o.rev ?? 0.1;
+    q.g.connect(r).connect(this.rev);
+    c.decodeAudioData(d.slice(0)).then(
+      (b) => {
+        q.buf = b;
+        if (this.soz === q && !this.sozDurdu) this.sozCal();
+      },
+      (e) => console.warn('söz', e),
+    );
+    return sure;
+  }
+  private sozDurdu = false;
+  private sozCal() {
+    const q = this.soz;
+    const c = this.ctx!;
+    if (!q?.buf || q.s) return;
+    const s = (q.s = c.createBufferSource());
+    s.buffer = q.buf;
+    s.connect(q.g);
+    q.t0 = c.currentTime;
+    q.g.gain.cancelScheduledValues(q.t0);
+    q.g.gain.setValueAtTime(1, q.t0);
+    s.onended = () => {
+      if (q.s === s && this.soz === q) this.soz = null;
+    };
+    s.start(0, q.off);
+    this.sozDuck.gain.setTargetAtTime(q.kis, q.t0, 0.08);
+  }
+  /** Süren sözü yumuşakça keser. */
+  sus() {
+    const q = this.soz;
+    this.soz = null;
+    if (!q?.s) return;
+    const t = this.ctx!.currentTime;
+    q.g.gain.setTargetAtTime(0, t, 0.025);
+    q.s.stop(t + 0.15);
+  }
+  /** Oyun durunca söz de durur, sürünce kaldığı yerden devam eder. */
+  private sozDur(dur: boolean) {
+    if (dur === this.sozDurdu) return;
+    this.sozDurdu = dur;
+    const q = this.soz;
+    if (!q) return;
+    if (!dur) this.sozCal();
+    else if (q.s) {
+      const t = this.ctx!.currentTime;
+      const s = q.s;
+      q.off += t - q.t0;
+      q.s = null;
+      q.g.gain.setTargetAtTime(0, t, 0.02);
+      s.stop(t + 0.1);
+    }
+  }
+  /** Konuşanın o anki ağız açıklığı (0..1); kayıtlı söz çalmıyorsa null. */
+  get agiz(): number | null {
+    if (!this.soz?.s) return null;
+    this.agizOlc.getFloatTimeDomainData(this.agizV);
+    let e = 0;
+    for (const x of this.agizV) e += x * x;
+    return sat(Math.sqrt(e / this.agizV.length) * 7);
   }
 
   /** İlk kullanıcı tıklamasında çağrılır. */
@@ -81,7 +191,13 @@ export class Audio {
     this.lp.frequency.value = 20000;
     this.lp.connect(this.master);
     this.duck = c.createGain();
-    this.duck.connect(this.lp);
+    this.sozDuck = c.createGain();
+    this.duck.connect(this.sozDuck).connect(this.lp);
+    this.sozBus = c.createGain();
+    this.sozBus.connect(this.lp);
+    this.agizOlc = c.createAnalyser();
+    this.agizOlc.fftSize = 512;
+    this.sozBus.connect(this.agizOlc);
     this.musicBus = c.createGain();
     this.musicBus.connect(this.duck);
     this.sfxBus = c.createGain();
@@ -283,6 +399,10 @@ export class Audio {
     set(this.master.gain, this.muted ? 0 : this.volume, 0.12);
     set(this.musicBus.gain, this.musicVolume, 0.12);
     set(this.sfxBus.gain, this.sfxVolume, 0.12);
+    set(this.sozBus.gain, this.voiceVolume * 1.15, 0.12);
+    if (this.sozSira && i18n.lang === 'tr') void this.sozIndir();
+    this.sozDur(g.paused);
+    if (!this.soz) set(this.sozDuck.gain, 1, 0.25);
     set(this.lp.frequency, g.paused ? 700 : 20000, 0.1);
     const L = c.listener;
     const cam = g.cam;

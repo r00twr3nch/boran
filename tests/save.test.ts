@@ -14,7 +14,7 @@ describe('kayıt', () => {
     d.best = { sur: 91.2 };
     d.iz = { sur: { s: [3.1, 7.02], p: 'AAAAAAAAAAAAAAAAAAAAAAAA' } };
     d.posta = { n: 3, hal: ['b', '', 'ig'] };
-    d.settings = { tier: 'high', sens: 1.4, invertY: true, volume: 0.3, music: 0, sfx: 0.5, shake: false, rumble: false, lang: 'en' };
+    d.settings = { tier: 'high', sens: 1.4, invertY: true, volume: 0.3, music: 0, sfx: 0.5, voices: 0.4, shake: false, rumble: false, lang: 'en' };
     expect(parseSave(JSON.stringify(d))).toEqual(d);
   });
   it('sınır dışı değerleri kırpar, tek bozuk alan ötekileri götürmez', () => {

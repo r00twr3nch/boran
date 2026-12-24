@@ -28,7 +28,7 @@ export interface Kart {
 }
 
 /** Mektup kartı: tuvalde kâğıt, üstünde el yazısıyla gerçek metin. Kök öğeye eklenmiş olarak döner. */
-export function mektupKarti(root: HTMLElement, i: number, hal: string, yan: 'sag' | 'orta'): Kart {
+export function mektupKarti(root: HTMLElement, i: number, hal: string, yan: 'sag' | 'orta', okuma: (s: string) => number = () => 0): Kart {
   const m = MEKTUPLAR[i];
   const el = document.createElement('div');
   el.className = `mektup el-${m.from} k-${m.kagit} y-${yan}${hal.includes('i') ? ' islak' : ''}`;
@@ -42,11 +42,18 @@ export function mektupKarti(root: HTMLElement, i: number, hal: string, yan: 'sag
   let t = 0.45;
   let toplam = 0;
   let kelime = 0;
+  let sesli = false;
   const sozler: Kart['sozler'] = [];
   const satir = (cls: string, metin: string) => {
     const p = document.createElement('p');
     p.className = cls;
     sozler.push({ t, s: metin });
+    // seslendirilen satır okunurken belirir: harfler sesin hızına uyar
+    const ses = okuma(metin);
+    sesli ||= ses > 0;
+    const kac = metin.split(' ').reduce((a, w) => a + 0.05 + w.length * 0.019, 0);
+    const hiz = ses ? Math.max(1, (ses * 0.94) / kac) : 1;
+    const bas = t;
     metin.split(' ').forEach((w, k) => {
       if (k) p.append(' ');
       const s = document.createElement('span');
@@ -55,10 +62,10 @@ export function mektupKarti(root: HTMLElement, i: number, hal: string, yan: 'sag
       // ıslak kâğıtta kimi söz dağılır, ama okunur
       if ((kelime++ * 7 + i * 3) % 11 < 3) s.className = 'akti';
       p.append(s);
-      t += 0.05 + w.length * 0.019;
+      t += (0.05 + w.length * 0.019) * hiz;
       toplam += w.length + 1;
     });
-    t += 0.28;
+    t = Math.max(t, bas + ses) + (ses ? 0.42 : 0.28);
     ic.append(p);
   };
   let cizim: HTMLCanvasElement | null = null;
@@ -109,5 +116,5 @@ export function mektupKarti(root: HTMLElement, i: number, hal: string, yan: 'sag
   }
   void el.offsetHeight;
   el.classList.add('acik');
-  return { el, yazim: t, sure: Math.max(t + 6, 6 + toplam * 0.085), sozler, coz: () => el.classList.add('tam') };
+  return { el, yazim: t, sure: Math.max(t + (sesli ? 3.5 : 6), sesli ? 0 : 6 + toplam * 0.085), sozler, coz: () => el.classList.add('tam') };
 }

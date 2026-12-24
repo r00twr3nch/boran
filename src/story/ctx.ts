@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Audio, Levels } from '../audio/audio';
-import { clamp, lerp, smooth } from '../core/math';
+import { clamp, damp, lerp, smooth } from '../core/math';
 import { Gate } from '../fx/gates';
 import type { Shot } from '../game/camera';
 import type { Game } from '../game/game';
@@ -247,17 +247,20 @@ export class Ctx {
     if (o.cam) this.shot(this.frame(id, o.cam, o.side ?? 1));
     if (o.shot) this.shot(o.shot);
     const s = tx(t);
-    const voice = this.au.speak(VOICE[id], s, o.shot ? undefined : p.headPos(V()));
+    const voice = this.au.soyle(id, VOICE[id], s, { at: o.shot ? undefined : p.headPos(V()) });
     this.ui.say(NAMES[id], t);
     p.talking = 1;
     const dur = Math.max(voice + 0.5, clamp(1.1 + s.length * 0.058, 1.8, 8.5)) + (o.hold ?? 0);
     let el = 0;
     await this.until((dt) => {
       el += dt;
+      const a = this.au.agiz;
       if (el > voice) p.talking = Math.max(0, p.talking - dt * 4);
+      else if (a !== null) p.talking = damp(p.talking, 0.4 + 0.6 * a, 24, dt);
       return el >= dur || (el > 0.22 && this.skip);
     });
     p.talking = 0;
+    this.au.sus();
     this.ui.say(null, null);
     await this.wait(0.06);
   }
@@ -279,26 +282,28 @@ export class Ctx {
     off();
   }
   /**
-   * Mektup kartı: satırlar el yazısıyla belirir, yazanın çalgısı mırıldanır.
-   * İlk dokunuş yazıyı tamamlar, ikincisi mektubu kapatır; dokunulmazsa okuma süresi dolunca kapanır.
+   * Mektup kartı: satırlar el yazısıyla belirir, yazan kendi sesiyle okur (kaydı yoksa çalgısı mırıldanır).
+   * İlk dokunuş yazıyı tamamlar ve sesi susturur, ikincisi mektubu kapatır; dokunulmazsa okuma süresi dolunca kapanır.
    */
   async mektup(i: number, hal = '', yan: 'sag' | 'orta' = 'sag') {
     const k = this.ui.mektup(i, hal, yan)!;
-    const ses = VOICE[MEKTUPLAR[i].from];
+    const yazan = MEKTUPLAR[i].from;
     this.au.play('kagit', { g: 0.8, rev: 0.25 });
     let el = 0;
     let n = 0;
     let tam = false;
     await this.until((dt) => {
       el += dt;
-      while (!tam && n < k.sozler.length && el >= k.sozler[n].t) this.au.speak(ses, k.sozler[n++].s);
+      while (!tam && n < k.sozler.length && el >= k.sozler[n].t) this.au.soyle(yazan, VOICE[yazan], k.sozler[n++].s);
       if (el > 0.35 && this.skip) {
         if (tam || el > k.yazim) return true;
         tam = true;
         k.coz();
+        this.au.sus();
       }
       return el >= k.sure;
     });
+    this.au.sus();
     this.ui.mektup(null);
     this.au.play('kagit', { g: 0.45, rate: 1.2, rev: 0.25 });
     await this.wait(0.35);
@@ -308,10 +313,11 @@ export class Ctx {
     const n = ++this.airLine;
     const run = async () => {
       const s = tx(t);
-      this.au.speak(VOICE[id], s);
+      // gökte duyulan ses uzaktan, yankılı gelir
+      const ses = this.au.soyle(id, VOICE[id], s, { rev: 0.35 });
       this.ui.say(NAMES[id], t);
       this.au.setDuck(0.7);
-      await this.wait(clamp(1.5 + s.length * 0.06, 2.4, 8));
+      await this.wait(Math.max(ses + 0.4, clamp(1.5 + s.length * 0.06, 2.4, 8)));
       if (n === this.airLine) {
         this.ui.say(null, null);
         this.au.setDuck(1);
@@ -367,7 +373,7 @@ export class Ctx {
     return hits;
   }
 
-  /** Kıtanın söylenişi: dizeler ekranda, çalgı katmana katılır. */
+  /** Kıtanın söylenişi: sahibi ağır ağır okur, dizeler ekranda, çalgı katmana katılır. */
   async verse(i: number, shot: Shot | Shot[], sing: PersonId | null, lv: Levels) {
     const L = VERSES[i];
     this.g.control = false;
@@ -384,13 +390,26 @@ export class Ctx {
       if (p && p.act !== 'mey') p.talking = 1;
       this.ui.verse(L, k + 1);
       this.ui.pluck(Math.min(4, k), 1);
+      const ses = sing ? this.dize(sing, L[k]) : 0;
+      const dur = Math.max(k === L.length - 1 ? 4.6 : 3.2, ses + (k === L.length - 1 ? 1.4 : 0.35));
       let el = 0;
-      await this.until((dt) => (el += dt) > (k === L.length - 1 ? 4.6 : 3.2) || (el > 0.9 && this.skip));
+      await this.until((dt) => {
+        el += dt;
+        const a = this.au.agiz;
+        if (p && p.act !== 'mey' && ses) p.talking = damp(p.talking, a === null ? 0 : 0.4 + 0.6 * a, 24, dt);
+        return el > dur || (el > 0.9 && this.skip);
+      });
     }
     if (p) p.talking = 0;
+    this.au.sus();
     this.ui.verse(null);
     this.ui.canSkip(false);
     await this.wait(0.5);
+  }
+  /** Bir dizeyi sahibinin sesiyle okur; kaydı yoksa susar, ezgi tek başına sürer. */
+  dize(id: PersonId, t: T) {
+    const s = tx(t);
+    return this.au.sozSure(id, s) ? this.au.soyle(id, VOICE[id], s, { rev: 0.3, kis: 0.38 }) : 0;
   }
   async card(i: string, name: T, sub: T) {
     void i;

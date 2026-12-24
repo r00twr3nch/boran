@@ -11,6 +11,7 @@ export interface Settings {
   volume: number;
   music: number;
   sfx: number;
+  voices: number;
   shake: boolean;
   rumble: boolean;
   lang: Lang | null;
@@ -37,7 +38,7 @@ export interface SaveData {
 }
 const KEY = 'boran.kayit';
 const UCUS = 2;
-export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], places: [], ucus: UCUS, best: {}, iz: {}, posta: bosPosta(), settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, shake: true, rumble: true, lang: null } });
+export const fresh = (): SaveData => ({ v: 1, reached: 0, chapter: 0, done: false, towers: [], places: [], ucus: UCUS, best: {}, iz: {}, posta: bosPosta(), settings: { tier: 'auto', sens: 1, invertY: false, volume: 0.9, music: 0.85, sfx: 1, voices: 1, shake: true, rumble: true, lang: null } });
 
 const num = (v: unknown, a: number, b: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
 /** Bozuk ya da eski kayıt oyunu kilitlememeli: her alan ayrı ayrı doğrulanır. */
@@ -68,6 +69,7 @@ export function parseSave(raw: string | null, chapters = 7): SaveData {
   t.volume = num(s.volume, 0, 1, 0.9);
   t.music = num(s.music, 0, 1, 0.85);
   t.sfx = num(s.sfx, 0, 1, 1);
+  t.voices = num(s.voices, 0, 1, 1);
   t.invertY = s.invertY === true;
   t.shake = s.shake !== false;
   t.rumble = s.rumble !== false;

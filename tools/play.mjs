@@ -5,6 +5,7 @@ import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright')); }
+// yalniz=konusma: yalnız ses bölümü
 const o = Object.fromEntries(process.argv.slice(2).map((x) => x.split(/=(.*)/s)));
 const url = o.url ?? 'http://localhost:5173/';
 fs.mkdirSync('.shots', { recursive: true });
@@ -345,8 +346,35 @@ async function kol() {
   check('Start oyuna döndürür', !(await S(p)).paused);
   check('sayfa hatası yok (kol)', !p.err.length, p.err.join(' / '));
 }
+/** Konuşmalar: söz çalar, molada bekler, kaldığı yerden sürer, geçilince susar. */
+async function konusma() {
+  const p = await open({ viewport: { width: 640, height: 360 } });
+  const A = (f) => p.evaluate(f);
+  await p.mouse.click(4, 4);
+  await p.waitForFunction(() => B.a.audio.ready, null, { timeout: 30000 });
+  await p.waitForFunction(() => B.a.audio.sozler.size >= 190, null, { timeout: 60000 });
+  check('190 sözün hepsi indi', true);
+  const soz = 'Elli yıl önce böyle bir güz gecesi boran kopmuş. Kelekçiler Dicle’de yolunu yitirmiş.';
+  await A(() => { window.olc = []; setInterval(() => { const a = B.a.audio.agiz; olc.push(a); }, 40); });
+  const sure = await p.evaluate((s) => B.a.audio.soyle('zelal', 'zelal', s), soz);
+  await p.waitForTimeout(1500);
+  const v = (await A(() => olc.filter((x) => x !== null)));
+  check('Zelal kendi sesiyle konuşur', sure > 4 && Math.max(...v) > 0.15 && Math.min(...v) < Math.max(...v) / 2, `${sure} sn, ağız ${Math.min(...v).toFixed(2)}–${Math.max(...v).toFixed(2)}`);
+  await A(() => { B.g.paused = true; });
+  await p.waitForFunction(() => B.a.audio.agiz === null, null, { timeout: 5000 });
+  const off = await A(() => B.a.audio.soz?.off);
+  await p.waitForTimeout(500);
+  await A(() => { B.g.paused = false; });
+  await p.waitForFunction(() => B.a.audio.agiz !== null, null, { timeout: 5000 });
+  check('molada susar, kaldığı yerden sürer', off > 1, `${off?.toFixed(2)}. saniye`);
+  await A(() => B.a.audio.sus());
+  check('geçilince susar', (await A(() => B.a.audio.agiz)) === null);
+  check('kaydı olmayan söz çalgıyla söylenir', (await A(() => B.a.audio.soyle('zelal', 'zelal', 'böyle bir kayıt yok'))) > 0.3 && (await A(() => B.a.audio.agiz)) === null);
+  check('sayfa hatası yok (konuşma)', !p.err.length, p.err.join(' / '));
+}
 const dene = (ad, f) => f().catch((e) => { bad++; console.log(`  HATA ${ad}:`, e.message.slice(0, 500)); });
-await Promise.all([dene('masaüstü', desktop), dene('telefon', phone).then(() => dene('kol', kol))]);
+if (o.yalniz === 'konusma') await dene('konuşma', konusma);
+else await Promise.all([dene('masaüstü', desktop), dene('telefon', phone).then(() => dene('kol', kol)).then(() => dene('konuşma', konusma))]);
 await b.close();
 console.log(bad ? `${bad} sorun` : 'hepsi geçti');
 process.exit(bad ? 1 : 0);

@@ -43,6 +43,7 @@ export class Story implements System {
     ui.prompt(null);
     ui.canSkip(false);
     this.au.setDuck(1);
+    this.au.sus();
     this.st.home();
     return (this.ctx = new Ctx(g, this.st, ui, this.au, index));
   }
