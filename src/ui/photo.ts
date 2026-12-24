@@ -82,6 +82,7 @@ export class PhotoMode {
     if (this.active) return;
     this.active = true;
     const { g } = this;
+    g.input.steer = false;
     const c = g.cam;
     g.keepMood();
     // olduğu yerden başla: kuş merkezde; sahnede ise odaktaki kişi
@@ -105,6 +106,7 @@ export class PhotoMode {
     if (!this.active) return;
     this.shut();
     this.active = false;
+    this.g.input.steer = true;
     this.ptr.clear();
     this.g.restoreMood();
     this.g.pipe.cut();

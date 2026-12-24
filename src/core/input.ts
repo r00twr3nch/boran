@@ -19,7 +19,11 @@ export class Input {
   locked = false;
   /** Fare kilidi verilmeyen çerçevelerde imlecin ekrandaki yeri çubuk yerine geçer. */
   free = false;
+  /** İmleç uçuruyor mu? Fotoğraf modunda düğmelere gider, kamerayı döndürmez. */
+  steer = true;
   private everLocked = false;
+  /** Oyun kilidi istiyor. Esc'ten sonra tarayıcı bir süre vermez; ilk tuşta yeniden denenir. */
+  private want = false;
   private lastTouch = -1e9;
   private cursor = { x: 0, y: 0 };
 
@@ -34,6 +38,8 @@ export class Input {
   private touchDive = false;
   onDevice: (d: Input['device']) => void = () => {};
   onUnlock: () => void = () => {};
+  /** Elde tutulan oyun kolu koptu */
+  onLost: () => void = () => {};
 
   constructor(private el: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -45,9 +51,15 @@ export class Input {
       this.keys.add(e.code);
       this.pressed.add(e.code);
       this.setDevice('keyboard');
+      if (this.want && !this.locked && !this.free && e.code !== 'Escape') this.lock();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    // pili biten ya da çekilen kol kuşu başıboş bırakmasın
+    addEventListener('gamepaddisconnected', () => {
+      this.padPrev = [];
+      if (this.device === 'gamepad') this.onLost();
+    });
     // Aygıtı ilk dokunuş belirler: o dokunuş çoğu zaman tuvale değil bir menü düğmesine gelir
     addEventListener(
       'pointerdown',
@@ -108,6 +120,7 @@ export class Input {
 
   lock() {
     if (this.device === 'touch') return;
+    this.want = true;
     try {
       const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined;
       p?.catch?.(() => this.refused());
@@ -116,6 +129,7 @@ export class Input {
     }
   }
   unlock() {
+    this.want = false;
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -214,7 +228,7 @@ export class Input {
     if (this.held('KeyD', 'ArrowRight')) turn += 1;
     if (this.held('KeyW', 'ArrowUp')) pitch += 1; // yukarı bas, yukarı uç; uçak düzeni ayarlardan
     if (this.held('KeyS', 'ArrowDown')) pitch -= 1;
-    if (this.free && this.device === 'keyboard') {
+    if (this.free && this.steer && this.device === 'keyboard') {
       const bend = (v: number) => {
         const a = clamp((Math.abs(v) - 0.08) / 0.72, 0, 1);
         return Math.sign(v) * a * (0.45 + 0.55 * a);

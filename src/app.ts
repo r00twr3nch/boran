@@ -206,9 +206,12 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     ui.update(dt);
     audio.update(g, dt);
   };
+  // fare kilidi Esc ile bırakıldı ya da oyun kolu koptu: molaya geç
   g.input.onUnlock = () => {
-    // fare kilidi Esc ile bırakıldı: molaya geç
     if (!ui.menuOpen && !g.paused && g.control) setPause(true);
+  };
+  g.input.onLost = () => {
+    if (!ui.menuOpen && !g.paused) setPause(true);
   };
   canvas.addEventListener('click', () => {
     if (!ui.menuOpen && !g.paused && !g.input.locked && g.input.device === 'keyboard') g.input.lock();
