@@ -85,11 +85,11 @@ export class Clouds {
     this.hist = [hdrTarget(4, 4), hdrTarget(4, 4)];
     this.march = new Pass(
       `${GLSL_COMMON}
-       uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec2 uDrift; ${CLOUD_SHAPE} uniform float uFrame; uniform vec3 uFlashPos;
+       uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec2 uDrift; ${CLOUD_SHAPE} uniform float uFrame; uniform vec2 uPx; uniform vec3 uFlashPos;
        float hg(float m,float g){ float g2=g*g; return (1.0-g2)/(12.566*pow(1.0+g2-2.0*g*m,1.5)); }
        vec3 light(vec3 p,float d,float lod,float mu,float ph,float phM,vec3 ambT,vec3 ambB){
          float od=0.0; float sl=26.0; vec3 q=p; for(int j=0;j<LSTEPS;j++){ q+=uSunDir*sl; od+=shapeD(q,lod+1.0,false)*sl; sl*=1.75; }
-             od*=0.034; float h=clamp((p.y-uC.z)/(uC.w-uC.z),0.0,1.0);
+             od*=mix(0.105,0.034,uC2.y); float h=clamp((p.y-uC.z)/(uC.w-uC.z),0.0,1.0);
              float beer=max(exp(-od),0.5*exp(-od*0.22)); float sct=(ph*exp(-od)+phM*0.5*exp(-od*0.22))*0.62; float powder=mix(1.0,1.0-exp(-od*1.6-d*2.2),0.55*(0.5-0.5*mu));
              vec3 L=uSunColor*sct*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
              if(uC2.y>0.01){ // fırtına bulutu: kabaran karın, koyu yarıklar, ay ışığıyla kenarlar
@@ -99,15 +99,17 @@ export class Clouds {
          return L; }
        void main(){
          vec4 a=uInvVP*vec4(vUv*2.0-1.0,1.0,1.0); vec3 rd=normalize(a.xyz/a.w-uCam);
-         float dz=texture(tDepth,vUv).r; vec4 w=uInvVP*vec4(vUv*2.0-1.0,dz*2.0-1.0,1.0); float sceneD=dz>=1.0?1e9:length(w.xyz/w.w-uCam); if(sceneD<NEARD) sceneD=1e9;
+         float dz=texture(tDepth,vUv).r; for(int i=0;i<4;i++) dz=max(dz,texture(tDepth,vUv+(vec2(i&1,i>>1)*2.0-1.0)*uPx).r); // en uzak komşu: uzak kuşlar ve çatı kenarları bulutta delik açmaz
+         vec4 w=uInvVP*vec4(vUv*2.0-1.0,dz*2.0-1.0,1.0); float sceneD=dz>=1.0?1e9:length(w.xyz/w.w-uCam); if(sceneD<NEARD) sceneD=1e9;
          float t0=(uC.z-uCam.y)/rd.y, t1=(uC.w-uCam.y)/rd.y; if(t0>t1){ float t=t0;t0=t1;t1=t; }
          if(abs(rd.y)<1e-4){ t0=(uCam.y>uC.z&&uCam.y<uC.w)?0.0:1e9; t1=1e9; }
          t0=max(t0,0.0); t1=min(min(t1,sceneD),t0+5200.0);
          if(t1<=t0||t0>11000.0||rd.y<-0.9&&false){ outColor=vec4(0,0,0,1); return; }
-         float mu=dot(rd,uSunDir); float ph=mix(hg(mu,0.72),hg(mu,-0.22),0.38)*1.15+0.032; float phM=mix(hg(mu,0.30),hg(mu,-0.15),0.5)*1.25+0.03; // tek saçılım sivri, çoklu saçılım yayvan: güneşin önünde kenar parlar, gövde gölgede kalır
-         vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0);
+         float mu=dot(rd,uSunDir); float ph=mix(hg(mu,0.72),hg(mu,-0.22),0.38)*mix(1.15,0.80,smoothstep(0.55,0.9,mu))+0.032; float phM=(mix(hg(mu,0.30),hg(mu,-0.15),0.5)*1.25+0.03)*mix(1.0,0.36,smoothstep(0.35,0.97,mu)); // tek saçılım sivri, çoklu saçılım yayvan: güneşin önünde kenar parlar, gövde gölgede kalır
+         vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=mix(skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0),skyRadiance(normalize(vec3(-rd.x,0.12,-rd.z)),4.0),0.65); // bize bakan yüzü daha çok arkamızdaki gök aydınlatır
          float over=uC2.z*smoothstep(-60.0,20.0,uCam.y-uC.w); // bulut denizinin üstünde: ay ışığı belirgin, gölge derin
-         vec3 ambT=mix(up,hor,0.35)*mix(1.25,0.62,over), ambB=mix(hor,up,0.4)*0.55*(1.0-uC2.x*0.72)*mix(1.0,0.5,over); ph*=1.0+1.1*over; phM*=1.0+1.3*over;
+         vec3 ambT=mix(up,hor,0.35)*mix(1.25,0.62,over), ambB=(mix(hor,up,0.4)*0.55+uSunColor*max(uSunDir.y,0.0)*vec3(0.046,0.037,0.027))*(1.0-uC2.x*0.72)*mix(1.0,0.5,over); // karnına yerden ılık ışık yansır
+         ph*=1.0+1.1*over; phM*=1.0+1.3*over;
          float jit=ign(gl_FragCoord.xy+5.588238*uFrame); float T=1.0; vec3 S=vec3(0.0); float tm=0.0,wm=0.0;
          // boşlukta uzun, bulutta kısa adım: ufuktaki küme de yakındaki kadar pürüzsüz çıkar
          float fm=uCam.y>uC.z-20.0?5.0:mix(14.0,36.0,uC2.z), fs=max(fm,t0*0.011), tt=t0+fs*3.0*jit; bool fine=false; int gap=0;
@@ -126,7 +128,7 @@ export class Clouds {
        }`,
       {
         ...U, tVol: { value: bakeCloudNoise(r) }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uC: { value: new THREE.Vector4() },
-        uC2: { value: new THREE.Vector4() }, uDrift: { value: this.drift }, uFrame: { value: 0 }, uFlashPos: { value: new THREE.Vector3(0, 500, 0) },
+        uC2: { value: new THREE.Vector4() }, uDrift: { value: this.drift }, uFrame: { value: 0 }, uPx: { value: new THREE.Vector2() }, uFlashPos: { value: new THREE.Vector3(0, 500, 0) },
       },
       { STEPS: level > 1 ? 110 : 80, LSTEPS: level > 1 ? 5 : 4, NEARD: CLOUD_NEAR.toFixed(1) },
     );
@@ -171,6 +173,7 @@ export class Clouds {
     u.uC.value.set(m.cloudCover, m.cloudDensity, m.cloudBase, m.cloudTop);
     u.uC2.value.set(m.cloudDark, m.storm * m.night, smooth(0.6, 0.78, m.cloudCover), 0);
     u.uFrame.value = this.frame;
+    u.uPx.value.set(1 / this.cur.width, 1 / this.cur.height);
     this.march.render(this.r, this.cur);
     const next = 1 - this.flip;
     const a = this.accum.u;
