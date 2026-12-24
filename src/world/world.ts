@@ -67,6 +67,7 @@ export class World {
     for (const b of new CityWalls(this.terrain, this.col, IC_SUR).builders) this.addSolid(b);
     this.marks = new Landmarks(this.terrain, this.col, this.city);
     for (const b of this.marks.builders) this.addSolid(b);
+    for (const c of this.marks.cells) this.addCell(c.b, c.x, c.z, c.half);
     for (const m of sofralar(this.marks.sofra)) {
       m.layers.enable(LAYER.YER);
       this.root.add(m);
@@ -121,7 +122,7 @@ export class World {
     return m;
   }
   /** Sur dışındaki yapılar: uzakta aynı örgünün yalnız ana gövdesi çizilir. */
-  private addCell(b: MeshBuilder, x: number, z: number) {
+  private addCell(b: MeshBuilder, x: number, z: number, half = 190) {
     if (!b.tris) return;
     const core = b.ni;
     const H = new THREE.Mesh(release(b.geometry()), this.stone);
@@ -134,7 +135,7 @@ export class World {
     for (const l of [LAYER.SHADOW_MID, LAYER.SHADOW_FAR, LAYER.REFLECT]) C.layers.enable(l);
     this.casters.push(C);
     this.root.add(H, C);
-    this.lods.push({ hi: H, lo: C, x, z, half: 190 });
+    this.lods.push({ hi: H, lo: C, x, z, half });
   }
   private addChunk(hi: MeshBuilder, lo: MeshBuilder, x: number, z: number) {
     if (!hi.tris || !lo.tris) return;

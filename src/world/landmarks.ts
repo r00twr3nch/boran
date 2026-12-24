@@ -8,6 +8,8 @@ import { dizi, fener, kilim, kumes, laundry, minder, taht } from './dam';
 import type { Collision } from './collision';
 import { PLACES, WATER_Y } from './layout';
 import { gulKasnak } from './esya';
+import { Ickale } from './ickale';
+import type { Kisi } from './kirsal';
 import type { Terrain } from './terrain';
 
 export interface Eye { p: THREE.Vector3; w: number; h: number; dir: THREE.Vector3 }
@@ -15,6 +17,10 @@ export interface Eye { p: THREE.Vector3; w: number; h: number; dir: THREE.Vector
 /** Anıt yapılar. Her biri kendi MeshBuilder'ında: kare elemesi ve çarpışma yerel tutulur. */
 export class Landmarks {
   builders: MeshBuilder[] = [];
+  /** Uzakta yalnız ana gövdesi çizilen, ince işli parçalar */
+  cells: { b: MeshBuilder; x: number; z: number; half: number }[] = [];
+  /** Kazıda çalışanlar */
+  readonly kisiler: Kisi[];
   trees: TreeSpot[] = [];
   lamps: { x: number; y: number; z: number }[] = [];
   /** On Gözlü Köprü'nün gözleri (batıdan doğuya) */
@@ -31,7 +37,7 @@ export class Landmarks {
   private rng = new Rng(1183);
   private susler = new Rng(74);
 
-  constructor(private t: Terrain, private col: Collision, private city: City) {
+  constructor(readonly t: Terrain, readonly col: Collision, readonly city: City) {
     this.uluCami();
     this.han();
     this.dortAyakli();
@@ -41,14 +47,14 @@ export class Landmarks {
     this.mosque(PLACES.safa.x, PLACES.safa.z, 0.05, { r: 5.6, ablak: false, minaret: 28, porch: 3, fancy: true });
     this.mosque(PLACES.fatih.x, PLACES.fatih.z, 0.08, { r: 7.4, ablak: true, minaret: 25, porch: 5 });
     this.meryem();
-    this.ickale();
+    this.kisiler = new Ickale(this).kisiler;
     this.bridge();
     this.boranhaneler();
     this.kirklar();
     this.homeRoof();
   }
 
-  private mb(x: number, z: number, yaw = 0, y?: number) {
+  mb(x: number, z: number, yaw = 0, y?: number) {
     const b = new MeshBuilder();
     this.builders.push(b);
     const g = y ?? this.t.height(x, z);
@@ -60,7 +66,7 @@ export class Landmarks {
     this.col.box(p.x, p.y, p.z, sx, sy, sz, b.yaw + extraYaw);
   }
   /** Meydan döşemesi: araziden biraz yüksek taş zemin, çevresinde bordür. Üstünde yürünür, konulur. */
-  private meydan(b: MeshBuilder, x0: number, x1: number, z0: number, z1: number, y: number, tint: RGB, ao = 1) {
+  meydan(b: MeshBuilder, x0: number, x1: number, z0: number, z1: number, y: number, tint: RGB, ao = 1) {
     b.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], TEX.KALDIRIM, { tint, ao });
     const w = 0.3;
     const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
@@ -72,7 +78,7 @@ export class Landmarks {
     const p = b.world(cx, y, cz);
     this.t.doseme(p.x, p.z, (x1 - x0) / 2 + w, (z1 - z0) / 2 + w, b.yaw, p.y);
   }
-  private craster(b: MeshBuilder, x0: number, z0: number, x1: number, z1: number, y: number) {
+  craster(b: MeshBuilder, x0: number, z0: number, x1: number, z1: number, y: number) {
     const q = ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as P2[]).map(([x, z]) => {
       const p = b.world(x, 0, z);
       return [p.x, p.z] as P2;
@@ -80,7 +86,7 @@ export class Landmarks {
     this.col.raster(q, b.world(0, y, 0).y);
   }
   /** Eğimli yüzeyin çarpışması: f yerel (x, z) noktasındaki yerel yükseklik */
-  private cyuzey(b: MeshBuilder, x0: number, z0: number, x1: number, z1: number, f: (x: number, z: number) => number) {
+  cyuzey(b: MeshBuilder, x0: number, z0: number, x1: number, z1: number, f: (x: number, z: number) => number) {
     const o = b.world(0, 0, 0);
     const u = b.world(1, 0, 0).sub(o);
     const v = b.world(0, 0, 1).sub(o);
@@ -94,7 +100,7 @@ export class Landmarks {
       return x < x0 || x > x1 || z < z0 || z > z1 ? -1e3 : o.y + f(x, z);
     });
   }
-  private win(b: MeshBuilder, x: number, y: number, z: number, w: number, h: number, ry = 0, arch = true) {
+  win(b: MeshBuilder, x: number, y: number, z: number, w: number, h: number, ry = 0, arch = true) {
     b.push(x, y, z, ry);
     if (arch) b.arch({ w: w + 0.7, h: h + 0.7, ow: w, spring: h * 0.62, depth: 0.22, layer: TEX.KALKER, fill: CAM, vous: 0.24, seg: 6 });
     else {
@@ -550,80 +556,6 @@ export class Landmarks {
   }
 
   /** İçkale: höyük üstünde Artuklu Sarayı kalıntısı, Saint George, burçlu iç avlu. */
-  private ickale() {
-    const { x, z } = PLACES.ickale;
-    const { b } = this.mb(x, z);
-    // höyük
-    const hoyuk: P2[] = [[42, -1], [38, 1.6], [30, 5], [20, 7.2], [0.1, 7.8]];
-    b.lathe(8, -8, hoyuk, 40, TEX.TOPRAK, { tint: [1.05, 0.98, 0.84] });
-    this.cyuzey(b, -34, -50, 50, 34, (x, z) => {
-      const r = Math.hypot(x - 8, z + 8);
-      const i = hoyuk.findIndex((q, k) => k > 0 && r >= q[0]);
-      if (r > 42 || i < 0) return r > 42 ? -1e3 : 7.8;
-      const [[r0, y0], [r1, y1]] = [hoyuk[i - 1], hoyuk[i]];
-      return y0 + ((y1 - y0) * (r0 - r)) / (r0 - r1);
-    });
-    // saray kalıntısı: dört eyvanlı plan, yarım duvarlar
-    const r = this.rng;
-    b.push(8, 7, -8, 0.4);
-    for (let f = 0; f < 4; f++) {
-      b.push(0, 0, 0, (f * Math.PI) / 2);
-      b.push(0, 0, 9);
-      b.arch({ w: 9, h: 6.4 - f * 0.9, ow: 5, spring: 2.6, depth: 1.2, layer: f % 2 ? ABLAK : TEX.BAZALT, back: true, vous: 0.5 });
-      b.pop();
-      for (const s of [-1, 1]) {
-        const h = 1.5 + r.next() * 3;
-        b.box(s * 8, -0.6, 9, 7, h + 0.6, 1.2, TEX.BAZALT);
-        this.cbox(b, s * 8, 0, 9, 7, h, 1.2);
-        this.cbox(b, s * 3.4, 0, 8.4, 2, 6, 1.2);
-      }
-      b.pop();
-    }
-    b.lathe(0, 0, [[2.6, 0.1], [2.6, 0.5], [2.2, 0.5], [2.2, 0.2]], 8, TEX.KALKER, { flat: true });
-    b.disc(0, 0.35, 0, 2.3, 8, SU, { glow: 0.35 });
-    b.pop();
-    // Saint George (kubbeli)
-    b.push(52, 0, 30, -0.35);
-    b.box(0, 0, 0, 24, 8.4, 14, TEX.BAZALT, {}, 'nsew', 0.6);
-    b.box(0, 8.4, 0, 24.6, 0.45, 14.6, TEX.KALKER, {}, 'tbnsew');
-    for (const s of [-1, 1]) {
-      b.lathe(s * 6, 0, [[5, 8.8], [4.9, 11], [5.2, 11.1]], 12, TEX.BAZALT, { flat: true });
-      b.dome(s * 6, 11.1, 0, 5, 3.6, 24, TEX.KURSUN);
-      const d = b.world(s * 6, 10.2, 0);
-      this.col.sphere(d.x, d.y, d.z, 5);
-    }
-    for (let i = 0; i < 4; i++) this.win(b, -8.4 + i * 5.6, 2, 7.06, 1.5, 3.4);
-    this.craster(b, -12, -7, 12, 7, 8.9);
-    b.pop();
-    // Hz. Süleyman Camii: kare minareli
-    b.push(-46, 0, 34, 0.1);
-    b.box(0, 0, 0, 26, 7.2, 12, TEX.BAZALT, {}, 'nsew', 0.6);
-    b.box(0, 7.2, 0, 26.6, 0.45, 12.6, TEX.KALKER, {}, 'tbnsew');
-    b.box(0, 7.65, 0, 25, 0.1, 11, TEX.DAM, {}, 't');
-    this.craster(b, -13, -6, 13, 6, 7.6);
-    for (let i = 0; i < 5; i++) this.win(b, -10 + i * 5, 1.8, 6.06, 1.5, 3);
-    b.box(-10.6, 0, -8.4, 5, 24, 5, ABLAK, {}, 'nsew', 0.6);
-    b.box(-10.6, 24, -8.4, 5.8, 0.5, 5.8, TEX.KALKER, {}, 'tbnsew');
-    b.lathe(-10.6, -8.4, [[2, 24.5], [2, 27.4], [2.3, 27.5]], 12, TEX.KALKER);
-    b.lathe(-10.6, -8.4, [[2.4, 27.5], [0.05, 32]], 12, TEX.KURSUN);
-    for (let f = 0; f < 4; f++) {
-      b.push(-10.6, 17, -8.4, (f * Math.PI) / 2);
-      this.win(b, 0, 0, 2.55, 1.3, 3);
-      b.pop();
-    }
-    this.craster(b, -13.1, -10.9, -8.1, -5.9, 28);
-    b.pop();
-    b.pop();
-    // İçkale parkı
-    for (let i = 0; i < 26; i++) {
-      const a = r.range(0, 6.28);
-      const R = r.range(46, 72);
-      const tx = x + 4 + Math.cos(a) * R;
-      const tz = z + Math.sin(a) * R * 0.92;
-      if (Math.hypot(tx - x - 52, tz - z - 30) < 17 || Math.hypot(tx - x + 46, tz - z - 32) < 20 || this.city.lotAt(tx, tz) || this.col.roofAt(tx, tz) > 0) continue;
-      this.trees.push({ x: tx, y: this.t.height(tx, tz), z: tz, s: r.range(0.8, 1.3), kind: r.chance(0.3) ? 'kavak' : 'dut' });
-    }
-  }
 
   /** On Gözlü Köprü (1065): farklı açıklıkta on kemer, mahmuzlar, kitabe. */
   private bridge() {

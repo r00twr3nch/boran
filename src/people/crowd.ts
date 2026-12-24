@@ -5,7 +5,7 @@ import { ellipsoid, limb, sdfMesh, smax, smin, type Sdf } from '../render/sdf';
 import { LAYER, U } from '../render/shared';
 import { type Tube, attach } from '../render/tube';
 import type { World } from '../world/world';
-import { cityDist } from '../world/layout';
+import { cityDist, hoyuk } from '../world/layout';
 import { ARD } from '../life/cift';
 import { KAFILE, ciftYeri, kafileYeri } from '../life/yol';
 import type { Ucurtma } from '../life/ucurtma';
@@ -169,9 +169,9 @@ export class Crowd {
       ek(k.x, k.z, 0, i % 3 === 1, k.boy, Role.ucurtma, i);
       Object.assign(this.walkers[this.walkers.length - 1], { y: k.y, stop: 1e9 });
     });
-    for (const k of world.kirsal.bahcivan) {
+    for (const k of [...world.kirsal.bahcivan, ...world.marks.kisiler]) {
       ek(k.x, k.z, k.yaw, k.woman, k.s ?? 1, Role.sabit);
-      this.walkers[this.walkers.length - 1].is = true;
+      this.walkers[this.walkers.length - 1].is = !!k.is;
     }
     const tubes = [yuz(false), yuz(true), [{ p: [[0.46, 0.01, 0.29], [0.435, 1.0, 0.25], [0.41, 1.74, 0.21], [0.4, 1.8, 0.25], [0.4, 1.78, 0.29]], r: [0.017, 0.018, 0.02, 0.018, 0.014], c: [6, 0, 1, 0] }]];
     for (const k of [0, 1, 2]) {
@@ -203,6 +203,8 @@ export class Crowd {
     }
   }
   private free(x: number, z: number) {
+    // höyükte yalnız kazıcılar vardır
+    if (hoyuk(x, z) > 0.3) return false;
     const w = this.world;
     const y = w.terrain.floor(x, z);
     return w.col.roofAt(x, z) < y + 0.6 && !w.col.solid(x, y + 0.9, z, 0.35);
