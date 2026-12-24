@@ -19,7 +19,7 @@ await p.evaluate((c) => window.B.play(c), ch);
 await p.evaluate((t) => window.B.run(t), first);
 let t = first;
 for (let i = 0; t < end; i++) {
-  const s = await p.evaluate(() => { const g = window.B.g; for (let i = 0; i < 2; i++) { g.simulate(1 / 60); window.B.a.ui.update(1 / 60); g.render(); } return window.B.state(); });
+  const s = await p.evaluate(() => { const g = window.B.g; for (let i = 0; i < 2; i++) { g.simulate(1 / 60); window.B.a.ui.update(1 / 60); g.render(i ? 1 / 60 : 1.2); /* aradaki sürede göz ışığa alışmış olsun */ } return window.B.state(); });
   if (s.ch !== ch || s.mode !== 'story') break;
   await p.screenshot({ path: `.shots/k${ch}_${String(i).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 86, timeout: 60000 });
   await p.evaluate((d) => window.B.run(d), step);
