@@ -360,6 +360,7 @@ export class Person {
       const lid: Sdf = (x, y, z) => smax(smax(ellipsoid(x, y, z, 0, 0, 0, 0.0152, 0.0142, 0.0142), 0.0042 - 0.0035 * old * (1 - Math.abs(x) * 20) - y, 0.0015), -(Math.hypot(x, y, z) - 0.0127), 0.0008);
       const lm = part(lid, [-0.017, -0.016, -0.016], [0.017, 0.017, 0.017], 0.0021, [L.skin[0] * 0.82, L.skin[1] * 0.74, L.skin[2] * 0.72], 4);
       lm.position.copy(e.position);
+      lm.layers.disable(LAYER.SHADOW_NEAR);
       this.neck.add(lm);
     }
     this.hair(cs);
@@ -512,9 +513,11 @@ export class Person {
       m.geometry = g[Math.min(k, 2)];
       if (k < 3) m.layers.enable(LAYER.MAIN);
       else m.layers.disable(LAYER.MAIN);
-      if (k < 2) m.layers.enable(LAYER.SHADOW_NEAR);
+      // göz kapağı gölge düşürmez: listede olmayan parça gölge geçişine girerse kart çizimi reddeder
+      const golge = this.casters.includes(m);
+      if (golge && k < 2) m.layers.enable(LAYER.SHADOW_NEAR);
       else m.layers.disable(LAYER.SHADOW_NEAR);
-      if (k === 1 || k === 2) m.layers.enable(LAYER.SHADOW_MID);
+      if (golge && (k === 1 || k === 2)) m.layers.enable(LAYER.SHADOW_MID);
       else m.layers.disable(LAYER.SHADOW_MID);
     }
   }

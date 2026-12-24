@@ -16,7 +16,7 @@ async function open(ctx) {
   const c = await b.newContext(ctx);
   const p = await c.newPage();
   p.err = [];
-  p.on('console', (m) => m.type() === 'error' && p.err.push(m.text().slice(0, 400)));
+  p.on('console', (m) => (m.type() === 'error' || m.text().includes('GL_INVALID')) && p.err.push(m.text().slice(0, 400)));
   p.on('pageerror', (e) => p.err.push(e.message));
   await p.goto(`${url}?dev=1&q=low&tex=64`);
   await p.waitForFunction('window.B', null, { timeout: 90000 });

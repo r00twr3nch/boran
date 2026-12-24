@@ -1,6 +1,7 @@
 // Hikâyeyi otomatik pilotla oynar. node tools/e2e.mjs [bölüm,bölüm...] [ust=sn]
 // 7: Güvercin Postası (saksağan mektubu kapar), 8: aynısı, saksağandan sıyrılarak.
-// Her bölüm ayrı sayfada; kol=2 aynı anda kaç bölüm. Oynarken yeni gölgelendirici derlenirse (kare takılır) hata sayılır.
+// Her bölüm ayrı sayfada; kol=2 aynı anda kaç bölüm. Oynarken yeni gölgelendirici derlenirse (kare takılır)
+// ya da ekran kartı bir çizimi reddederse hata sayılır.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let chromium;
@@ -14,7 +15,7 @@ let bad = 0;
 const one = async (ch) => {
   const p = await b.newPage({ viewport: { width: 320, height: 180 } });
   const err = [];
-  p.on('console', (m) => m.type() === 'error' && err.push(m.text().slice(0, 500)));
+  p.on('console', (m) => (m.type() === 'error' || m.text().includes('GL_INVALID')) && err.push(m.text().slice(0, 500)));
   p.on('pageerror', (e) => err.push(e.stack?.slice(0, 600) ?? e.message));
   try {
     await p.goto(`${url}?dev=1&q=low&tex=64`);
