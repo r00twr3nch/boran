@@ -243,11 +243,11 @@ export function freeFlight(c: Ctx, save: Save) {
         best = i;
       }
     }
-    // mektup taşınırken işaret alıcıyı gösterir, burçlar ancak yakındaysa
+    // mektup taşınırken işaret alıcıyı gösterir, burçlar ancak yakındaysa; saksağanın peşinde yalnız o vardır
     const h = post.hedef;
     ui.durak = h?.p ?? null;
     ui.markers = h ? [h] : [];
-    if (best >= 0 && bd < (h ? 180 : 420)) ui.markers.push({ p: spot[best].p });
+    if (best >= 0 && !post.saksagan && bd < (h ? 180 : 420)) ui.markers.push({ p: spot[best].p });
     if (!post.saksagan) for (const r of runs) if (r.pts[0].distanceTo(f.pos) < (h ? 150 : 260)) ui.markers.push({ p: r.pts[0], label: r.race.name });
     g.thread.target = h?.p ?? null;
     c.goal = h?.p ?? (best >= 0 ? spot[best].p : null);
