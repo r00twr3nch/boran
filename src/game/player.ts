@@ -4,7 +4,15 @@ import { Bird } from '../bird/bird';
 import { FLIGHT, Flight, type Air, type FlightEvent, type Stick } from '../bird/flight';
 import { Trail } from '../fx/ribbon';
 import type { Particles } from '../fx/particles';
+import type { Ortu, OrtuTur } from '../world/ortu';
 import type { Water } from '../world/water';
+
+/** Kopup uçuşan yaprakların rengi */
+const YAPRAK: Record<OrtuTur, [number, number, number][]> = {
+  misir: [[0.4, 0.29, 0.13], [0.3, 0.21, 0.09]],
+  kamis: [[0.34, 0.28, 0.13], [0.2, 0.21, 0.08]],
+  yaprak: [[0.17, 0.27, 0.07], [0.24, 0.33, 0.08], [0.6, 0.42, 0.09]],
+};
 
 /** Oyuncunun kuşu: uçuş modeli, görsel poz, konma/kalkma ve iz efektleri. */
 export class Player {
@@ -28,7 +36,10 @@ export class Player {
   private time = 0;
   onEvent: (e: FlightEvent) => void = () => {};
 
-  constructor(private air: Air, private fx: Particles, private water: Water | null) {
+  /** Yaprağa sürtünmenin şiddeti (0..1): hışırtı sesi buna uyar */
+  hisir = 0;
+
+  constructor(private air: Air, private fx: Particles, private water: Water | null, private ortu: Ortu | null = null) {
     this.flight = new Flight(air);
   }
   get pos() {
@@ -158,6 +169,7 @@ export class Player {
       this.effects(e);
       this.onEvent(e);
     }
+    this.surtun(dt);
     if (this.water && !perched) {
       const h = f.pos.y - this.air.waterY;
       if (h < 2.2 && h > 0 && f.speed > 11 && f.nearWater) {
@@ -175,6 +187,21 @@ export class Player {
     }
   }
   private rip = 0;
+  private kop = 0;
+  /** Mısırın, kamışın, ağaç tacının içinden geçiş */
+  private surtun(dt: number) {
+    const f = this.flight;
+    const o = f.perched || f.speed < 4 ? null : this.ortu?.icinde(f.pos.x, f.pos.y, f.pos.z);
+    const k = o ? o.k * smooth(4, 15, f.speed) : 0;
+    if (k > 0.25 && this.hisir < 0.08) this.onEvent({ t: 'yaprak', v: k });
+    this.hisir = k > this.hisir ? damp(this.hisir, k, 22, dt) : damp(this.hisir, k, 7, dt);
+    if (!o || k < 0.1) return;
+    this.kop -= dt * f.speed * k;
+    if (this.kop > 0) return;
+    this.kop = 0.75;
+    const c = YAPRAK[o.tur];
+    this.fx.emit({ kind: o.tur === 'yaprak' ? 'leaf' : 'cop', p: f.pos, n: o.tur === 'yaprak' ? 2 : 3, spread: 0.3, vel: 1.5, v: new THREE.Vector3(f.vel.x * 0.3, f.vel.y * 0.3 + 0.9, f.vel.z * 0.3), life: 2.1, size: o.tur === 'yaprak' ? 0.055 : 0.12, gravity: 1.5, drag: 2.1, color: c[Math.floor(Math.random() * c.length)] });
+  }
 
   private effects(e: FlightEvent) {
     const f = this.flight;

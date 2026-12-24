@@ -112,6 +112,10 @@ const SFX = {
   kuslar: () => { const o = buf(12.6), R = rng(29); for (let k = 0; k < 46; k++) { const t0 = R() * 11.8, f = 2600 + R() * 2800, m = 1 + Math.floor(R() * 5); for (let j = 0; j < m; j++) { const d = 0.05 + R() * 0.07, n = sec(d), y = new Float32Array(n); let p = 0; const s = (R() - 0.5) * 1.1; for (let i = 0; i < n; i++) { const u = i / n; p += (f * (1 + s * u + 0.06 * Math.sin(u * 40))) / SR; y[i] = Math.sin(p * TAU) * Math.sin(Math.PI * u) ** 1.5; } mix(o, y, t0 + j * (d + 0.05), 0.12 + R() * 0.3, false); } } return normalize(seam(o, 0.6), 0.4); },
   carsi: () => { // uzaktan çarşı uğultusu: anlamsız insan mırıltısı + çekiç
     const o = buf(12.6), R = rng(37); for (let k = 0; k < 60; k++) { const f = 95 + R() * 140, L = 0.18 + R() * 0.3; const y = voiceSing([{ t: 0.02, d: L, f, v: 0.8 }], 0.75, R() < 0.5 ? 'a' : R() < 0.5 ? 'o' : 'u', { shift: 0.9 + R() * 0.35, vibD: 0, seed: k, breath: 0.05 }); mix(o, y, R() * 11.8, 0.05 + R() * 0.12, false); } const c = cekic(); for (let k = 0; k < 13; k++) mix(o, c, R() * 12, 0.02 + R() * 0.05, false); return normalize(seam(filt(o, new Biquad('lp', 1700), new Biquad('hp', 150)), 0.6), 0.4); },
+  hisir: () => { // kuru yaprak: irili ufaklı çıtırtılar, altında ince bir sürtünme
+    const hp = new Biquad('hp', 2600), lp = new Biquad('lp', 9000), R = rng(53); const o = nz(4.6, (w, t) => lp.p(hp.p(w)) * (0.045 + 0.03 * Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1)));
+    for (let k = 0; k < 1500; k++) { const d = 0.006 + R() * R() * 0.04, n = sec(d * 2.2), y = new Float32Array(n), bp = new Biquad('bp', 1500 + R() * 6200, 0.9 + R() * 2), at = 0.0006 + R() * 0.004; for (let i = 0; i < n; i++) { const t = i / SR; y[i] = bp.p(R() * 2 - 1) * Math.min(1, t / at) * Math.exp((-t / d) * 2.4); } mix(o, y, R() * 4.5, 0.12 + 1.5 * R() ** 5, false); }
+    return normalize(softclip(normalize(seam(o, 0.5), 1), 2.4), 0.5); },
   tik: () => normalize(metal([[880, 0.6, 0.03], [1320, 0.3, 0.02]], 0.12, { click: 0.15 }), 0.4),
   perde: () => { const o = buf(3.6); mix(o, drum(52, 2.2, { slap: 0.12, slapF: 500, tau: 0.75, drop: 0.5 }), 0, 0.9, false); [110, 165, 220, hz(2), hz(4)].forEach((f, i) => mix(o, string(f, 3, 0.9, 200 + i), 0.03 + i * 0.05, 0.42, false)); return normalize(bodyEQ(o), 0.8); },
   kanun: () => { const o = buf(2.6); for (const d of [-4, 0, 4]) mix(o, pluck(440 * cents(d), 2.5, { bright: 0.9, damp: 0.9975, pick: 0.09, seed: 300 + d }), 0, 0.4, false); return normalize(filt(o, new Biquad('hp', 200), new Biquad('pk', 2600, 0.8, 4)), 0.7); },
@@ -148,7 +152,7 @@ function write(name, x, kbps, padLoop) {
   const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', `${kbps}k`, path.join(OUT, `${name}.mp3`)], { input: Buffer.from(y.buffer, y.byteOffset, y.byteLength), maxBuffer: 1e9 });
   if (r.status) throw new Error(String(r.stderr)); 
 }
-const LOOPS = new Set(['yagmur', 'nehir', 'cirit', 'kuslar', 'carsi']);
+const LOOPS = new Set(['yagmur', 'nehir', 'cirit', 'kuslar', 'carsi', 'hisir']);
 const names = process.argv.slice(2);
 if (names.length === 0 || names[0] === '--all') {
   const all = [...Object.keys(STEMS), ...Object.keys(SFX)]; const q = [...all]; const t0 = Date.now(); let fail = 0;

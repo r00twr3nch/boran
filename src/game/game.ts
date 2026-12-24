@@ -19,6 +19,7 @@ import { Gate, Thread } from '../fx/gates';
 import { NO_STICK, type Stick } from '../bird/flight';
 import { Life } from '../life/life';
 import { CameraRig } from './camera';
+import { Ortu } from '../world/ortu';
 import { Player } from './player';
 
 export interface System {
@@ -96,7 +97,7 @@ export class Game {
     await this.world.build(tex, bakeLeaves(r), this.pipe.reflection, (f, l) => progress(0.12 + f * 0.7, l ?? ''));
     scene.add(this.world.root);
     this.pipe.casters = this.world.casters;
-    this.player = new Player(this.world.col, this.fx, this.world.water);
+    this.player = new Player(this.world.col, this.fx, this.world.water, new Ortu(this.world.foliage.spots));
     this.pipe.casters.push(...this.player.bird.casters);
     this.rig = new CameraRig(this.cam, this.world.col);
     this.ambient = new Ambient(q.tier === 'low' ? 160 : 420, q.tier === 'low' ? 1400 : q.tier === 'medium' ? 3000 : 5200);

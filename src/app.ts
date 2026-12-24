@@ -146,6 +146,9 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     } else if (e.t === 'takeoff') {
       audio.play('kanat', { g: 0.4, rate: 1.1, dur: 0.6 });
       el.rumble(0.1, 0.36, 110);
+    } else if (e.t === 'yaprak') {
+      audio.play('cirpi', { g: 0.1 + 0.12 * e.v, rate: 1.7 + Math.random() * 0.3, dur: 0.12 });
+      el.rumble(0.04, 0.16 + 0.16 * e.v, 80);
     } else if (e.t === 'current') {
       audio.play('whoosh', { g: 0.4, rate: 0.7 });
       el.rumble(0, 0.4, 340);

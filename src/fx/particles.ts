@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLSL_COMMON, U, asFx } from '../render/shared';
 import { Rng } from '../core/math';
 
-export type PKind = 'dot' | 'feather' | 'spark' | 'leaf' | 'drop' | 'smoke';
-const KIND: Record<PKind, number> = { dot: 0, feather: 1, spark: 2, leaf: 3, drop: 4, smoke: 5 };
+export type PKind = 'dot' | 'feather' | 'spark' | 'leaf' | 'drop' | 'smoke' | 'cop';
+const KIND: Record<PKind, number> = { dot: 0, feather: 1, spark: 2, leaf: 3, drop: 4, smoke: 5, cop: 6 };
 export interface Emit {
   kind: PKind;
   p: THREE.Vector3;
@@ -59,6 +59,7 @@ export class Particles {
           else if(k<2.5){ a=smoothstep(1.0,0.0,r); a=a*a*a; c*=1.0+3.0*smoothstep(0.4,0.0,r); }
           else if(k<3.5){ float w=0.55*(1.0-vQ.y*vQ.y); a=smoothstep(w,w-0.08,abs(vQ.x)); c*=0.8+0.3*vQ.y; }
           else if(k<4.5){ a=smoothstep(1.0,0.55,r)*0.5+0.5*smoothstep(0.5,0.0,r); }
+          else if(k>5.5){ float x=vQ.x+0.13*vQ.y*vQ.y-0.05+0.05*sin(vQ.y*4.0+vC.w*6.0), w=0.13*(1.0-0.8*vQ.y*vQ.y); a=smoothstep(w,w-0.07,abs(x)); c*=0.72+0.5*smoothstep(-0.1,0.1,x)+0.15*vQ.y; } // kuru yaprak şeridi
           else { float n=texture2D(uNoise,vQ*0.18+vC.w).r; a=smoothstep(1.0,0.1,r+(n-0.5)*0.9)*0.35; }
           a*=fade; if(a<0.004) discard; vec3 col=c*mix(L,vec3(1.0),step(0.001,vC.z))*(1.0+vC.z); float ad=vC.z>0.001?0.15:1.0; col=mix(col,aerial(col,cameraPosition,vW),1.0-step(0.001,vC.z)); gl_FragColor=vec4(col*a,a*ad); }`,
       transparent: true,
@@ -111,11 +112,11 @@ export class Particles {
       const p = i * 3;
       const k = this.b.getW(i);
       const dr = Math.exp(-this.phys[L + 1] * dt);
-      const light = k === 1 || k === 3 || k === 0 || k === 5 ? 1 : 0;
+      const light = k === 1 || k === 3 || k === 0 || k >= 5 ? 1 : 0;
       this.vel[p] = this.vel[p] * dr + w.x * w.z * light * 1.4 * dt;
       this.vel[p + 1] = this.vel[p + 1] * dr - this.phys[L] * dt;
       this.vel[p + 2] = this.vel[p + 2] * dr + w.y * w.z * light * 1.4 * dt;
-      const sway = k === 1 || k === 3 ? Math.sin(this.life[L] * 5 + i) * 0.5 : 0;
+      const sway = k === 1 || k === 3 || k === 6 ? Math.sin(this.life[L] * 5 + i) * 0.5 : 0;
       this.pos[p] += (this.vel[p] + sway) * dt;
       this.pos[p + 1] += this.vel[p + 1] * dt;
       this.pos[p + 2] += (this.vel[p + 2] + sway * 0.6) * dt;

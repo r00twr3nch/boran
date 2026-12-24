@@ -35,6 +35,8 @@ export type FlightEvent =
   | { t: 'splash'; v: number }
   | { t: 'land' }
   | { t: 'takeoff' }
+  /** Yaprakların arasına girdi */
+  | { t: 'yaprak'; v: number }
   | { t: 'current' };
 
 export const FLIGHT = {

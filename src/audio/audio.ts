@@ -7,7 +7,7 @@ export type Stem = 'dem' | 'erbane' | 'baglama' | 'kaval' | 'mey' | 'koro' | 'ko
 const STEMS: Record<Stem, number> = { dem: 0.62, erbane: 0.66, baglama: 0.86, kaval: 0.27, mey: 0.5, koro: 0.6, kovala: 0.6, firtina: 0.62 };
 const SFX = ['can', 'mele', 'hav', 'anir', 'flap1', 'flap2', 'flap3', 'whoosh', 'coo1', 'coo2', 'kanat', 'gok1', 'gok2', 'cirpi', 'cekic', 'carp', 'saksagan', 'sahin', 'ates', 'tik', 'perde', 'kanun', 's_baglama', 's_mey', 's_kaval', 's_zelal', 's_koro', 's_dede', 's_tas'] as const;
 export type Sfx = (typeof SFX)[number];
-const LOOPS = { yagmur: 0.5, nehir: 0.5, cirit: 0.3, kuslar: 0.34, carsi: 0.34 } as const;
+const LOOPS = { yagmur: 0.5, nehir: 0.5, cirit: 0.3, kuslar: 0.34, carsi: 0.34, hisir: 0.62 } as const;
 type LoopName = keyof typeof LOOPS;
 export type Voice = 'baglama' | 'mey' | 'kaval' | 'zelal' | 'koro' | 'dede' | 'tas';
 export type Levels = Partial<Record<Stem, number>>;
@@ -311,7 +311,7 @@ export class Audio {
     set(this.wind.g2.gain, ((k * k * k * 0.3 + (f.near < 5 ? (1 - f.near / 5) * k * 0.35 : 0)) * cine + storm * gust * 0.1));
     set(this.wind.f2.frequency, 500 + k * 1500 + gust * 260);
     const p = cam.position;
-    const loop = (n: LoopName, v: number) => set(this.loops.get(n)!.gain, clamp(v, 0, 1) * LOOPS[n], 0.35);
+    const loop = (n: LoopName, v: number, k = 0.35) => set(this.loops.get(n)!.gain, clamp(v, 0, 1) * LOOPS[n], k);
     const rd = riverAt(p.x, p.z);
     const water = smooth(150, 0, Math.max(0, Math.abs(rd.d) - rd.w)) * smooth(75, 6, p.y - WATER_Y);
     const inCity = smooth(-60, 40, cityDist(p.x, p.z)) * smooth(95, 12, p.y);
@@ -321,6 +321,7 @@ export class Audio {
     loop('yagmur', this.rain = damp(this.rain, sat((storm - 0.3) * 1.5) * smooth(m.cloudBase + 60, m.cloudBase - 40, p.y), 2, dt));
     loop('carsi', inCity * day * calm * cine);
     loop('kuslar', day * calm * (1 - inCity * 0.7) * smooth(110, 10, p.y - g.world.terrain.height(p.x, p.z)));
+    loop('hisir', g.player.hisir * cine, 0.03);
     loop('cirit', (1 - day) * calm * smooth(80, 4, p.y - g.world.terrain.height(p.x, p.z)));
     // konmuşken ara sıra guruldar
     if (f.perched && !g.rig.cinematic) {

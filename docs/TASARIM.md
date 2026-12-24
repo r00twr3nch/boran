@@ -57,6 +57,8 @@ Doygun kırmızı yalnız Boran'ın kurdelesinindir; öteki kırmızılar soldur
 - **Fotoğraf modu:** Kare donar; kamera, açı, alan derinliği ve ışık değişir, yüksek çözünürlüklü kare kaydedilir.
 - **Yakından geçince:** Sürüler ürküp açılır ve toplanır, köpek kuşu izler, köylüler başını çevirir, çocuklar el sallar.
   Gece ve fırtınada sokaklar tenhalaşır, sürü ağıla çekilir, uçurtmalar toplanır.
+- **Yaprağa sürtünce:** Mısırın, kamışın, ağaç tacının içinden geçilir. Hışırtı yoğunluğa ve hıza uyar, kuru şeritler ve yapraklar kopar,
+  oyun kolu hafifçe titrer.
 - **Uçurtmalar:** On iki damda birer çocuk, altı ayrı desende kâğıt uçurtma. Yanından geçen kuş uçurtmayı savurur ve nefes kazanır.
   Desenlerde doygun kırmızı, bayrak ve simge çağrışımı yoktur.
 - **Tarlada:** Üç çift öküz ovayı sürer; ardında toprak koyulaşır, kargalar sabanın açtığı evleğe iner.
