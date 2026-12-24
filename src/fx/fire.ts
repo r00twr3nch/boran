@@ -55,7 +55,7 @@ export class Fires {
     this.halo.renderOrder = 16;
     this.root.add(this.halo, this.mesh);
     for (let i = 0; i < lights; i++) {
-      const l = new THREE.PointLight(0xff8a3a, 0, 38, 1.7);
+      const l = new THREE.PointLight(0xffad66, 0, 38, 1.7);
       l.layers.enableAll();
       this.lights.push(l);
       this.root.add(l);
