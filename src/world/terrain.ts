@@ -332,6 +332,12 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
         if(w<0.012) return; vec4 a=textureGrad(tA,vec3(uv,id),dx,dy); vec4 n=textureGrad(tN,vec3(uv,id),dx,dy);
         if(far>0.02){ vec3 u2=vec3(uv*0.217+0.31,id); a=mix(a,textureGrad(tA,u2,dx*0.217,dy*0.217),far*0.62); n=mix(n,textureGrad(tN,u2,dx*0.217,dy*0.217),far*0.62); }
         float ww=w*(0.25+a.a*1.5)*w; gA+=a.rgb*tint*ww; gN+=vec4((n.xy*2.0-1.0)*k,n.z,n.w)*ww; gW+=ww; }
+      // sıralı tarla: her karo kuşağı sıra boyunca rastgele kayar, dikişi iki sıranın arasına düşer; kareler alt alta dizilmez
+      vec2 kaydir(vec2 uv, float faz){ return vec2(uv.x+fract(sin(floor(uv.y+faz)*91.7+3.1)*43758.5453),uv.y); }
+      void layT(float id, vec2 uv, float faz, vec3 tint, float w, vec2 dx, vec2 dy, float far){
+        if(w<0.012) return; vec3 u=vec3(kaydir(uv,faz),id); vec4 a=textureGrad(tA,u,dx,dy); vec4 n=textureGrad(tN,u,dx,dy);
+        if(far>0.02){ vec3 u2=vec3(kaydir(uv*0.217+0.31,faz),id); a=mix(a,textureGrad(tA,u2,dx*0.217,dy*0.217),far*0.62); n=mix(n,textureGrad(tN,u2,dx*0.217,dy*0.217),far*0.62); }
+        float ww=w*(0.25+a.a*1.5)*w; gA+=a.rgb*tint*ww; gN+=vec4(n.xy*2.0-1.0,n.z,n.w)*ww; gW+=ww; }
     `,
     surface: /* glsl */ `
       {
@@ -358,8 +364,8 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
           float sur=step(pid,${CROP.surulu.toFixed(2)}), ekin=step(${CROP.nadas.toFixed(2)},pid), nad=step(${CROP.aniz.toFixed(2)},pid)*(1.0-ekin), an=1.0-sur-ekin-nad;
           // öküzlerin yeni çevirdiği evlek: koyu, nemli toprak
           for(int i=0;i<3;i++){ vec2 q=abs(ruv-uEv[i].xy); if(q.x<uEv[i].z+9.0&&q.y<uEv[i].w+1.0) taze=smoothstep(0.35,-0.25,q.y-uEv[i].w+(nzf.r-0.5)*0.5)*smoothstep(1.5,-1.5,q.x-uEv[i].z-sqrt(max(uEv[i].w*uEv[i].w-q.y*q.y,0.0))+(nzf.g-0.5)*4.0); }
-          layF(${TEX.TARLA}.0,ruv*${s(TEX.TARLA)},mix(vec3(0.98,0.80,0.68),vec3(1.34,1.20,1.04),tone)*band,body*(sur+ekin*0.7),rdx*${s(TEX.TARLA)},rdy*${s(TEX.TARLA)},1.0,far);
-          layF(${TEX.ANIZ}.0,ruv*${s(TEX.ANIZ)},mix(vec3(0.94,0.90,0.86),vec3(1.12,1.04,0.92),tone)*band,body*an,rdx*${s(TEX.ANIZ)},rdy*${s(TEX.ANIZ)},1.0,far);
+          layT(${TEX.TARLA}.0,ruv*${s(TEX.TARLA)},0.0208,mix(vec3(0.98,0.80,0.68),vec3(1.34,1.20,1.04),tone)*band,body*(sur+ekin*0.7),rdx*${s(TEX.TARLA)},rdy*${s(TEX.TARLA)},far);
+          layT(${TEX.ANIZ}.0,ruv*${s(TEX.ANIZ)},0.0,mix(vec3(0.94,0.90,0.86),vec3(1.12,1.04,0.92),tone)*band,body*an,rdx*${s(TEX.ANIZ)},rdy*${s(TEX.ANIZ)},far);
           layF(${TEX.CIM}.0,ruv*${s(TEX.CIM)},vec3(0.86,1.12,0.80)*band,body*ekin*(0.45+0.55*smoothstep(0.2,0.7,0.5+0.5*sin(ruv.y*5.2))),rdx*${s(TEX.CIM)},rdy*${s(TEX.CIM)},0.8,far);
           layF(${TEX.CIM}.0,xz*${s(TEX.CIM)},mix(vec3(1.92,1.34,1.90),vec3(1.30,1.08,1.30),smoothstep(0.3,0.7,nz.r)),dry*max(max(edge,tasli),nad*0.62)*(0.45+0.55*nz.g),ddx*${s(TEX.CIM)},ddy*${s(TEX.CIM)},1.0,far);
           layF(${TEX.TOPRAK}.0,xz*${s(TEX.TOPRAK)},vec3(1.10,0.98,0.84),dry*max(max(edge*0.35,tasli*0.8),nad*0.75)*(1.2-nz.g),ddx*${s(TEX.TOPRAK)},ddy*${s(TEX.TOPRAK)},1.0,far);
