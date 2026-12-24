@@ -42,7 +42,8 @@ Yayın için `npm run build`; `dist/` klasörü herhangi bir durağan sunucuya o
 
 | | Klavye ve fare | Oyun kolu | Dokunmatik |
 |---|---|---|---|
-| Yön | Fare ya da `W A S D` | Sol çubuk | Ekranın solunu sürükle |
+| Uçarken yön | Fare | Sol çubuk | Ekranın solunu sürükle |
+| Konmuşken yürü | `W A S D`, koşmak için `Shift` | Sol çubuk | Ekranın solunu sürükle |
 | Kanat çırp | `Boşluk` ya da sol tık | A ya da RT | Kanat düğmesi |
 | Dalış | `Shift` ya da sağ tık | B ya da LT | Dalış düğmesi |
 | Takla | `F` | Y | Takla düğmesi |

@@ -62,6 +62,9 @@ Doygun kırmızı yalnız Boran'ın kurdelesinindir; öteki kırmızılar soldur
   Mektup hiçbir hâlde kaybolmaz, yalnız alan kişinin sözü değişir. Akşam sofra damda kurulur; yedinci mektup Boran'a yazılmıştır.
 - **Mektup kâğıdı:** Her evin kâğıdı başkadır: çizgili defter, kese kâğıdı, hanın hesap kâğıdı, takvim yaprağı, kareli kâğıt. Kâğıt ve izleri
   tuvale kodla çizilir, üstündeki el yazısı gerçek metindir; ekran okuyucu da okur.
+- **Uçuş sakindir:** Güvercin süzülürken 10, kanat çırparken 17 m/s gider. Yön yalnız fareyle ya da çubukla verilir.
+- **Yürüyüş:** Konduğu yerde durmaz; damda, korkulukta, tezgâhta yürür, alçak basamağa sıçrar, kenarda durur.
+- **Çizilen katıdır:** Evler, tenteler, çamaşırlar, ağaçlar, insanlar ve hayvanlar çarpışma dünyasındadır. `MeshBuilder.katila` içinde çizilen her parça kendiliğinden katı olur.
 - **Serbest uçuş:** Yedi bölüm bitince açılır. Gün döner, 82 burcun mangalı yakılabilir, üç yarış uçulur.
 - **Rakip:** Yarış halkasının çevresinde saksağan bekler; önce orta derecenin, sonra en üst derecenin süresiyle uçar. O da geçilince
   oyuncunun kendi en iyi uçuşu ak bir güvercin olarak yanında uçar. Her halkada aradaki fark yazılır.

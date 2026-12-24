@@ -46,6 +46,19 @@ const uc = async (p, sn) => { const t = await p.evaluate(() => B.g.time); await 
 /** Uçuşu havada sabit bir noktadan başlatır: denemeler birbirini etkilemesin. */
 const air = (p) => p.evaluate(() => { const f = B.g.player.flight; f.place(new B.THREE.Vector3(60, 60, 420), 0, 0, 16); B.g.rig.snap(f); });
 
+/** Kuşu Zelal'in damına kondurur, kuzeye baktırır */
+const dam = async (p) => {
+  await p.evaluate(() => {
+    const [g, R] = [B.g, B.g.world.marks.roof];
+    const f = g.player.flight;
+    f.place(new B.THREE.Vector3(R.x, R.y + 2, R.z), 0, 0, 6);
+    g.rig.snap(f);
+    g.kon(new B.THREE.Vector3(R.x, g.world.col.floorAt(R.x, R.y + 2, R.z), R.z));
+  });
+  await uc(p, 2.6);
+};
+const nerede = (p) => p.evaluate(() => { const f = B.g.player.flight; return { x: f.pos.x, z: f.pos.z, aim: f.aimYaw, perched: f.perched }; });
+
 async function desktop() {
   const p = await open({ viewport: { width: 480, height: 270 } });
   const k = p.keyboard;
@@ -83,15 +96,30 @@ async function desktop() {
   await snap(p, 'ucus');
   // --- klavye
   await p.waitForFunction(() => !B.g.rig.cinematic, null, { timeout: 15000 });
-  for (const [ad, key, f] of [['D sağa döndürür', 'KeyD', (a, z) => Math.sin(z.yaw - a.yaw) > 0.2], ['A sola döndürür', 'KeyA', (a, z) => Math.sin(z.yaw - a.yaw) < -0.2], ['W yükseltir', 'KeyW', (a, z) => z.pitch > a.pitch + 0.2], ['S alçaltır', 'KeyS', (a, z) => z.pitch < a.pitch - 0.2], ['Shift hızlandırır', 'ShiftLeft', (a, z) => z.speed > a.speed + 2]]) {
+  for (const key of ['KeyD', 'KeyA', 'KeyW', 'KeyS', 'ShiftLeft']) {
     await air(p);
     const a = await S(p);
     await k.down(key);
     await uc(p, key === 'ShiftLeft' ? 1.5 : 0.7);
     const z = await S(p);
     await k.up(key);
-    check(ad, f(a, z), `hız ${a.speed.toFixed(0)}→${z.speed.toFixed(0)}, yükseklik ${a.y.toFixed(0)}→${z.y.toFixed(0)}`);
+    const fark = `yön ${(z.yaw - a.yaw).toFixed(2)}, hız ${a.speed.toFixed(0)}→${z.speed.toFixed(0)}`;
+    if (key === 'ShiftLeft') check('Shift hızlandırır', z.speed > a.speed + 2, fark);
+    else check(`uçarken ${key[3]} yön vermez`, Math.abs(z.yaw - a.yaw) < 0.02 && Math.abs(z.pitch - a.pitch) < 0.12, fark);
   }
+  // --- yürüyüş
+  await dam(p);
+  for (const [key, ad, sag, on] of [['KeyW', 'W ileri', 0, 1], ['KeyD', 'D sağa', 1, 0], ['KeyS', 'S geri', 0, -1], ['KeyA', 'A sola', -1, 0]]) {
+    const a = await nerede(p);
+    await k.down(key);
+    await uc(p, 1.3);
+    await k.up(key);
+    const z = await nerede(p);
+    const [dx, dz] = [z.x - a.x, z.z - a.z];
+    const [r, i] = [dx * Math.cos(a.aim) + dz * Math.sin(a.aim), dx * Math.sin(a.aim) - dz * Math.cos(a.aim)];
+    check(`konmuşken ${ad} yürütür`, z.perched && r * sag + i * on > 0.35, `sağa ${r.toFixed(2)} m, ileri ${i.toFixed(2)} m`);
+  }
+  await snap(p, 'yuru');
   await air(p);
   s = await S(p);
   // kilitliyken başsız tarayıcı hareket üretmez; olayı elle gönder
@@ -244,6 +272,14 @@ async function phone() {
   const z = await S(p);
   await touch('touchEnd');
   check('çubuk sağ yukarı uçurur', Math.sin(z.yaw - s.yaw) > 0.15 && z.pitch > s.pitch + 0.1, `${(z.yaw - s.yaw).toFixed(2)}, ${(z.pitch - s.pitch).toFixed(2)}`);
+  await dam(p);
+  const y0 = await nerede(p);
+  await touch('touchStart', 150, 250);
+  await touch('touchMove', 150, 200);
+  await uc(p, 1.3);
+  await touch('touchEnd');
+  const y1 = await nerede(p);
+  check('konmuşken çubuk yürütür', y1.perched && Math.hypot(y1.x - y0.x, y1.z - y0.z) > 0.35, Math.hypot(y1.x - y0.x, y1.z - y0.z).toFixed(2) + ' m');
   await air(p);
   const box = await p.locator('.d-flap').boundingBox();
   await touch('touchStart', box.x + box.width / 2, box.y + box.height / 2);
@@ -284,6 +320,13 @@ async function kol() {
   const z = await S(p);
   await cubuk(0, 0);
   check('kolun çubuğu sağ yukarı uçurur', Math.sin(z.yaw - s.yaw) > 0.15 && z.pitch > s.pitch + 0.1, `${(z.yaw - s.yaw).toFixed(2)}, ${(z.pitch - s.pitch).toFixed(2)}`);
+  await dam(p);
+  const y0 = await nerede(p);
+  await cubuk(0, -0.9);
+  await uc(p, 1.3);
+  await cubuk(0, 0);
+  const y1 = await nerede(p);
+  check('konmuşken kolun çubuğu yürütür', y1.perched && Math.hypot(y1.x - y0.x, y1.z - y0.z) > 0.35, Math.hypot(y1.x - y0.x, y1.z - y0.z).toFixed(2) + ' m');
   await air(p);
   await p.evaluate(() => { kol.titrek = 0; kol.b.add(0); });
   await uc(p, 0.8);
