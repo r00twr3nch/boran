@@ -11,6 +11,7 @@ export const KITABE = 23; // kabartma yazı kuşağı
 export const BEZ = 24; // kumaş: dokuma, desen, arkadan sızan güneş, rüzgârda dalga
 export const METAL = 25; // dövme bakır, pirinç
 export const SU = 26; // havuz, yalak, kuyu suyu (vDat.w: derinlik, m)
+export const CINI = 27; // sırlı yıldız ve haç çinisi (vDat.w: dökülmüş payı)
 /** Bez desenleri (köşe verisinin son kanalında) */
 export const DESEN = { duz: 0, yollu: 1, pestamal: 2, yorgan: 3, basma: 4, ekose: 5, alaca: 6, /** saz, söğüt örgüsü */ sepet: 7 } as const;
 
@@ -597,6 +598,17 @@ export function stoneMaterial(tex: SurfaceTextures) {
           vec4 a=texture(tA,vec3(dp/SZ[2],2.0)); float isik=texture(uNoise,dp*0.45+kr*0.35+uTime*0.006).r;
           normal=normalize((viewMatrix*vec4(normalize(vec3(kr.x*0.34,1.0,kr.y*0.34)),0.0)).xyz);
           diffuseColor.rgb=a.rgb*mix(vec3(0.62,0.80,0.74),vec3(0.16,0.36,0.36),clamp(vDat.w*2.2,0.0,1.0))*(0.62+0.5*smoothstep(0.45,0.75,isik)); roughnessFactor=0.07; boranAO=vDat.y;
+        } else if(id==27.0){ // Artuklu çinisi: sekiz kollu yıldızlar, aralarında haçlar; yer yer dökülmüş, altından harcı görünür
+          vec2 p=vTuv*4.0/0.24, k=floor(p+0.5), c=p-k, h=floor(p); float w=max(fwidth(p.x)+fwidth(p.y),1e-4), uz=smoothstep(0.35,1.4,w);
+          float d=min(max(abs(c.x),abs(c.y)),(abs(c.x)+abs(c.y))*0.7071)-0.338; bool yil=d<0.0; vec2 id2=yil?k:h+0.5;
+          vec3 rn=fract(sin(vec3(dot(id2,vec2(12.98,78.23)),dot(id2,vec2(39.34,11.13)),dot(id2,vec2(73.15,52.23))))*43758.5453);
+          float eksik=smoothstep(-0.10,0.10,vDat.w*1.35+0.55*(texture(uNoise,p*0.017+0.3).r-0.5)*2.0+(rn.x-0.5)*0.5-0.5), derz=1.0-smoothstep(0.012,0.024+w*0.7,abs(d));
+          float r=length(c), an=atan(c.y,c.x), yap=smoothstep(w,-w,r-0.10-0.10*abs(cos(an*4.0))), hal=smoothstep(w,-w,abs(r-0.255)-0.018), gob=smoothstep(w,-w,r-0.052);
+          vec3 turk=mix(vec3(0.020,0.240,0.245),vec3(0.050,0.360,0.330),rn.y), koy=vec3(0.018,0.042,0.150), krem=vec3(0.560,0.520,0.420);
+          vec3 yz=rn.z<0.55?mix(krem,koy,max(yap*(1.0-gob),hal)):mix(koy*1.4,mix(turk*1.3,krem,gob),max(yap,hal)); vec3 al=mix(yil?yz:turk,mix(turk,krem*0.6,0.35),uz*0.8);
+          vec4 hr=texture(tA,vec3(vTuv*4.0/SZ[3],3.0)); float yok=max(eksik,derz*(1.0-uz)); float cat=1.0-smoothstep(0.0,0.05,abs(texture(uNoise,p*0.31).g-0.5)); al*=1.0-0.22*cat;
+          diffuseColor.rgb=mix(al,hr.rgb*vec3(0.86,0.80,0.72),yok)*tint; roughnessFactor=mix(0.16+0.10*rn.x,0.95,yok); boranAO=vDat.y;
+          vec2 eg=(rn.xy-0.5)*0.10+(texture(uNoise,p*0.13).rg-0.5)*0.10; normal=normalize(normal+(viewMatrix*vec4(eg.x,0.0,eg.y,0.0)).xyz*(1.0-yok)*(1.0-uz));
         } else if(id==24.0){
           vec2 m=vTuv*4.0; int ds=int(vDat.w*255.0+0.5); vec3 c=pow(max(tint*0.5,0.0),vec3(2.2))*2.0; vec3 ak=vec3(0.60,0.56,0.48); vec3 ko=c*c*vec3(0.55,0.5,0.6)+0.004; vec2 fw=max(fwidth(m),1e-4); vec2 nd=vec2(0.0); float ince=1.0/(1.0+dot(fw,fw)*9000.0);
           if(ds==1){ float s=abs(fract(m.x*2.9)-0.5); float a=fw.x*2.9; c=mix(c,ak,smoothstep(0.27-a,0.27+a,s)); c=mix(c,ko,(1.0-smoothstep(0.012,0.012+a,abs(s-0.23)))*0.7); }
