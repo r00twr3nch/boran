@@ -50,7 +50,7 @@ export const CLOUD_NEAR = 40;
 /** Bulut yoğunluğu: hem ışın yürütmede hem birleştirmede (kuşun önündeki pus) kullanılır. */
 export const CLOUD_SHAPE = /* glsl */ `
        uniform sampler3D tVol; uniform vec4 uC; uniform vec4 uC2;
-       float cov(vec2 p){ vec2 q=(p+uDrift)*0.000135; float a=texture(uNoise,q).r*0.65+texture(uNoise,q*2.7+0.21).g*0.35; return a; }
+       float cov(vec2 p){ vec2 q=(p+uDrift)*0.000135; return textureLod(uNoise,q,0.0).r*0.65+textureLod(uNoise,q*2.7+0.21,0.0).g*0.35; }
        float shapeD(vec3 p, float lod, bool det){
          float h=(p.y-uC.z)/(uC.w-uC.z); if(h<0.0||h>1.0) return 0.0;
          float c=cov(p.xz); float cv=smoothstep(1.0-uC.x*0.92-0.13,1.0-uC.x*0.92+0.17,c+0.12);
@@ -87,15 +87,16 @@ export class Clouds {
       `${GLSL_COMMON}
        uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec2 uDrift; ${CLOUD_SHAPE} uniform float uFrame; uniform vec2 uPx; uniform vec3 uFlashPos;
        float hg(float m,float g){ float g2=g*g; return (1.0-g2)/(12.566*pow(1.0+g2-2.0*g*m,1.5)); }
+       vec2 gB; float gK; // ışının bulut karnını deldiği yer ve oraya ne kadar uyulacağı: desen karna çizilir, tepeye bakınca dikey perdeler oluşmaz
        vec3 light(vec3 p,float d,float lod,float mu,float ph,float phM,vec3 ambT,vec3 ambB){
          float od=0.0; float sl=26.0; vec3 q=p; for(int j=0;j<LSTEPS;j++){ q+=uSunDir*sl; od+=shapeD(q,lod+1.0,false)*sl; sl*=1.75; }
              od*=mix(0.105,0.034,uC2.y); float h=clamp((p.y-uC.z)/(uC.w-uC.z),0.0,1.0);
              float beer=max(exp(-od),0.5*exp(-od*0.22)); float sct=(ph*exp(-od)+phM*0.5*exp(-od*0.22))*0.62; float powder=mix(1.0,1.0-exp(-od*1.6-d*2.2),0.55*(0.5-0.5*mu));
              vec3 L=uSunColor*sct*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
              if(uC2.y>0.01){ // fırtına bulutu: kabaran karın, koyu yarıklar, ay ışığıyla kenarlar
-               vec2 sq=(p.xz+uDrift*1.6)*0.00062; float s1=texture(uNoise,sq).r, s2=texture(uNoise,sq*2.9+s1*0.35).g, s3=texture(uNoise,sq*7.3+s2*0.2).b; float lump=smoothstep(0.30,0.74,s1*0.5+s2*0.33+s3*0.17);
+               vec2 sq=(mix(p.xz,gB,gK)+uDrift*1.6)*0.00062; float s1=textureLod(uNoise,sq,0.0).r, s2=textureLod(uNoise,sq*2.9+s1*0.35,0.0).g, s3=textureLod(uNoise,sq*7.3+s2*0.2,1.0).b; float lump=smoothstep(0.30,0.74,s1*0.5+s2*0.33+s3*0.17);
                float ed=1.0-smoothstep(0.0,0.42,d); L*=mix(1.0,0.14+3.1*lump*lump,uC2.y*(1.0-0.7*h)*smoothstep(40.0,420.0,length(p-uCam))); L+=uSunColor*(0.05+0.55*ed*ed)*beer*uC2.y*(0.35+0.65*lump); }
-             if(uFlash>0.001){ float fd=length(p-uFlashPos); L+=vec3(0.62,0.70,1.0)*uFlash*(2.6*exp(-fd*0.0040)+0.10)*(0.45+0.9*smoothstep(0.3,0.75,texture(uNoise,(p.xz+uDrift)*0.0021).g)); }
+             if(uFlash>0.001){ float fd=length(p-uFlashPos); L+=vec3(0.62,0.70,1.0)*uFlash*(2.6*exp(-fd*0.0040)+0.10)*(0.45+0.9*smoothstep(0.3,0.75,textureLod(uNoise,(mix(p.xz,gB,gK)+uDrift)*0.0021,0.0).g)); }
          return L; }
        void main(){
          vec4 a=uInvVP*vec4(vUv*2.0-1.0,1.0,1.0); vec3 rd=normalize(a.xyz/a.w-uCam);
@@ -105,6 +106,7 @@ export class Clouds {
          if(abs(rd.y)<1e-4){ t0=(uCam.y>uC.z&&uCam.y<uC.w)?0.0:1e9; t1=1e9; }
          t0=max(t0,0.0); t1=min(min(t1,sceneD),t0+5200.0);
          if(t1<=t0||t0>11000.0||rd.y<-0.9&&false){ outColor=vec4(0,0,0,1); return; }
+         gB=uCam.xz+rd.xz*t0; gK=0.88*smoothstep(0.0,110.0,uC.z-uCam.y);
          float mu=dot(rd,uSunDir); float ph=mix(hg(mu,0.72),hg(mu,-0.22),0.38)*mix(1.15,0.80,smoothstep(0.55,0.9,mu))+0.032; float phM=(mix(hg(mu,0.30),hg(mu,-0.15),0.5)*1.25+0.03)*mix(1.0,0.36,smoothstep(0.35,0.97,mu)); // tek saçılım sivri, çoklu saçılım yayvan: güneşin önünde kenar parlar, gövde gölgede kalır
          vec3 up=skyRadiance(vec3(0.0,1.0,0.0),4.0), hor=mix(skyRadiance(normalize(vec3(rd.x,0.12,rd.z)),4.0),skyRadiance(normalize(vec3(-rd.x,0.12,-rd.z)),4.0),0.65); // bize bakan yüzü daha çok arkamızdaki gök aydınlatır
          float over=uC2.z*smoothstep(-60.0,20.0,uCam.y-uC.w); // bulut denizinin üstünde: ay ışığı belirgin, gölge derin

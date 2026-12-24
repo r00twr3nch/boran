@@ -155,7 +155,7 @@ export class Pipeline {
       `${GLSL_COMMON} ${LIN} uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uCam; uniform float uFrame; uniform float uStr;
        void main(){ float d=texture(tDepth,vUv).r; vec4 w=uInvVP*vec4(vUv*2.0-1.0,d*2.0-1.0,1.0); vec3 P=w.xyz/w.w; vec3 rd=P-uCam; float L=length(rd); rd/=L; float zz=lin(d)/uNF.y; L=min(L,420.0);
          float j=fract(ign(gl_FragCoord.xy)+uFrame*0.618034); float mu=dot(rd,uSunDir); float g=0.74; float ph=(1.0-g*g)/(12.566*pow(1.0+g*g-2.0*g*mu,1.5))+0.02;
-         float s=0.0; float n=float(SN); for(int i=0;i<SN;i++){ float u=(float(i)+j)/n; float t=L*u*u; float dt=2.0*u*L/n; vec3 p=uCam+rd*t; vec3 c1=shadowUv(1,p); float v; if(inside(c1,0.02)>0.5) v=texture(uShadow1,vec3(c1.xy,c1.z-0.0002)); else { vec3 c2=shadowUv(2,p); v=inside(c2,0.02)>0.5?texture(uShadow2,vec3(c2.xy,c2.z-0.0003)):1.0; }
+         float s=0.0; float n=float(SN); for(int i=0;i<SN;i++){ float u=(float(i)+j)/n; float t=L*u*u; float dt=2.0*u*L/n; vec3 p=uCam+rd*t; vec3 c1=shadowUv(1,p); float v; if(inside(c1,0.02)>0.5) v=textureLod(uShadow1,vec3(c1.xy,c1.z-0.0002),0.0); else { vec3 c2=shadowUv(2,p); v=inside(c2,0.02)>0.5?textureLod(uShadow2,vec3(c2.xy,c2.z-0.0003),0.0):1.0; }
            float den=uFog.x*exp(-clamp(uFog.y*(p.y-uFog.z),-3.0,20.0))+0.00012; s+=v*den*dt*exp(-t*0.004); }
          outColor=vec4(uSunColor*s*ph*uStr*cloudShadow(uCam), zz); }`,
       { ...U, tDepth: { value: null }, uInvVP: { value: this.ivp }, uCam: { value: new THREE.Vector3() }, uFrame: { value: 0 }, uStr: { value: 1 }, ...nf },
