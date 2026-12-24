@@ -6,14 +6,22 @@ import type { Game } from '../game/game';
 import { TONE, type Boid } from '../life/flock';
 import { LAYER } from '../render/shared';
 import { Person, clothMesh, type Act, type PersonId } from '../people/people';
+import { sayfa, tomar } from '../people/kagit';
 import { cushion, equip, hoe, saz, stool } from '../people/props';
 import { MeshBuilder } from '../world/builder';
-import { TAKOZ, cingirak, devKarpuz, islenenTas, kabaTas } from '../world/esya';
+import { TAKOZ, cingirak, devKarpuz, islenenTas, kabaTas, tasGuvercin } from '../world/esya';
 import { FENER, GUVERTE, ISKARMOZ, KUREK, fenerCami, kaya, kelek, kurek } from '../world/kelek';
 import { PLACES, RIVER_F, WATER_Y } from '../world/layout';
+import { MEKTUPLAR, type Kagit } from './mektup';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 void hoe;
+
+/** Boran'ın evdeki yeri: Zelal'in damında, doğu korkuluğunun üstü. */
+export const tunek = (g: Game) => {
+  const R = g.world.marks.roof;
+  return V(R.x + 8.055, R.y + 0.75, R.z - 1.2);
+};
 
 /** Kelek kılavuzluğunun geçitleri: [z, geçilecek yan]; kayalar öbür yandadır. */
 export const BOGAZ = [[-196, 12], [-140, -13], [-84, 12], [-30, -12], [26, 14], [82, -12], [138, 10]] as const;
@@ -83,7 +91,9 @@ export class Raft {
   /** Kürek: pala suya girer, geriye çekilir, sudan çıkıp öne döner; kabza ellerin yerini belirler. */
   private row(dt: number, storm: number) {
     const was = this.stroke;
-    this.stroke = (this.stroke + dt * (0.85 + Math.min(this.speed, 9) * 0.24)) % (Math.PI * 2);
+    // Haydar küreği bıraktıysa pala suyun üstünde yatar
+    const birak = this.haydar.act !== 'pole' && Math.abs(this.stroke - Math.PI * 1.12) < 0.12;
+    if (!birak) this.stroke = (this.stroke + dt * (0.85 + Math.min(this.speed, 9) * 0.24)) % (Math.PI * 2);
     const s = Math.sin(this.stroke);
     const swing = Math.cos(this.stroke);
     const up = Math.max(0, -s);
@@ -169,8 +179,14 @@ export class Stage {
   readonly bell: THREE.Group;
   /** null: havada sallanır; sayı: yerde durur, bu kadar yatıktır */
   bellTilt: number | null = null;
-  private melon: THREE.Mesh;
+  readonly melon: THREE.Mesh;
   private tas: THREE.Mesh[];
+  /** Hanna Usta'nın önündeki taş ve takozu: akşam sofraya gelirken geride kalır */
+  tezgah = true;
+  /** Hanna Usta'nın Boran'a yonttuğu taş güvercin */
+  readonly tasKus: THREE.Mesh;
+  private tomarlar = {} as Record<Kagit, THREE.Mesh>;
+  private sayfalar = {} as Record<Kagit, THREE.Mesh>;
   private stoolG = stool(0.5);
   private cushionM = cushion([0.1, 0.16, 0.2]);
   private rocks!: THREE.Mesh;
@@ -212,8 +228,16 @@ export class Stage {
       return g.world.prop(mb);
     };
     this.melon = prop(devKarpuz);
+    this.tasKus = prop(tasGuvercin);
     own(this.stoolG);
-    for (const m of [this.melon, this.stoolG]) {
+    // mektuplar: ayakta sarılı, elde açık
+    for (const k of new Set(MEKTUPLAR.map((m) => m.kagit))) {
+      this.tomarlar[k] = tomar(k);
+      this.sayfalar[k] = sayfa(k);
+      casters.push(this.tomarlar[k], this.sayfalar[k]);
+    }
+    cast.mirza.tools.push(this.saz);
+    for (const m of [this.melon, this.tasKus, this.stoolG, ...Object.values(this.tomarlar), ...Object.values(this.sayfalar)]) {
       m.visible = false;
       g.scene.add(m);
     }
@@ -257,8 +281,58 @@ export class Stage {
     return this.g.world.col.floorAt(x, from, z);
   }
 
+  /** Mektup tomarı: 'ayak' Boran'ın ayağında, konum verilirse orada; null ortada tomar yok. */
+  tomar(i: number | null, yer: 'ayak' | THREE.Vector3 = 'ayak') {
+    for (const m of Object.values(this.tomarlar)) m.visible = false;
+    if (i === null) return null;
+    const m = this.tomarlar[MEKTUPLAR[i].kagit];
+    m.visible = true;
+    if (yer === 'ayak') {
+      this.g.player.bird.ayak.add(m);
+      m.position.set(-0.0135, -0.011, 0.002);
+      m.rotation.set(0.12, -1.2, 0.1);
+      m.scale.setScalar(1);
+    } else {
+      this.g.scene.add(m);
+      m.position.copy(yer);
+      m.rotation.set(0, 0, 0);
+    }
+    return m;
+  }
+  /** Mektubu kişinin eline verir (okuma duruşuyla birlikte); null kâğıdı kaldırır. */
+  oku(id: PersonId | null, i = 0) {
+    for (const p of Object.values(this.cast)) {
+      if (!p.kagit) continue;
+      p.kagit.visible = false;
+      p.kagit = null;
+    }
+    if (!id) return;
+    const p = this.cast[id];
+    const m = this.sayfalar[MEKTUPLAR[i].kagit];
+    p.spine.add(m);
+    m.position.set(0, 0.352, 0.312);
+    m.rotation.set(0.6 - (p.L.stoop ?? 0), Math.PI, 0);
+    m.scale.setScalar(1.14);
+    p.kagit = m;
+    p.act = 'read';
+  }
+  /** Havada savrulan açık kâğıt */
+  ucan(i: number | null) {
+    const m = this.sayfalar[MEKTUPLAR[i ?? 0].kagit];
+    m.visible = i !== null;
+    if (i !== null) this.g.scene.add(m);
+    return m;
+  }
+
   /** Herkes gündelik yerinde. */
   home() {
+    this.tezgah = true;
+    this.tomar(null);
+    this.oku(null);
+    for (const m of Object.values(this.sayfalar)) m.visible = false;
+    if (this.cast.zelal.fiyonk) this.cast.zelal.fiyonk.visible = true;
+    this.g.player.bird.cift = false;
+    this.tasKus.visible = false;
     const R = this.g.world.marks.roof;
     this.put('zelal', V(R.x + 1.5, R.y, R.z + 1.3), Math.PI * 0.62, 'idle');
     this.put('mirza', V(R.x - 2.9, R.y + 0.18, R.z + 2.8), Math.PI / 2, 'sad');
@@ -267,6 +341,7 @@ export class Stage {
     const h = PLACES.han;
     this.put('gulistan', V(h.x - 4.6, this.ground(h.x - 4.6, h.z + 5.2, 2), h.z + 5.2), 2.5, 'tray');
     this.stoolG.position.set(h.x - 3.85, this.ground(h.x - 3.85, h.z + 4.2, 2), h.z + 4.2);
+    this.stoolG.rotation.y = 0;
     this.stoolG.visible = true;
     const b = PLACES.boranhane;
     this.put('havva', V(b.x + 11, this.ground(b.x + 11, b.z - 2, 0), b.z - 2), 1.9, 'hoe');
@@ -318,8 +393,8 @@ export class Stage {
       const d = p.root.getWorldPosition(this.wp).distanceTo(cam);
       p.lod(d);
       if (p.id === 'hanna') {
-        this.tas[0].visible = d < 45;
-        this.tas[1].visible = d >= 45;
+        this.tas[0].visible = this.tezgah && d < 45;
+        this.tas[1].visible = this.tezgah && d >= 45;
       }
       if (p.id === 'haydar') continue; // salla birlikte güncellenir
       if (d < 90) p.update(dt, t);

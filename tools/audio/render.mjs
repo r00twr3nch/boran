@@ -116,6 +116,12 @@ const SFX = {
     const hp = new Biquad('hp', 2600), lp = new Biquad('lp', 9000), R = rng(53); const o = nz(4.6, (w, t) => lp.p(hp.p(w)) * (0.045 + 0.03 * Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1)));
     for (let k = 0; k < 1500; k++) { const d = 0.006 + R() * R() * 0.04, n = sec(d * 2.2), y = new Float32Array(n), bp = new Biquad('bp', 1500 + R() * 6200, 0.9 + R() * 2), at = 0.0006 + R() * 0.004; for (let i = 0; i < n; i++) { const t = i / SR; y[i] = bp.p(R() * 2 - 1) * Math.min(1, t / at) * Math.exp((-t / d) * 2.4); } mix(o, y, R() * 4.5, 0.12 + 1.5 * R() ** 5, false); }
     return normalize(softclip(normalize(seam(o, 0.5), 1), 2.4), 0.5); },
+  kagit: () => { // rulo açılır: sürtünme, sıklaşan çıtırtılar, sonunda kâğıdın gerilip iki kez şaklaması
+    const R = rng(59), bp = new Biquad('bp', 3400, 0.6), hp = new Biquad('hp', 1100), zarf = (t) => Math.sin(Math.PI * Math.min(1, t / 0.62)) ** 1.4;
+    const o = nz(1.05, (w, t) => { bp.set('bp', 2300 + 2600 * Math.min(1, t / 0.6), 0.6); return hp.p(bp.p(w)) * 0.16 * zarf(t) * (0.6 + 0.4 * Math.sin(t * 61) * Math.sin(t * 23)); });
+    for (let k = 0; k < 300; k++) { const d = 0.002 + R() * R() * 0.013, n = sec(d * 3), y = new Float32Array(n), q = new Biquad('bp', 1100 + R() * 4800, 1.2 + R() * 3); for (let i = 0; i < n; i++) { const t = i / SR; y[i] = q.p(R() * 2 - 1) * Math.min(1, t / 0.0004) * Math.exp((-t / d) * 2.6); } const at = 0.03 + 0.62 * R() ** 0.8; mix(o, y, at, (0.15 + 1.3 * R() ** 4) * (0.35 + zarf(at)), false); }
+    for (const [at, f, g] of [[0.56, 1500, 0.9], [0.71, 1150, 0.55]]) { const n = sec(0.09), y = new Float32Array(n), a = new Biquad('bp', f, 1.1), b = new Biquad('bp', f * 2.7, 1.6); for (let i = 0; i < n; i++) { const t = i / SR, w = R() * 2 - 1; y[i] = (a.p(w) + 0.7 * b.p(w)) * Math.min(1, t / 0.0012) * Math.exp(-t * 70); } mix(o, y, at, g * 2, false); }
+    return fadeEnd(normalize(softclip(normalize(o, 1), 1.8), 0.6)); },
   tik: () => normalize(metal([[880, 0.6, 0.03], [1320, 0.3, 0.02]], 0.12, { click: 0.15 }), 0.4),
   perde: () => { const o = buf(3.6); mix(o, drum(52, 2.2, { slap: 0.12, slapF: 500, tau: 0.75, drop: 0.5 }), 0, 0.9, false); [110, 165, 220, hz(2), hz(4)].forEach((f, i) => mix(o, string(f, 3, 0.9, 200 + i), 0.03 + i * 0.05, 0.42, false)); return normalize(bodyEQ(o), 0.8); },
   kanun: () => { const o = buf(2.6); for (const d of [-4, 0, 4]) mix(o, pluck(440 * cents(d), 2.5, { bright: 0.9, damp: 0.9975, pick: 0.09, seed: 300 + d }), 0, 0.4, false); return normalize(filt(o, new Biquad('hp', 200), new Biquad('pk', 2600, 0.8, 4)), 0.7); },

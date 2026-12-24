@@ -102,7 +102,7 @@ export class Game {
     this.rig = new CameraRig(this.cam, this.world.col);
     this.ambient = new Ambient(q.tier === 'low' ? 160 : 420, q.tier === 'low' ? 1400 : q.tier === 'medium' ? 3000 : 5200);
     this.fires = new Fires(140, q.tier === 'low' ? 1 : q.tier === 'ultra' ? 4 : 3);
-    scene.add(this.player.bird.root, this.player.bird.ribbonMesh, ...this.player.trails.map((t) => t.strip.mesh), this.fx.mesh, this.ambient.root, this.fires.root, this.storm.root, this.thread.strip.mesh);
+    scene.add(this.player.bird.root, ...this.player.bird.ribbonMeshes, ...this.player.trails.map((t) => t.strip.mesh), this.fx.mesh, this.ambient.root, this.fires.root, this.storm.root, this.thread.strip.mesh);
     const lamps = [...this.world.city.lamps, ...this.world.marks.lamps, ...this.world.kirsal.lamps].map((p) => new THREE.Vector3(p.x, p.y, p.z));
     this.smoke = new Smoke([...this.world.city.smokes, ...this.world.kirsal.smokes]);
     scene.add(new Lamps(lamps, this.fires.uE).mesh, this.smoke.mesh);

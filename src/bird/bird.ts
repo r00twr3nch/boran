@@ -119,6 +119,7 @@ export class Bird {
   private feathers: THREE.InstancedMesh;
   private legs: THREE.Group[] = [];
   private ribbon: Ribbon | null = null;
+  private ribbon2: Ribbon | null = null;
   private uHead = { value: new THREE.Vector4() };
   private uFold = { value: 0 };
   private pose: BirdPose = { phase: 0, flap: 0, tuck: 0, fold: 0, bank: 0, brake: 0, headYaw: 0, headPitch: 0, legs: 0, tail: 0, speed: 14 };
@@ -326,12 +327,28 @@ export class Bird {
     bead.position.set(0.004, -0.02, 0.003);
     this.legs[1].add(bead);
     this.ribbon = new Ribbon();
-    this.casters.push(this.ribbon.mesh);
+    this.ribbon2 = new Ribbon(2.7);
+    this.ribbon2.mesh.visible = false;
+    this.casters.push(this.ribbon.mesh, this.ribbon2.mesh);
     this.update({}, 0);
   }
 
-  get ribbonMesh() {
-    return this.ribbon!.mesh;
+  /** Kurdeleler dünya uzayında çözülür: sahneye kuştan ayrı eklenirler. */
+  get ribbonMeshes() {
+    return [this.ribbon!.mesh, this.ribbon2!.mesh];
+  }
+  /** Konmuşken kurdelenin serileceği zemin; uçarken null */
+  zemin: Zemin | null = null;
+  /** Zelal'in öteki kurdelesi: sol ayağa sonradan bağlanır */
+  get cift() {
+    return this.ribbon2!.mesh.visible;
+  }
+  set cift(on: boolean) {
+    this.ribbon2!.mesh.visible = on;
+  }
+  /** Sol ayak: mektup buraya bağlanır */
+  get ayak() {
+    return this.legs[0];
   }
 
   set(p: THREE.Vector3, yaw: number, pitch: number, roll: number) {
@@ -467,10 +484,16 @@ export class Bird {
     // saksağan öne eğilirken ayakları yerde dik kalır
     this.legs.forEach((l) => (l.rotation.x = lerp(1.35, this.kind === 'saksagan' ? -this.root.rotation.x : 0, o.legs)));
     this.root.updateMatrixWorld(true);
-    if (this.ribbon) this.ribbon.update(V(0.004, -0.02, 0.004).applyMatrix4(this.legs[1].matrixWorld), dt);
+    if (!this.ribbon) return;
+    const e = this.root.matrixWorld.elements;
+    // kuyruğun iki yanına doğru
+    const arka = (s: number) => V(e[8] + e[0] * s, 0, e[10] + e[2] * s).normalize();
+    this.ribbon.update(V(0.004, -0.02, 0.004).applyMatrix4(this.legs[1].matrixWorld), dt, arka(1.15), this.zemin);
+    if (this.ribbon2!.mesh.visible) this.ribbon2!.update(V(-0.004, -0.02, 0.004).applyMatrix4(this.legs[0].matrixWorld), dt, arka(-1.05), this.zemin);
   }
 }
 
+type Zemin = (x: number, y: number, z: number) => number;
 /** Ayak bileğindeki kırmızı kurdele: verlet zinciri. Zelal'in saçından. */
 class Ribbon {
   readonly mesh: THREE.Mesh;
@@ -478,10 +501,12 @@ class Ribbon {
   private q: THREE.Vector3[] = [];
   private n = 11;
   private seg = 0.034;
+  private yat = new Float32Array(11);
+  private konali = 0;
   private pos: THREE.BufferAttribute;
   private nor: THREE.BufferAttribute;
-  private t = 0;
-  constructor() {
+  /** faz: iki kurdele birbirinin eşi gibi savrulmasın */
+  constructor(private t = 0) {
     for (let i = 0; i < this.n; i++) {
       this.p.push(V(0, -i * this.seg, 0));
       this.q.push(V(0, -i * this.seg, 0));
@@ -504,9 +529,20 @@ class Ribbon {
     this.mesh.layers.enable(LAYER.SHADOW_NEAR);
     this.mesh.layers.enable(LAYER.REFLECT);
   }
-  update(a: THREE.Vector3, dt: number) {
-    const { p, q, n, seg } = this;
-    if (p[0].distanceToSquared(a) > 25) for (let i = 0; i < n; i++) q[i].copy(p[i].set(a.x, a.y - i * seg, a.z));
+  /** arka: kurdelenin serileceği yön; zemin: konduğunda altındaki yükseklik (havadayken null) */
+  update(a: THREE.Vector3, dt: number, arka: THREE.Vector3, zemin: Zemin | null) {
+    const { p, q, n, seg, yat } = this;
+    // serili duruş: kuşun yanından arkaya, hafif kıvrımlı
+    const seril = (i: number, o: THREE.Vector3) => o.set(a.x + arka.x * i * seg * 0.94 + arka.z * Math.sin(i * 0.85) * 0.02, a.y, a.z + arka.z * i * seg * 0.94 - arka.x * Math.sin(i * 0.85) * 0.02);
+    const yerde = !!zemin && a.y - zemin(a.x, a.y, a.z) < 0.3;
+    if (p[0].distanceToSquared(a) > 2.2)
+      for (let i = 0; i < n; i++) {
+        // kesmeyle gelen kuşun kurdelesi zemine serili başlar
+        if (yerde) seril(i, p[i]);
+        else p[i].set(a.x, a.y - i * seg, a.z);
+        q[i].copy(p[i]);
+      }
+    this.konali = yerde ? this.konali + dt : 0;
     if (dt > 0) {
       const h = Math.min(dt, 1 / 30);
       this.t += h;
@@ -532,6 +568,24 @@ class Ribbon {
             p[i].addScaledVector(d, -0.5);
           }
         }
+      const kf = 1 - Math.exp(-14 * h);
+      // konduktan sonraki ilk saniyede kuyruğun altından yana süzülür
+      const cek = yerde ? (1 - Math.exp(-5 * h)) * clamp(1.6 - this.konali, 0, 1) : 0;
+      for (let i = 1; i < n; i++) {
+        if (cek > 0) {
+          const o = seril(i, V());
+          p[i].x += (o.x - p[i].x) * cek;
+          p[i].z += (o.z - p[i].z) * cek;
+        }
+        const y = zemin ? zemin(p[i].x, a.y, p[i].z) + 0.007 + 0.0006 * i : -1e9;
+        const degdi = p[i].y < y;
+        if (degdi) {
+          p[i].y = y;
+          // kumaş taşa sürtünür: düştüğü yerde durulur
+          q[i].lerp(p[i], 0.55).y = y;
+        }
+        yat[i] += ((degdi ? 1 : 0) - yat[i]) * kf;
+      }
     }
     p[0].copy(a);
     const side = V();
@@ -542,6 +596,12 @@ class Ribbon {
       const tw = i * 0.32 + this.t * 2.2;
       const nn = V().crossVectors(side, d);
       side.multiplyScalar(Math.cos(tw)).addScaledVector(nn, Math.sin(tw));
+      // yerde burulmaz, yassı yatar
+      if (yat[i] > 0.01) {
+        nn.set(-d.z, 0, d.x);
+        if (nn.dot(side) < 0) nn.negate();
+        side.lerp(nn, yat[i]).normalize();
+      }
       const nm = V().crossVectors(side, d).normalize();
       const w = 0.0085 * (i === n - 1 ? 0.6 : 1) * clamp(i * 0.8 + 0.4, 0, 1);
       this.pos.setXYZ(i * 2, p[i].x + side.x * w, p[i].y + side.y * w, p[i].z + side.z * w);

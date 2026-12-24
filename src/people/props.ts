@@ -78,18 +78,18 @@ export function equip(p: Person) {
   };
   switch (p.id) {
     case 'hanna':
-      put(p.hand[0], hammer(), 0, -0.06, -0.02, 0.35, 0, 0);
-      put(p.hand[1], chisel(), 0, -0.05, 0.02, -1.2, 0, 0.1);
+      p.tools.push(put(p.hand[0], hammer(), 0, -0.06, -0.02, 0.35, 0, 0), put(p.hand[1], chisel(), 0, -0.05, 0.02, -1.2, 0, 0.1));
       put(p.root, stool(0.42), 0, 0, 0);
       break;
     case 'havva':
-      put(p.spine, hoe(), 0.0, 0.2, 0.36, -0.12, 0, 0.1);
+      p.tools.push(put(p.spine, hoe(), 0.0, 0.2, 0.36, -0.12, 0, 0.1));
       break;
     case 'gulistan':
-      put(p.spine, tray(), 0, 0.185, 0.36);
+      p.tools.push(put(p.spine, tray(), 0, 0.185, 0.36));
       break;
     case 'bekir':
       p.reed = { o: put(p.neck, mey(), 0, 0.045, 0.105, 0.62, 0, 0), up: { to: p.neck, p: [0, 0.045, 0.105, 0.62, 0, 0] }, down: { to: p.spine, p: [0.17, 0.13, 0.33, 1.45, 0, 1.25] } };
+      p.tools.push(p.reed.o);
       put(p.root, cushion([0.1, 0.16, 0.2]), 0, -0.12, 0.05);
       break;
     case 'mirza':

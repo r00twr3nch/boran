@@ -33,8 +33,8 @@ const api = {
     const focus = new THREE.Vector3(...((o.at ?? [0, 1.2, 0]) as [number, number, number]));
     if (!o.kind || o.kind === 'bird') {
       const b = new Bird();
-      b.root.userData.tmp = b.ribbonMesh.userData.tmp = true;
-      scene.add(b.root, b.ribbonMesh);
+      b.root.userData.tmp = b.ribbonMeshes[0].userData.tmp = true;
+      scene.add(b.root, b.ribbonMeshes[0]);
       const [y, pt, rl] = o.att ?? [0, 0, 0];
       for (let i = 0; i < 40; i++) {
         b.set(focus.clone().add(new THREE.Vector3(0, 0, (40 - i) * 0.2)), y, pt, rl);

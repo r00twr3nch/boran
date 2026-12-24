@@ -117,7 +117,7 @@ export interface Pose {
   headPitch: number;
   headYaw: number;
 }
-export type Act = 'idle' | 'talk' | 'hammer' | 'saz' | 'mey' | 'hoe' | 'tray' | 'toss' | 'wave' | 'hold' | 'pole' | 'sing' | 'point' | 'sad';
+export type Act = 'idle' | 'talk' | 'hammer' | 'saz' | 'mey' | 'hoe' | 'tray' | 'toss' | 'wave' | 'hold' | 'pole' | 'sing' | 'point' | 'sad' | 'read';
 
 /** Kodla kurulmuş, eklemli insan: gövde, baş, kollar, bacaklar ayrı mesafe alanı örgüleri. */
 export class Person {
@@ -134,6 +134,11 @@ export class Person {
   /** Mey: çalarken ağızda, konuşurken kucakta */
   reed: { o: THREE.Object3D; up: { to: THREE.Object3D; p: number[] }; down: { to: THREE.Object3D; p: number[] } } | null = null;
   private reedUp = true;
+  /** Elindeki iş eşyası: mektup okurken kenara konur */
+  readonly tools: THREE.Object3D[] = [];
+  /** Okuduğu mektup (gövdeye bağlı kâğıt) */
+  kagit: THREE.Object3D | null = null;
+  private okuyor = false;
   talking = 0;
   look: THREE.Vector3 | null = null;
   private eyes: THREE.Mesh[] = [];
@@ -394,11 +399,12 @@ export class Person {
           const r = 0.0185 * (1 - t * 0.35) * (0.82 + 0.26 * Math.abs(Math.sin(y * 88)));
           return smax(Math.hypot(x - cx, z - cz) - r, Math.max(-0.3 - y, y - 0.02), 0.012) * 0.8;
         };
-        this.add(g, part(f, [-0.05, -0.31, -0.04], [0.05, 0.03, 0.1], 0.0068, (p) => (s > 0 && p.y < -0.232 && p.y > -0.258 ? [0.5, 0.01, 0.015, 0] : [...L.hair, 5])));
+        this.add(g, part(f, [-0.05, -0.31, -0.04], [0.05, 0.03, 0.1], 0.0068, (p) => (s > 0 && p.y < -0.238 && p.y > -0.252 ? [0.09, 0.05, 0.03, 0] : [...L.hair, 5])));
         if (s > 0) {
-          // Tek örgüde kurdele: ötekisi Boran'ın ayağında
-          const bow: Sdf = (x, y, z) => Math.min(ellipsoid(x, y, z, 0.021, 0.004, 0, 0.022, 0.012, 0.006), ellipsoid(x, y, z, -0.021, 0.004, 0, 0.022, 0.012, 0.006), limb(x, y, z, [0, 0, 0], [0.012, -0.045, 0.004], 0.006, 0.007), limb(x, y, z, [0, 0, 0], [-0.013, -0.04, 0.004], 0.006, 0.007));
-          const m = part(bow, [-0.048, -0.055, -0.012], [0.048, 0.022, 0.014], 0.005, [0.5, 0.01, 0.015]);
+          // Tek örgüde kurdele: ötekisi Boran'ın ayağında. Çözülünce altında saç bağı kalır.
+          const bow: Sdf = (x, y, z) => Math.min(smax(Math.abs(Math.hypot(x - 0.0038, z + 0.0185) - 0.0125) - 0.0026, Math.abs(y + 0.002) - 0.0125, 0.002), ellipsoid(x, y, z, 0.021, 0.004, 0, 0.022, 0.012, 0.006), ellipsoid(x, y, z, -0.021, 0.004, 0, 0.022, 0.012, 0.006), limb(x, y, z, [0, 0, 0], [0.012, -0.045, 0.004], 0.006, 0.007), limb(x, y, z, [0, 0, 0], [-0.013, -0.04, 0.004], 0.006, 0.007));
+          const m = part(bow, [-0.048, -0.055, -0.038], [0.048, 0.022, 0.014], 0.0042, [0.5, 0.01, 0.015]);
+          this.fiyonk = m;
           m.position.set(s * 0.012, -0.243, 0.068);
           this.add(g, m);
         }
@@ -453,6 +459,8 @@ export class Person {
     }
   }
   private braid: THREE.Group[] = [];
+  /** Zelal'in saçındaki kurdele */
+  fiyonk: THREE.Object3D | null = null;
 
   private beardMesh() {
     const L = this.L;
@@ -512,6 +520,12 @@ export class Person {
   update(dt: number, t: number) {
     const s = this.seed;
     const p = this.pose;
+    const oku = this.act === 'read';
+    if (oku !== this.okuyor) {
+      this.okuyor = oku;
+      for (const o of this.tools) o.visible = !oku;
+    }
+    if (this.kagit) this.kagit.visible = oku;
     const br = Math.sin(t * 1.5 + s);
     const seated = this.L.seat !== 'stand';
     const T: Pose = {
@@ -588,6 +602,15 @@ export class Person {
         T.L.set(0.055, 0.25, 0.25);
         T.headPitch = 0.24;
         break;
+      case 'read': // kâğıdı iki yanından tutar, satırları izler
+        T.R.set(-0.094, 0.3, 0.285);
+        T.L.set(0.094, 0.3, 0.285);
+        T.eR.set(-0.8, -0.75, -0.2);
+        T.eL.set(0.8, -0.75, -0.2);
+        T.headPitch = 0.36 + 0.05 * (((t * 0.13 + s) % 1) - 0.5);
+        T.headYaw = 0.05 * Math.sin(t * 1.9);
+        T.twist = 0;
+        break;
       case 'pole': // kürek: eller kabzanın bu karedeki yerine gider
         if (this.grip) {
           T.R.copy(this.grip.R);
@@ -619,7 +642,7 @@ export class Person {
       T.R.lerp(V(-0.17 + g2 * 0.06, 0.25 + g1 * 0.07, 0.3), talk);
       T.L.lerp(V(0.19 + g1 * 0.03, 0.14 + g2 * 0.05, 0.27), talk * 0.7);
     }
-    if (this.reed) {
+    if (this.reed && !oku) {
       const up = this.act === 'mey' && talk <= 0.3;
       if (up !== this.reedUp) {
         this.reedUp = up;
