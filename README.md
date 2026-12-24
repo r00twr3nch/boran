@@ -14,8 +14,10 @@ Metinler Türkçe ve İngilizce. Masaüstünde klavye, fare ve oyun koluyla, tel
 |---|---|
 | ![Boran, Dicle'nin üstünden On Gözlü Köprü'ye uçuyor](docs/ekran/ucus.jpg) | ![Zelal, Boran'ı kucağında tutuyor; arkada damdaki kahvaltı sofrası](docs/ekran/dam.jpg) |
 | ![Çarşıda tezgâhlar ve yürüyen kalabalık](docs/ekran/carsi.jpg) | ![Boran, Hanna Usta'nın üstüne güvercin işlediği bazalt taşta](docs/ekran/tas.jpg) |
+| ![Boran, İçkale'de kazılan sarayın havuzu üstünden selsebilli eyvana uçuyor](docs/ekran/ickale.jpg) | ![Boran, Yedi Kardeş Burcu'nda çift başlı kartal ile kanatlı aslan kabartmalarının önünden geçiyor](docs/ekran/kartal.jpg) |
 | ![Damların üstünde akşam dumanı](docs/ekran/damlar.jpg) | ![Anızda koyun sürüsünün içinden alçak uçuş](docs/ekran/suru.jpg) |
 | ![Fırtına gecesi Boran, keleğin fener direğine konmuş](docs/ekran/fener.jpg) | ![Fırtına bulutlarının üstünde ay ışığı](docs/ekran/bulut.jpg) |
+| ![Keçi Burcu'nda ateşin önünde Mirza Dede, Boran, Havva Nine ve Zelal](docs/ekran/burc.jpg) | ![Haydar keleğinde babasının sesini duyuyor, arkasında surlar boyunca yanan ateşler](docs/ekran/ates.jpg) |
 | ![Boran ile saksağan, On Gözlü Köprü'ye doğru yarışıyor](docs/ekran/yaris.jpg) | ![Surların önünde çift süren öküzler ve ardından yürüyen kargalar](docs/ekran/cift.jpg) |
 | ![Boran, Hevsel'de lahana sıralarının üstünden boranhaneye doğru alçaktan uçuyor](docs/ekran/bahce.jpg) | ![Bostan korkuluğunun tepesinden bir karga havalanıyor, Boran yanından geçiyor](docs/ekran/korkuluk.jpg) |
 | ![Mirza Dede gün batımında damda bir mektup okuyor, Boran yanındaki mindere konmuş](docs/ekran/mektup.jpg) | ![Akşam sofrası: dostlar Mirza Dede'nin damında kilimin çevresinde, yanlarında kocaman bir karpuz](docs/ekran/sofra.jpg) |
@@ -55,6 +57,8 @@ Damlara, duvarlara ve suya yakın uçtukça hızın artar.
 
 - **Şehir:** Surlar 82 burcuyla, dört kapı, Dört Ayaklı Minare, Surp Giragos, Ulu Cami, Hasan Paşa Hanı, avlulu evler,
   çarşı, damlarda kuşluklar, çamaşır ipleri, kuruyan biberler. Plan gerçek coğrafyaya dayanır, ölçek küçültülmüştür.
+- **İçkale:** Büyük kemerin altından girilir, höyüğe merdivenle çıkılır. Tepede kazı sürer: eski sarayın havuzu, selsebili, çinileri
+  ve mozaiği topraktan yeni çıkmıştır. Yarım kalmış kemerlerin içinden uçulur.
 - **Sur dışı:** Hevsel Bahçeleri, boranhaneler, Dicle ve tulumlu keleği, On Gözlü Köprü, Kırklar Dağı; sürülmüş ve biçilmiş tarlalar, kerpiç köyler,
   kıl çadır obası, bostan, otlayan sürüler, çift süren öküzler, yolda kervanlar. Alçaktan geçersen koyunlar ürker, köylüler el sallar.
 - **Türkü:** Oyun için yazılmış beş kıtalık, on bir heceli bir türkü. Müzik tek bir ezginin eşzamanlı katmanlarından oluşur;
@@ -83,7 +87,7 @@ TypeScript, Three.js (WebGL2) ve Vite. Başlıca parçalar:
 | Klasör | İçerik |
 |---|---|
 | `src/render` | Atmosfer, hacimsel bulut, üç kademeli gölge, düzlemsel yansıma, ortam gölgesi, alan derinliği, göz uyumu, renk işleme, doku pişirme |
-| `src/world` | Arazi, tarlalar, şehir planı, surlar, anıtlar, damlar, tezgâhlar, köyler, ağaçlar, su, çarpışma |
+| `src/world` | Arazi, tarlalar, şehir planı, surlar, taş kabartmalar, anıtlar, yıkıntılar, damlar, tezgâhlar, köyler, ağaçlar, su, çarpışma |
 | `src/bird` | Uçuş modeli ve tüylü güvercin |
 | `src/people`, `src/life` | Mesafe alanından örülen insanlar, çarşı kalabalığı, kuş ve koyun sürüleri |
 | `src/story` | Bölümler, sahneler, metin, Güvercin Postası, yarışlar |

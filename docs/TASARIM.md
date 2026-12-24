@@ -24,6 +24,10 @@ Sur dışı gündelik hayattır: sürülmüş, biçilmiş ve nadasa bırakılmı
 Dicle kumunda bostan, otlayan koyunlar ve keçiler, sığda mandalar, yolda heybeli eşekler. Hikâyenin salı, keçi tulumları üstüne
 sırık çatılarak kurulan gerçek Dicle *kelek*lerinden örneklenmiştir.
 
+İçkale, höyüğün üstündeki sarayın kazıldığı yıllarda gösterilir: çadır, elek, el arabası, ipli kareler, yeni açılmış havuz.
+Havuz ile selsebil kazı raporlarından bilinir; çininin ve mozaiğin deseni oyuna özeldir, belge yerine konmamalıdır.
+Burçlardaki ve kemerdeki yazı kuşağı da süstür, okunur bir metin değildir.
+
 Hevsel küçük parsellere bölünmüştür; her parselin kimliği ekinini, sürüm yönünü ve sıra aralığını belirler. Zemin, yakındaki
 sebze ve ayaktaki mısır aynı işlevi okur, sıralar bu yüzden üst üste oturur. Sınırlardaki arklar kimi yerde akar, kimi yerde
 kurumuştur. Bahçıvanlar eğilip toplar, küfeye koyar, arada belini doğrultur; alçaktan geçen kuşa bakar.
@@ -81,11 +85,15 @@ TypeScript, Three.js (WebGL2) ve Vite. Gölge, gök, su ve son işleme hattı oy
 kaybolan pürüz hesaba katılır; su, titreşen noktalar yerine doğru genişleyen bir parıltı verir. Köprü ayakları, kayalar ve kelek
 akıntıyı böler, köpük ve iz bırakır. Kameraya en yakın on iki engel her karede yeniden seçilir.
 
-**Doku.** On beş yüzey katmanı açılışta grafik kartında pişirilir. Kilim, ekose, basma ve yazma desenleri gölgelendiricide çizilir.
+**Doku.** On altı yüzey katmanı açılışta grafik kartında pişirilir. Kilim, ekose, basma ve yazma desenleri gölgelendiricide çizilir.
 
 **Örgü.** `MeshBuilder` tipli dizilere yazar; ince ayrıntı (`mb.detail`) yalnız yakında çizilir. Durağan örgüler karta yüklenince
 bellekteki kopyaları bırakılır, bu yüzden sonradan okunamazlar. Şehir ve sur dışı doksan kadar parçadır; görünmeyen parça çizilmez,
 uzaktakinin sade hâli çizilir.
+
+**Taş.** Burçlardaki kartal, aslan ve gülceler yükseklik alanından yontulup duvarın eğrisine sarılır (`world/kabartma.ts`). Yazı kuşağının
+dört ayrı bölmesi dokuya bir kez pişirilir (`render/yazi.ts`), bölmeler gülcelerde buluşur. Yıkık duvarlar taş sırası boyunca basamak basamak
+kopar, kemerler taş taş örülür (`world/orgu.ts`); çizilen her taşın çarpışması vardır.
 
 **Canlılar.** İnsan, hayvan ve kuş gövdeleri mesafe alanından örülür (`render/sdf.ts`); boynuz, kulak, göz ve değnek gibi ızgaradan ince
 parçalar boru olarak eklenir (`render/tube.ts`). Kalabalığın giysisi köşe rengiyle değil parça düzeyinde boyanır, sınırlar yakında da keskindir.

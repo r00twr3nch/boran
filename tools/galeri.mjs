@@ -1,5 +1,5 @@
 // README'deki kareleri oyundan yeniden çeker; `npm run dev` açık olmalı.
-// kullanım: node tools/galeri.mjs [ad ad …] [kol=2] [q=high] [tex=1024]
+// kullanım: node tools/galeri.mjs [ad ad …] [kol=2] [q=high] [tex=1024] [w=1600]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 const require = createRequire(import.meta.url);
@@ -18,6 +18,10 @@ const KARELER = {
   'ekran/suru': { fly: 1, p: [-540, -1.6, 352], yaw: -0.55, pitch: -0.03, speed: 15, sec: 1.7, mood: 'sabah' },
   'ekran/fener': { ch: 5, at: 62, perch: 0.8 },
   'ekran/bulut': { fly: 1, p: [470, 828, 300], yaw: 3.75, speed: 18, sec: 1.2, mood: 'boran', mod: ay, stick: { turn: -0.35 } },
+  'ekran/ickale': { js: ickale },
+  'ekran/kartal': { js: kartal },
+  'ekran/burc': { js: burc },
+  'ekran/ates': { js: ates },
   'ekran/yaris': { js: yaris },
   'ekran/cift': { js: cift },
   'ekran/ucurtma': { js: ucurtma },
@@ -27,6 +31,75 @@ const KARELER = {
   'ekran/mektup': { js: mektup },
   'ekran/sofra': { js: sofra },
 };
+
+/** Kazılan sarayda havuzun üstünden alçak uçuş: karşıda selsebilli eyvan */
+async function ickale() {
+  const { B } = window;
+  const g = B.g, f = g.player.flight, mood = 'ikindi', kare = 26, a = -0.134;
+  const y = g.world.terrain.height(362, -314) + 0.6;
+  const V = (r, h, i) => new B.THREE.Vector3(362 + r * Math.cos(a) + i * Math.sin(a), y + h, -314 - r * Math.sin(a) + i * Math.cos(a));
+  B.shot({ p: V(5, 3.6, 7).toArray(), t: V(0, 2, -8).toArray(), mood, time: 20, frames: 2 });
+  B.fly({ p: V(0, 30, 30).toArray(), yaw: 0, speed: 13, sec: 0.02, mood });
+  g.pilot = () => ({ turn: -0.55, pitch: 0.05, lookX: 0, lookY: 0, flap: true, dive: false, takla: false });
+  const yaw = -0.42 - a, yol = (13 * kare) / 60, s = V(2.85, 3.22, 5.5);
+  f.place(new B.THREE.Vector3(s.x - Math.sin(yaw) * yol, s.y, s.z + Math.cos(yaw) * yol), yaw + 0.16, 0.02, 13);
+  for (let i = 0; i < kare; i++) {
+    g.simulate(1 / 60);
+    g.fade = 0;
+    g.cam.fov = 56;
+    g.cam.updateProjectionMatrix();
+    g.cam.position.copy(V(4.3, 3.15, 6.6));
+    g.cam.lookAt(V(-0.4, 2.35, -8));
+    g.cam.updateMatrixWorld();
+    if (i > kare - 10) g.render(i === kare - 9 ? 1.2 : 1 / 60);
+  }
+}
+
+/** Yedi Kardeş Burcu: Boran, çift başlı kartal ile kanatlı aslanların önünden geçiyor */
+async function kartal() {
+  const { B } = window;
+  const g = B.g, f = g.player.flight, mood = 'ikindi', kare = 25, b = g.world.walls.towers[48], a0 = Math.atan2(b.nx, b.nz);
+  const V = (a, r, h) => new B.THREE.Vector3(b.x + Math.sin(a0 + a) * r, h, b.z + Math.cos(a0 + a) * r);
+  B.shot({ p: V(0.2, 20, 9).toArray(), t: V(0, 12, 9).toArray(), mood, time: 20, frames: 2 });
+  B.fly({ p: V(0, 60, 40).toArray(), yaw: 0, speed: 14, sec: 0.02, mood });
+  g.pilot = () => ({ turn: 0.12, pitch: 0.02, lookX: 0, lookY: 0, flap: true, dive: false, takla: false });
+  const s = V(0.118, 16.95, 9.3), d = V(-0.12, 16.9, 9.42).sub(s).normalize(), yol = (14 * kare) / 60;
+  f.place(s.clone().addScaledVector(d, -yol), Math.atan2(d.x, -d.z), 0.03, 14);
+  for (let i = 0; i < kare; i++) {
+    g.simulate(1 / 60);
+    g.fade = 0;
+    g.cam.fov = 50;
+    g.cam.updateProjectionMatrix();
+    g.cam.position.copy(V(0.14, 18.9, 8.7));
+    g.cam.lookAt(V(-0.03, 12.5, 9.6));
+    g.cam.updateMatrixWorld();
+    if (i > kare - 10) g.render(i === kare - 9 ? 1.2 : 1 / 60);
+  }
+}
+
+/** Keçi Burcu'nda ateşin önünde Mirza Dede ve dostları */
+async function burc() {
+  const { B } = window;
+  await B.play(5);
+  await B.run(420, () => B.state().soz.includes('Meğer eksik'));
+  await B.run(1.6);
+  for (let i = 0; i < 14; i++) {
+    B.g.simulate(1 / 60);
+    B.g.render(i ? 1 / 60 : 1.2);
+  }
+}
+
+/** Haydar nehirde babasının sesini duyar; arkasında baştan başa yanan sur */
+async function ates() {
+  const { B } = window;
+  await B.play(5);
+  await B.run(420, () => B.state().soz.includes('Babamın sesi'));
+  await B.run(1.3);
+  for (let i = 0; i < 14; i++) {
+    B.g.simulate(1 / 60);
+    B.g.render(i ? 1 / 60 : 1.2);
+  }
+}
 
 /** Saksağanla yan yana: kamera rakibin gerisinde, oyuncu bir kanat boyu yanında */
 async function yaris() {
@@ -147,7 +220,7 @@ const arg = process.argv.slice(2);
 const opt = Object.fromEntries(arg.filter((s) => s.includes('=')).map((s) => s.split('=')));
 const ask = arg.filter((s) => !s.includes('='));
 const is = Object.keys(KARELER).filter((k) => !ask.length || ask.includes(k) || ask.includes(k.replace('ekran/', '')));
-const W = 1600, H = 900;
+const W = +(opt.w ?? 1600), H = Math.round((W * 9) / 16);
 fs.mkdirSync('docs/ekran', { recursive: true });
 await Promise.all(Array.from({ length: Math.min(+(opt.kol ?? 2), is.length) }, async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
