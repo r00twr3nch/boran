@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { indir } from '../core/indir';
 import { clamp, damp, lerp, sat, smooth } from '../core/math';
 import { cityDist, riverAt, WATER_Y } from '../world/layout';
 import type { Game } from '../game/game';
@@ -49,13 +50,7 @@ export class Audio {
   preload() {
     const base = new URL('audio/', document.baseURI).href;
     for (const n of [...Object.keys(STEMS), ...SFX, ...Object.keys(LOOPS)])
-      this.data.set(
-        n,
-        fetch(`${base}${n}.mp3`).then((r) => {
-          if (!r.ok) throw new Error(`${n}: ${r.status}`);
-          return r.arrayBuffer();
-        }),
-      );
+      this.data.set(n, indir(`${base}${n}.mp3`));
     for (const p of this.data.values()) p.catch(() => {});
   }
 
