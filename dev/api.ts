@@ -50,7 +50,7 @@ export function install(a: App) {
     const col = g.world.col;
     const goal = c.goal?.clone();
     if (!goal) {
-      s.flap = f.speed < 14 || f.pos.y < 25;
+      s.flap = f.speed < 10 || f.pos.y < 25;
       s.turn = 0.15;
       s.lookY = clamp((f.pitch - 0.1) * 0.05, -0.02, 0.02);
       return s;

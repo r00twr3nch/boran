@@ -42,14 +42,14 @@ export type FlightEvent =
   | { t: 'current' };
 
 export const FLIGHT = {
-  min: 7,
-  cruise: 15,
-  flap: 25,
-  tired: 17,
-  max: 56,
+  min: 5.5,
+  cruise: 10.5,
+  flap: 17.5,
+  tired: 12,
+  max: 38,
   radius: 0.42,
-  gravity: 13.5,
-  taklaTime: 0.85,
+  gravity: 9,
+  taklaTime: 0.95,
 };
 
 export const dirOf = (yaw: number, pitch: number, out = new THREE.Vector3()) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -66,7 +66,7 @@ export class Flight {
   roll = 0;
   aimYaw = 0;
   aimPitch = 0;
-  speed = 14;
+  speed = 10;
   stamina = 1;
   /** 0..1 yakın geçiş coşkusu: duvara, suya, dama sürtünerek uçunca dolar */
   rush = 0;
@@ -95,6 +95,7 @@ export class Flight {
   private hit: Hit = { depth: 0, n: new THREE.Vector3(), kind: 'solid' };
   private bumpCool = 0;
   private yawRate = 0;
+  private pitchRate = 0;
   private probe = 0;
   private avoidYaw = 0;
   private avoidPitch = 0;
@@ -106,12 +107,12 @@ export class Flight {
 
   constructor(private air: Air) {}
 
-  place(p: THREE.Vector3, yaw: number, pitch = 0, speed = 14) {
+  place(p: THREE.Vector3, yaw: number, pitch = 0, speed = 10) {
     this.pos.copy(p);
     this.yaw = this.aimYaw = yaw;
     this.pitch = this.aimPitch = pitch;
     this.speed = speed;
-    this.roll = this.tumble = this.rush = this.tuck = this.yawRate = 0;
+    this.roll = this.tumble = this.rush = this.tuck = this.yawRate = this.pitchRate = 0;
     this.taklaT = -1;
     this.perched = false;
     this.kay.set(0, 0, 0);
@@ -131,7 +132,7 @@ export class Flight {
     this.yaw = this.aimYaw = yaw;
     this.pitch = pitch;
     this.aimPitch = Math.max(this.aimPitch, 0.28);
-    this.speed = 9.5;
+    this.speed = 7;
     this.pos.y += 0.25;
     this.flapping = 1;
     this.events.push({ t: 'takeoff' });
@@ -140,11 +141,11 @@ export class Flight {
   /** Nişanı uçuştan bağımsız günceller (tünekteyken bakınmak için de kullanılır). */
   look(s: Stick, dt: number) {
     if (Math.abs(s.lookX) + Math.abs(s.lookY) > 1e-4) this.keyPitch = false;
-    this.aimYaw = wrapPi(this.aimYaw + s.lookX + s.turn * 1.95 * dt);
+    this.aimYaw = wrapPi(this.aimYaw + s.lookX + s.turn * 1.5 * dt);
     this.aimPitch -= s.lookY;
     if (s.pitch !== 0) {
       this.keyPitch = true;
-      this.aimPitch += s.pitch * (s.pitch * this.aimPitch < 0 ? 2.9 : 1.7) * dt; // düzelme, eğilmeden hızlı
+      this.aimPitch += s.pitch * (s.pitch * this.aimPitch < 0 ? 2.2 : 1.25) * dt; // düzelme, eğilmeden hızlı
     } else if (this.keyPitch) this.aimPitch = damp(this.aimPitch, 0.015, 1.9, dt);
     this.aimPitch = clamp(this.aimPitch, -1.38, 1.2);
   }
@@ -168,13 +169,13 @@ export class Flight {
     const F = FLIGHT;
     this.bumpCool = Math.max(0, this.bumpCool - dt);
     this.tumble = Math.max(0, this.tumble - dt * 1.5);
-    this.boost = Math.max(0, this.boost - dt * 7);
+    this.boost = Math.max(0, this.boost - dt * 4.6);
 
     // --- takla
     if (s.takla && this.taklaT < 0 && this.stamina > 0.12) {
       this.taklaT = 0;
       this.stamina = Math.max(0, this.stamina - 0.14);
-      this.boost = Math.max(this.boost, 9);
+      this.boost = Math.max(this.boost, 6);
       this.events.push({ t: 'takla' });
       s.takla = false;
     }
@@ -185,7 +186,7 @@ export class Flight {
 
     // --- dalış ve kanat
     const wantDive = s.dive;
-    this.tuck = damp(this.tuck, wantDive ? 1 : 0, wantDive ? 7 : 5, dt);
+    this.tuck = damp(this.tuck, wantDive ? 1 : 0, wantDive ? 4.5 : 3.6, dt);
     const flap = s.flap && !wantDive;
 
     // --- yön
@@ -193,9 +194,9 @@ export class Flight {
     let tp = this.aimPitch;
     if (wantDive) tp = Math.min(tp - 0.42, lerp(tp, -0.95, 0.35));
     // yavaşken dik tırmanılamaz: burun kendiliğinden düşer
-    const climb = lerp(0.16, 1.15, smooth(F.min, 19, this.speed + (flap ? 5 : 0)));
+    const climb = lerp(0.16, 1.15, smooth(F.min, 13.5, this.speed + (flap ? 3.5 : 0)));
     tp = Math.min(tp, climb);
-    if (this.speed < F.min + 1.5 && !flap) tp = Math.min(tp, -0.12);
+    if (this.speed < F.min + 1 && !flap) tp = Math.min(tp, -0.12);
 
     // --- çevre algısı: yakınlık ve nazik çarpışma önleme
     this.probe -= dt;
@@ -207,33 +208,34 @@ export class Flight {
     tp += this.avoidPitch;
 
     const dy = wrapPi(ty - this.yaw);
-    const agility = lerp(3.3, 1.7, smooth(12, 46, this.speed)) * (1 - this.tuck * 0.3) * (this.tumble > 0 ? 0.35 : 1);
-    const wantRate = clamp(dy * 4.6, -agility, agility);
-    this.yawRate = damp(this.yawRate, wantRate, 9, dt);
+    const agility = lerp(2.4, 1.3, smooth(9, 32, this.speed)) * (1 - this.tuck * 0.3) * (this.tumble > 0 ? 0.35 : 1);
+    const wantRate = clamp(dy * 3, -agility, agility);
+    this.yawRate = damp(this.yawRate, wantRate, 6, dt);
     this.yaw = wrapPi(this.yaw + this.yawRate * dt);
     const dp = tp - this.pitch;
-    this.pitch += clamp(dp * 5.2, -2.7, 2.4) * dt * (this.tumble > 0 ? 0.4 : 1);
+    this.pitchRate = damp(this.pitchRate, clamp(dp * 3.6, -1.9, 1.7) * (this.tumble > 0 ? 0.4 : 1), 9, dt);
+    this.pitch += this.pitchRate * dt;
     this.pitch = clamp(this.pitch, -1.45, 1.25);
-    const bank = clamp(this.yawRate * (0.36 + this.speed * 0.0125) + dy * 0.18, -1.32, 1.32);
-    this.roll = damp(this.roll, bank, 7.5, dt);
+    const bank = clamp(this.yawRate * (0.3 + this.speed * 0.013) + dy * 0.14, -1, 1);
+    this.roll = damp(this.roll, bank, 5, dt);
 
     // --- hız: potansiyel ↔ kinetik enerji
     const sp = Math.sin(this.pitch);
     const g = F.gravity * (sp > 0 ? 0.72 : lerp(1.05, 1.7, this.tuck));
     let a = -g * sp;
-    const over = this.rush * 9 + this.boost + this.inCurrent * 14;
+    const over = this.rush * 5.5 + this.boost + this.inCurrent * 9;
     if (flap) {
       const tired = this.stamina <= 0.02;
       const target = (tired ? F.tired : F.flap) + over;
-      if (this.speed < target) a += (tired ? 7 : 15) * sat((target - this.speed) / 7) + Math.max(0, sp) * g * (tired ? 0.6 : 0.95);
-      this.stamina = Math.max(0, this.stamina - dt * (0.105 + Math.max(0, sp) * 0.09));
+      if (this.speed < target) a += (tired ? 4.5 : 8.5) * sat((target - this.speed) / 5) + Math.max(0, sp) * g * (tired ? 0.6 : 0.95);
+      this.stamina = Math.max(0, this.stamina - dt * (0.075 + Math.max(0, sp) * 0.065));
     } else {
       const cruise = F.cruise + over;
-      if (this.speed < cruise && !wantDive) a += 6 * sat((cruise - this.speed) / 6) * (sp > 0.25 ? 0.45 : 1);
+      if (this.speed < cruise && !wantDive) a += 3.8 * sat((cruise - this.speed) / 4.5) * (sp > 0.25 ? 0.45 : 1);
       this.stamina = Math.min(1, this.stamina + dt * (0.12 + this.tuck * 0.12 + this.rush * 0.35));
     }
-    if (over > 0.5 && this.speed < F.cruise + over + 8) a += Math.min(16, over * 1.7) * sat((F.flap + over - this.speed) / 8);
-    const drag = lerp(0.0062, 0.0021, this.tuck) * (1 - this.rush * 0.3);
+    if (over > 0.5 && this.speed < F.cruise + over + 6) a += Math.min(9.5, over * 1.6) * sat((F.flap + over - this.speed) / 6);
+    const drag = lerp(0.011, 0.0075, this.tuck) * (1 - this.rush * 0.3);
     a -= drag * this.speed * this.speed;
     a -= Math.abs(this.yawRate) * this.speed * 0.055;
     // düz uçuşta sürtünme seyir hızının altına itmesin
@@ -242,7 +244,7 @@ export class Flight {
 
     const beat = flap ? 1 : this.speed < F.cruise + 1 && !wantDive ? 0.55 : sp > 0.18 && !wantDive ? 0.6 : 0;
     this.flapping = damp(this.flapping, beat, beat > this.flapping ? 11 : 4.5, dt);
-    const rate = flap ? lerp(7.6, 6.1, smooth(14, 26, this.speed)) : 4.6;
+    const rate = flap ? lerp(6.4, 5.2, smooth(10, 18, this.speed)) : 4;
     if (this.flapping > 0.04) this.phase += rate * dt;
     else this.phase = Math.ceil(this.phase - 0.75) + 0.75 - 1e-3; // süzülüşte kanat açık durur
     const sn = Math.sin(this.phase * Math.PI * 2);
@@ -252,7 +254,7 @@ export class Flight {
     // --- konum
     dirOf(this.yaw, this.pitch, this.dir);
     this.vel.copy(this.dir).multiplyScalar(this.speed);
-    if (!flap && this.speed < 11) this.vel.y -= (11 - this.speed) * 0.35;
+    if (!flap && this.speed < 8) this.vel.y -= (8 - this.speed) * 0.35;
     this.vel.add(this.wind);
     this.applyCurrents(dt);
     // dünyanın kenarı: rüzgâr nazikçe geri çevirir
@@ -263,15 +265,15 @@ export class Flight {
     if (px || pz) {
       const home = Math.atan2(px, -pz);
       this.aimYaw = wrapPi(this.aimYaw + clamp(wrapPi(home - this.aimYaw), -1, 1) * Math.hypot(px, pz) * 2.6 * dt);
-      this.vel.x += px * 26;
-      this.vel.z += pz * 26;
+      this.vel.x += px * 18;
+      this.vel.z += pz * 18;
     }
     if (this.pos.y > b.top) this.vel.y -= (this.pos.y - b.top) * 0.6;
     this.pos.addScaledVector(this.vel, dt);
     this.collide();
 
     // --- yakın geçiş coşkusu
-    const fast = smooth(13, 20, this.speed);
+    const fast = smooth(9, 14, this.speed);
     const close = smooth(4.2, 1.2, this.near);
     this.rush = damp(this.rush, close * fast, close * fast > this.rush ? 1.7 : 1.1, dt);
   }
@@ -324,7 +326,7 @@ export class Flight {
     this.near = near;
     void cp;
     // İleride engel varsa boş tarafa hafifçe yönlendir
-    const look = clamp(this.speed * 0.62, 6, 22);
+    const look = clamp(this.speed * 0.85, 6, 20);
     const f = this.air.cast(p, this.dir, look, 0.42);
     let ay = 0;
     let ap = 0;
@@ -380,18 +382,18 @@ export class Flight {
       const turn = wrapPi(yaw - this.yaw);
       this.yaw = yaw;
       this.pitch = clamp(pitch, -1.2, 1.1);
-      this.aimYaw = wrapPi(this.aimYaw + clamp(wrapPi(yaw - this.aimYaw), -1.2, 1.2) * (hard > 8 ? 0.65 : 0.25));
+      this.aimYaw = wrapPi(this.aimYaw + clamp(wrapPi(yaw - this.aimYaw), -1.2, 1.2) * (hard > 5.5 ? 0.65 : 0.25));
       if (h.n.y > 0.6) this.aimPitch = Math.max(this.aimPitch, this.pitch);
       this.dir.copy(d);
-      if (hard > 9 && this.bumpCool <= 0) {
+      if (hard > 6 && this.bumpCool <= 0) {
         this.bumpCool = 0.5;
-        this.tumble = sat(hard / 26);
-        this.speed = Math.max(FLIGHT.min, this.speed * lerp(0.82, 0.42, sat(hard / 30)));
-        this.yawRate = turn * 3;
+        this.tumble = sat(hard / 18);
+        this.speed = Math.max(FLIGHT.min, this.speed * lerp(0.82, 0.42, sat(hard / 21)));
+        this.yawRate = turn * 2;
         this.events.push({ t: 'bump', v: hard, n: h.n.clone() });
       } else {
-        this.speed *= 1 - 0.01 * Math.min(1, hard / 9);
-        if (hard > 2.5 && this.bumpCool <= 0) {
+        this.speed *= 1 - 0.01 * Math.min(1, hard / 6);
+        if (hard > 1.8 && this.bumpCool <= 0) {
           this.bumpCool = 0.35;
           this.events.push({ t: 'graze', v: hard });
         }

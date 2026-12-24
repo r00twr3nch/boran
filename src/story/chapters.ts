@@ -243,7 +243,7 @@ const tas: Chapter = async (c) => {
   c.defer(() => (st.cast.hanna.onHit = () => {}));
   c.free();
   c.ui.objective(T('Çekiç sesini izle, Hanna Usta’yı bul', 'Follow the hammer to Master Hanna'));
-  c.prompt('flap', T('Havalan', 'Take off'));
+  c.prompt(['yuru', 'flap'], T('Yürü ya da havalan', 'Walk about, or take off'));
   void c.until(() => !f.perched).then(() => c.prompt(null)).catch(() => {});
   await c.visit('hanna', hannaSeat(c));
   // yakın plan: ustanın eli, Boran ve taştan çıkan güvercin
@@ -435,7 +435,7 @@ const carsi: Chapter = async (c) => {
   const perch = M.p.clone();
   let gone = 0;
   let s = 0;
-  let v = 15;
+  let v = 10.5;
   let chase = true;
   let m = 0;
   let cool = 0;
@@ -452,7 +452,7 @@ const carsi: Chapter = async (c) => {
     mark.p.copy(M.p).y += 0.35 + 0.03 * M.p.distanceTo(g.cam.position);
     const d = M.p.distanceTo(f.pos);
     const moving = !f.perched;
-    const want = !moving ? 9 : d > 60 ? 9 : d > 34 ? 13 : d < 7 ? 21.5 : 17.5 + 2.5 * Math.sin(g.time * 0.7);
+    const want = !moving ? 6.2 : d > 60 ? 6.2 : d > 34 ? 9 : d < 7 ? 14.8 : 12 + 1.7 * Math.sin(g.time * 0.7);
     v = damp(v, want, 1.4, dt);
     s = (s + v * dt) % Ltr;
     gone += dt;
@@ -685,14 +685,14 @@ const bahce: Chapter = async (c) => {
       if (k > 0.5 && f.taklaT >= 0) saved = true;
       if (k >= 1) {
         tries++;
-        const low = f.pos.y - g.world.terrain.height(f.pos.x, f.pos.z) < 6 && f.speed > 24;
+        const low = f.pos.y - g.world.terrain.height(f.pos.x, f.pos.z) < 6 && f.speed > 16.5;
         if (saved || f.tuck > 0.6 || low) {
           dodge++;
           g.slowmo(0.28, 0.5);
           c.ui.toast(saved ? T('Boşa pençe!', 'Claws on empty air!') : T('Kurtuldun', 'You slipped away'), 1.8);
           c.au.chime(6 + dodge, 0.6);
           c.au.play('whoosh', { g: 0.8 });
-          f.boost = 9;
+          f.boost = 6;
           g.fx.emit({ kind: 'feather', p: hawk.p, n: 5, spread: 0.3, vel: 2, life: 2.2, size: 0.1, gravity: 0.5, drag: 1.6, color: [0.2, 0.13, 0.08] });
         } else {
           c.au.play('carp', { g: 0.7 });
@@ -817,7 +817,7 @@ const su: Chapter = async (c) => {
   let n = 0;
   const label = T('Köprünün gözlerinden geç', 'Fly through the eyes of the bridge');
   c.ui.objective(label, [0, 10]);
-  c.prompt('flap', T('Havalan', 'Take off'));
+  c.prompt(['yuru', 'flap'], T('Yürü ya da havalan', 'Walk about, or take off'));
   let side = 0;
   c.every(() => {
     let best: Gate | null = null;
@@ -861,7 +861,7 @@ const su: Chapter = async (c) => {
     const r = riverAt(f.pos.x, f.pos.z);
     const on = up < 2.3 && r.d < r.w && !f.perched;
     if (on) {
-      ink += (dt / 9) * (up < 1.2 ? 1.25 : 0.8) * clamp(f.speed / 15, 0.6, 1.5);
+      ink += (dt / 9) * (up < 1.2 ? 1.25 : 0.8) * clamp(f.speed / 10.5, 0.6, 1.5);
       if (Math.random() < dt * 14) g.fx.emit({ kind: 'spark', p: V(f.pos.x, WATER_Y + 0.12, f.pos.z), n: 2, spread: 0.7, vel: 0.5, v: V(0, 0.8, 0), life: 1.8, size: 0.09, color: [1, 0.62, 0.3], glow: 1.7, drag: 1 });
       if (Math.floor(ink * 8) !== Math.floor((ink - dt / 9) * 8)) c.ui.pluck(Math.floor(ink * 8) % 5, 0.7);
     }
@@ -929,7 +929,7 @@ const boran: Chapter = async (c) => {
   const spots = list.map((i) => fire(i, false, 2.2));
   c.ui.objective(T('Burçlara yakın geç, ateşler yansın', 'Fly close to the towers to light the fires'), [0, list.length]);
   c.music({ dem: 0.8, firtina: 1, erbane: 0.6 }, 1.5);
-  c.prompt('flap', T('Havalan', 'Take off'));
+  c.prompt(['yuru', 'flap'], T('Yürü ya da havalan', 'Walk about, or take off'));
   void c.until(() => !f.perched).then(() => c.prompt(null)).catch(() => {});
   let lit = 0;
   let bolt = 4;
@@ -1001,7 +1001,7 @@ const boran: Chapter = async (c) => {
   }, { leave: true });
   c.sit(seat(), R.yaw);
   c.free();
-  c.prompt('flap', T('Havalan', 'Take off'));
+  c.prompt(['yuru', 'flap'], T('Yürü ya da havalan', 'Walk about, or take off'));
   void c.until(() => !f.perched).then(() => c.prompt(null)).catch(() => {});
   // --- kılavuzluk
   let gi = 0;
@@ -1011,7 +1011,7 @@ const boran: Chapter = async (c) => {
     // kelek, kuşun gösterdiği son geçide kadar hızlanır; geride kalırsa bekler
     const wantZ = gi >= lanes.length ? 260 : (gi ? lanes[gi - 1][0] : -262) + 38;
     const gap = wantZ - R.z;
-    R.speed = damp(R.speed, f.perched ? 0.6 : clamp(gap * 0.3, 1.2, 11), 1.2, dt);
+    R.speed = damp(R.speed, f.perched ? 0.6 : clamp(gap * 0.3, 1.2, 7.5), 1.2, dt);
     let l = 0;
     for (const [z, x] of lanes) if (R.z < z + 12) { l = R.z > z - 46 ? x : 0; break; }
     R.latWant = l;
@@ -1046,7 +1046,7 @@ const boran: Chapter = async (c) => {
   }
   const stream = new Stream(spiral, 15, [0.8, 0.95, 1.25], 9);
   g.scene.add(stream.root);
-  f.currents = [{ pts: spiral, r: 17, power: 24 }];
+  f.currents = [{ pts: spiral, r: 17, power: 17 }];
   c.defer(() => { g.scene.remove(stream.root); f.currents = []; });
   c.ui.objective(T('Rüzgâra bin, bulutların üstüne tırman', 'Ride the wind above the clouds'));
   c.prompt('flap', T('Kanat çırp, akıntıda kal', 'Keep flapping, stay in the stream'));
@@ -1212,7 +1212,7 @@ const sabah: Chapter = async (c) => {
   });
   c.au.play('kanat', { g: 0.9, rev: 0.4 });
   c.ui.objective(T('Sürüyle uç', 'Fly with the flock'));
-  c.prompt('flap', T('Havalan', 'Take off'));
+  c.prompt(['yuru', 'flap'], T('Yürü ya da havalan', 'Walk about, or take off'));
   c.music({ dem: 0.8, erbane: 0.8, baglama: 0.9, kaval: 0.7, mey: 0.5, koro: 0.75 }, 3);
   await c.until(() => !f.perched);
   c.prompt(null);

@@ -15,9 +15,9 @@ export interface Race {
   r: number;
 }
 export const RACES: Race[] = [
-  { id: 'carsi', name: T('Çarşı Yolu', 'The Bazaar Run'), sub: T('Dağ Kapı’dan Mardin Kapı’ya, tentelerin üstünden', 'From Dağ Gate to Mardin Gate, just over the awnings'), gold: 29, silver: 37, r: 4 },
-  { id: 'sur', name: T('Sur Turu', 'Around the Wall'), sub: T('Keçi Burcu’ndan Keçi Burcu’na, bütün sur boyunca', 'The whole wall, from the Goat Tower and back'), gold: 98, silver: 122, r: 5.5 },
-  { id: 'dicle', name: T('Dicle Akıntısı', 'The Tigris Current'), sub: T('Suya değmeden köprünün gözüne', 'Low over the water to the arches of the bridge'), gold: 46, silver: 57, r: 4.6 },
+  { id: 'carsi', name: T('Çarşı Yolu', 'The Bazaar Run'), sub: T('Dağ Kapı’dan Mardin Kapı’ya, tentelerin üstünden', 'From Dağ Gate to Mardin Gate, just over the awnings'), gold: 43, silver: 54, r: 4 },
+  { id: 'sur', name: T('Sur Turu', 'Around the Wall'), sub: T('Keçi Burcu’ndan Keçi Burcu’na, bütün sur boyunca', 'The whole wall, from the Goat Tower and back'), gold: 146, silver: 178, r: 5.5 },
+  { id: 'dicle', name: T('Dicle Akıntısı', 'The Tigris Current'), sub: T('Suya değmeden köprünün gözüne', 'Low over the water to the arches of the bridge'), gold: 69, silver: 85, r: 4.6 },
 ];
 export const RANKS = [T('Esinti', 'Breeze'), T('Rüzgâr', 'Wind'), T('Boran', 'Storm')];
 /** 0 Esinti, 1 Rüzgâr, 2 Boran */

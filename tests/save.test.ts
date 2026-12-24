@@ -59,9 +59,15 @@ describe('depolaması kapalı çerçeve', () => {
 
 describe('defter ve yarış kaydı', () => {
   it('bilinen yerleri ve geçerli süreleri okur, gerisini atar', () => {
-    const d = parseSave(JSON.stringify({ v: 1, places: ['han', 'han', 'ay', 3, 'toString', 'kopru'], best: { carsi: 31.4, sur: -2, dicle: 'x', '<b>': 4 } }));
+    const d = parseSave(JSON.stringify({ v: 1, ucus: 2, places: ['han', 'han', 'ay', 3, 'toString', 'kopru'], best: { carsi: 31.4, sur: -2, dicle: 'x', '<b>': 4 } }));
     expect(d.places).toEqual(['han', 'kopru']);
     expect(d.best).toEqual({ carsi: 31.4 });
+  });
+  it('hızlı uçuş modelinin süreleri silinir, gerisi kalır', () => {
+    const d = parseSave(JSON.stringify({ v: 1, reached: 3, places: ['han'], best: { carsi: 24 } }));
+    expect(d.best).toEqual({});
+    expect(d.places).toEqual(['han']);
+    expect(d.reached).toBe(3);
   });
   it('eski kayıt yeni alanlar olmadan da açılır', () => {
     const d = parseSave('{"v":1,"reached":6,"chapter":6,"done":true,"towers":[3]}');

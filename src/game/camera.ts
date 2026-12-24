@@ -35,7 +35,7 @@ export class CameraRig {
   private lookW = 0;
   private lookYaw = 0;
   private lookPitch = 0;
-  private smoothSpeed = 14;
+  private smoothSpeed = 10;
   private room = 3;
   private roll = 0;
   private shot: Shot | null = null;
@@ -92,8 +92,8 @@ export class CameraRig {
     this.t += dt;
     this.shake = damp(this.shake, 0, 3.6, dt);
     // --- takip
-    this.yaw = dampAngle(this.yaw, f.aimYaw, 16, dt);
-    this.pitch = damp(this.pitch, f.aimPitch, 16, dt);
+    this.yaw = dampAngle(this.yaw, f.aimYaw, 11, dt);
+    this.pitch = damp(this.pitch, f.aimPitch, 11, dt);
     let yaw = this.yaw;
     let pitch = this.pitch;
     this.lookW = damp(this.lookW, this.lookAt ? 1 : 0, 3.2, dt);
@@ -109,7 +109,7 @@ export class CameraRig {
     this.smoothSpeed = damp(this.smoothSpeed, f.speed, 1.6, dt);
     const sp = f.speed;
     const perch = f.perched ? 1 : 0;
-    const want = perch ? 2.35 : 2.3 + smooth(12, 50, sp) * 0.95 + clamp((sp - this.smoothSpeed) * 0.05, -0.5, 1.1);
+    const want = perch ? 2.35 : 2.3 + smooth(9, 34, sp) * 0.8 + clamp((sp - this.smoothSpeed) * 0.05, -0.5, 1.1);
     this.dist = damp(this.dist, want, 5, dt);
     const target = this.fp.copy(f.pos).add(f.kay);
     target.y += perch ? 0.42 : 0.5;
@@ -142,9 +142,9 @@ export class CameraRig {
     const pos = target.addScaledVector(back, dist);
     const water = this.air.waterY + 0.35;
     if (pos.y < water && Math.abs(f.pos.y - this.air.waterY) < 30) pos.y = Math.max(pos.y, Math.min(water, f.pos.y + 0.6));
-    this.roll = damp(this.roll, f.roll * 0.2 * (1 - perch), 5, dt);
+    this.roll = damp(this.roll, f.roll * 0.16 * (1 - perch), 4, dt);
     const n = (k: number) => noise2(this.t * 9 + k * 31, k * 17.3) * 2 - 1;
-    const buzz = smooth(30, 54, sp) * 0.0045 + storm * 0.0035 * (1 - perch) + this.shake * 0.045 * (this.shakeOn ? 1 : 0.12);
+    const buzz = smooth(24, 38, sp) * 0.003 + storm * 0.0035 * (1 - perch) + this.shake * 0.045 * (this.shakeOn ? 1 : 0.12);
     this.e.set(clamp(cp, -1.45, 1.3) + n(1) * buzz, -yaw + n(2) * buzz, -this.roll + n(3) * buzz * 1.6);
     this.glanceW = damp(this.glanceW, this.glance ? 1 : 0, 3, dt);
     if (this.glance) {
@@ -160,8 +160,8 @@ export class CameraRig {
       this.e.y -= this.glanceYaw * this.glanceW;
     }
     this.q0.setFromEuler(this.e);
-    const fov = (perch ? 58 : 63) + smooth(15, 52, sp) * 24 + rush * 4 + this.fovBias;
-    this.fov = damp(this.fov, fov, 4, dt);
+    const fov = (perch ? 58 : 63) + smooth(11, 36, sp) * 13 + rush * 2.5 + this.fovBias;
+    this.fov = damp(this.fov, fov, 2.6, dt);
 
     // --- sinematik
     const step = this.wRate * dt;

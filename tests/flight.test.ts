@@ -44,26 +44,26 @@ describe('uçuş modeli', () => {
     expect(f.speed).toBeGreaterThan(FLIGHT.cruise - 3);
     expect(f.speed).toBeLessThan(FLIGHT.cruise + 3);
     expect(Math.abs(f.pos.y - 200)).toBeLessThan(6);
-    expect(f.pos.z).toBeLessThan(-120); // kuzeye
+    expect(f.pos.z).toBeLessThan(-85); // kuzeye
   });
   it('dalış hızlandırır, çekiş yükseklik kazandırır', () => {
     const f = make();
     run(f, { dive: true, pitch: -1 }, 3);
     const v = f.speed;
     const y = f.pos.y;
-    expect(v).toBeGreaterThan(36);
-    run(f, { pitch: 1 }, 2.6);
+    expect(v).toBeGreaterThan(22);
+    run(f, { pitch: 1 }, 3.8);
     expect(f.pos.y).toBeGreaterThan(y + 4);
     expect(f.speed).toBeLessThan(v);
   });
   it('kanat çırpma hızlandırır ve nefes tüketir, süzülme geri verir', () => {
     const f = make();
-    run(f, { flap: true }, 4);
-    expect(f.speed).toBeGreaterThan(21);
+    run(f, { flap: true }, 5);
+    expect(f.speed).toBeGreaterThan(14);
     expect(f.stamina).toBeLessThan(0.7);
     const s = f.stamina;
     run(f, {}, 3);
-    expect(f.stamina).toBeGreaterThan(s + 0.25);
+    expect(f.stamina).toBeGreaterThan(s + 0.2);
   });
   it('nefes bitse de uçmaya devam eder', () => {
     const f = make();
@@ -74,7 +74,7 @@ describe('uçuş modeli', () => {
   it('sağa girdi sağa (doğuya) döndürür ve sağa yatırır', () => {
     const f = make();
     run(f, { turn: 1 }, 0.7);
-    expect(f.yaw).toBeGreaterThan(0.6);
+    expect(f.yaw).toBeGreaterThan(0.45);
     expect(f.roll).toBeGreaterThan(0.3);
     expect(f.pos.x).toBeGreaterThan(0.5);
   });
@@ -86,7 +86,7 @@ describe('uçuş modeli', () => {
   });
   it('kafa kafaya çarpışmada duvarı geçmez, ölmez, yön değiştirir', () => {
     const f = make(world(30));
-    f.place(new THREE.Vector3(0, 50, 0), Math.PI / 2, 0, 40);
+    f.place(new THREE.Vector3(0, 50, 0), Math.PI / 2, 0, 30);
     run(f, { flap: true }, 3);
     expect(f.pos.x).toBeLessThan(30.1);
     expect(f.speed).toBeGreaterThanOrEqual(FLIGHT.min * 0.75);
@@ -100,7 +100,7 @@ describe('uçuş modeli', () => {
   });
   it('suya değerek uçmak coşkuyu doldurur', () => {
     const f = make(world(Infinity, 10), 11.2);
-    f.place(new THREE.Vector3(0, 11, 0), 0, 0, 22);
+    f.place(new THREE.Vector3(0, 11, 0), 0, 0, 16);
     f.aimPitch = -0.02;
     run(f, { flap: true }, 2.5);
     expect(f.pos.y).toBeGreaterThan(10);
@@ -121,6 +121,14 @@ describe('uçuş modeli', () => {
     expect(f.pos.x).toBeLessThan(1260);
     expect(Math.sin(f.yaw)).toBeLessThan(0.3);
   });
+  it('sakin uçar: dönüş yumuşak başlar, düz uçuş koşturmaz', () => {
+    const f = make();
+    f.update({ ...NO_STICK, lookX: 1.5 }, 1 / 60);
+    run(f, {}, 0.1);
+    expect(f.yaw).toBeLessThan(0.12);
+    run(f, { flap: true }, 8);
+    expect(f.speed).toBeLessThan(18);
+  });
   it('takla bir kez tetiklenir, biter', () => {
     const f = make();
     f.update({ ...NO_STICK, takla: true }, 1 / 60);
@@ -133,8 +141,8 @@ describe('uçuş modeli', () => {
     const f = make();
     f.currents = [{ pts: [new THREE.Vector3(0, 200, 0), new THREE.Vector3(0, 240, -400)], r: 14, power: 8 }];
     run(f, {}, 5);
-    expect(f.pos.z).toBeLessThan(-110);
-    expect(f.pos.y).toBeGreaterThan(203);
+    expect(f.pos.z).toBeLessThan(-75);
+    expect(f.pos.y).toBeGreaterThan(202);
   });
   it('yön vektörü birim uzunlukta', () => {
     expect(dirOf(1, 0.5).length()).toBeCloseTo(1);

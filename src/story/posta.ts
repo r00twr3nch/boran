@@ -272,7 +272,7 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     c.sit(f.pos.clone(), yaw);
   };
   const havalan = () => {
-    c.prompt('flap', T('Havalan', 'Take off'));
+    c.prompt(['yuru', 'flap'], T('Yürü ya da havalan', 'Walk about, or take off'));
     void c.until(() => !f.perched).then(() => c.prompt(null)).catch(() => {});
   };
 
@@ -426,7 +426,7 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     const yon = V(Math.sin(f.yaw), 0.25, -Math.cos(f.yaw));
     const p = M.p.clone();
     const on = V();
-    let v = 17;
+    let v = 12;
     let m = 0;
     let cool = 0;
     let cry = 2;
@@ -434,7 +434,7 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     await c.until((dt) => {
       el += dt;
       const u = M.p.distanceTo(f.pos);
-      v = damp(v, f.perched ? 8 : u > 60 ? 8.5 : u > 34 ? 12 : u < 7 ? 19.5 : 16 + 2 * Math.sin(el * 0.7), 1.4, dt);
+      v = damp(v, f.perched ? 5.6 : u > 60 ? 6 : u > 34 ? 8.4 : u < 7 ? 13.4 : 11 + 1.4 * Math.sin(el * 0.7), 1.4, dt);
       for (let k = 0; k < 24 && tur.getPointAt(s / L, on).distanceTo(p) < 15; k++) s = (s + 1.4) % L;
       yon.lerp(on.sub(p).normalize(), 1 - Math.exp(-2.4 * dt)).normalize();
       p.addScaledVector(yon, v * dt);
@@ -563,7 +563,7 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     const pts = xz.map(([x, z], k) => V(x, ys[k], z));
     const s = new Stream(pts, 13, [1.3, 0.86, 0.5], 8);
     g.scene.add(s.root);
-    f.currents = [{ pts, r: 15, power: 11 }];
+    f.currents = [{ pts, r: 15, power: 8 }];
     let eser = true;
     const dur = () => {
       if (!eser) return;

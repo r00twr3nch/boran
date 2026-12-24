@@ -299,7 +299,7 @@ export class Audio {
     const m = g.sky.mood;
     const cine = g.rig.cinematic ? 0.35 : 1;
     const sp = f.perched ? 0 : f.speed;
-    const k = smooth(8, 54, sp);
+    const k = smooth(6, 38, sp);
     const storm = m.storm;
     const gust = 0.5 + 0.5 * Math.sin(g.time * 0.83) * Math.sin(g.time * 0.31 + 1);
     set(this.wind.g.gain, (0.05 + k * k * 0.85) * cine + storm * (0.22 + gust * 0.26));
