@@ -1,0 +1,88 @@
+// README'deki kareleri oyundan yeniden çeker; `npm run dev` açık olmalı.
+// kullanım: node tools/galeri.mjs [ad ad …] [kol=2] [q=high] [tex=1024]
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright')); }
+
+const ay = { storm: 0, exposure: 12.5, wind: 0.7, sunEl: 19, sunPower: 0.0062, wet: 0.35 };
+/** ch/at: bölümün o saniyesi · fly: uçarken · p/t: sabit kamera · js: sayfada koşan işlev */
+const KARELER = {
+  kapak: { ch: 4, at: 31 },
+  'ekran/ucus': { fly: 1, p: [420, -38, 900], yaw: 3.9, pitch: 0.03, speed: 17, sec: 1.2, mood: 'gunbatimi' },
+  'ekran/dam': { ch: 0, at: 16 },
+  'ekran/carsi': { p: [32.4, 2.2, 72], t: [28, 1.3, 52], mood: 'sabah', fov: 52 },
+  'ekran/tas': { ch: 1, at: 22 },
+  'ekran/damlar': { p: [-60, 17, 240], t: [-103, 3, 278], mood: 'gunbatimi', fov: 50 },
+  'ekran/suru': { fly: 1, p: [-540, -1.6, 352], yaw: -0.55, pitch: -0.03, speed: 15, sec: 1.7, mood: 'sabah' },
+  'ekran/fener': { ch: 5, at: 62, perch: 0.8 },
+  'ekran/bulut': { fly: 1, p: [470, 828, 300], yaw: 3.75, speed: 18, sec: 1.2, mood: 'boran', mod: ay, stick: { turn: -0.35 } },
+  'ekran/yaris': { js: yaris },
+  'ekran/cift': { js: cift },
+};
+
+/** Saksağanla yan yana: kamera rakibin gerisinde, oyuncu bir kanat boyu yanında */
+async function yaris() {
+  const { B } = window;
+  await B.race('dicle', 46.6);
+  const g = B.g, M = B.a.stage.magpie, f = g.player.flight;
+  g.setMood('ikindi', 0);
+  g.pilot = () => ({ turn: 0, pitch: 0, lookX: 0, lookY: 0, flap: true, dive: false, takla: false });
+  const yaw = M.yaw, F = [Math.sin(yaw), -Math.cos(yaw)], R = [Math.cos(yaw), Math.sin(yaw)];
+  const at = (ileri, yan, y) => new B.THREE.Vector3(M.p.x + F[0] * ileri + R[0] * yan, M.p.y + y, M.p.z + F[1] * ileri + R[1] * yan);
+  f.place(at(0.7, -1.75, 0.55), yaw, 0, 19);
+  for (let i = 0; i < 34; i++) {
+    g.simulate(1 / 60);
+    g.fade = 0;
+    g.cam.fov = 50;
+    g.cam.updateProjectionMatrix();
+    g.cam.position.copy(at(-3.1, -1.2, 0.5));
+    g.cam.lookAt(at(2.4, -0.875, 0.25));
+    g.cam.updateMatrixWorld();
+    if (i > 7) g.render();
+  }
+}
+
+/** Çift süren öküzler: kamera sabanın eksenine göre yerleşir */
+async function cift() {
+  const { B } = window;
+  const c = B.g.world.kirsal.ciftler[0], saban = B.g.life.ciftler.saban[0];
+  const y = B.g.world.terrain.height(c.x, c.z);
+  await B.shot({ p: [c.x + 14, y + 6, c.z + 14], t: [c.x, y, c.z], mood: 'ikindi', fov: 50, frames: 6 });
+  saban.updateMatrixWorld(true);
+  const V = (x, h, z) => saban.localToWorld(new B.THREE.Vector3(x, h, z)).toArray();
+  B.shot({ p: V(5.4, 1.35, 5.2), t: V(0, 1.15, 0.2), mood: 'ikindi', fov: 50, frames: 10 });
+}
+
+const arg = process.argv.slice(2);
+const opt = Object.fromEntries(arg.filter((s) => s.includes('=')).map((s) => s.split('=')));
+const ask = arg.filter((s) => !s.includes('='));
+const is = Object.keys(KARELER).filter((k) => !ask.length || ask.includes(k) || ask.includes(k.replace('ekran/', '')));
+const W = 1600, H = 900;
+fs.mkdirSync('docs/ekran', { recursive: true });
+await Promise.all(Array.from({ length: Math.min(+(opt.kol ?? 2), is.length) }, async () => {
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage({ viewport: { width: W, height: H } });
+  p.setDefaultTimeout(600000);
+  p.on('pageerror', (e) => console.log('[hata]', e.message));
+  await p.goto(`${opt.url ?? 'http://localhost:5173/'}?q=${opt.q ?? 'high'}&tex=${opt.tex ?? 1024}&dev=1`);
+  await p.waitForFunction(() => window.B);
+  for (let ad; (ad = is.shift()); ) {
+    const t = Date.now(), { js, ...k } = KARELER[ad];
+    if (js) await p.evaluate(js);
+    else await p.evaluate((s) => (s.fly ? window.B.fly(s) : s.ch !== undefined ? window.B.scene(s) : window.B.shot(s)), { frames: 14, ...k });
+    const data = await p.evaluate((w) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = (w * 9) / 16;
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(document.getElementById('gl'), 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.86);
+    }, ad === 'kapak' ? 1600 : 1280);
+    fs.writeFileSync(`docs/${ad}.jpg`, Buffer.from(data.split(',')[1], 'base64'));
+    console.log(`docs/${ad}.jpg`, Math.round((Date.now() - t) / 1000) + ' sn');
+  }
+  await b.close();
+}));

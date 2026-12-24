@@ -92,6 +92,7 @@ npm run dev                 # aşağıdakiler çalışan sunucu ister
 node tools/e2e.mjs          # otomatik pilot yedi bölümü baştan sona oynar; oynarken derlenen gölgelendiriciyi hata sayar
 node tools/play.mjs         # gerçek klavye, fare ve dokunma olaylarıyla dener
 node tools/stats.mjs        # kademe kademe üçgen ve çizim çağrısı dökümü
+node tools/galeri.mjs       # bu sayfadaki kareleri oyundan yeniden çeker
 ```
 
 Tarayıcılı denemeler için Playwright gerekir (`npm i -D playwright && npx playwright install chromium`).
