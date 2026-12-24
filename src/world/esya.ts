@@ -1,4 +1,5 @@
 import { Rng, clamp, noise2, smooth } from '../core/math';
+import { daire, dogru, elips, on, yildiz } from '../core/sdf2';
 import { boxSdf, ellipsoid, limb, sdfMesh, smin, type Sdf } from '../render/sdf';
 import { TEX } from '../render/textures';
 import { BEZ, DUZ, METAL, type MeshBuilder, type RGB, type V3 } from './builder';
@@ -65,26 +66,6 @@ export function cingirak(mb: MeshBuilder) {
 }
 
 // ------------------------------------------------------------------ işlenen taş
-/** İki boyutlu imzalı uzaklıklar (oyma deseni için) */
-const daire = (x: number, y: number, cx: number, cy: number, r: number) => Math.hypot(x - cx, y - cy) - r;
-const elips = (x: number, y: number, cx: number, cy: number, a: number, b: number, t = 0) => {
-  const c = Math.cos(t);
-  const s = Math.sin(t);
-  const u = ((x - cx) * c + (y - cy) * s) / a;
-  const v = (-(x - cx) * s + (y - cy) * c) / b;
-  const k = Math.hypot(u, v);
-  return (k - 1) * Math.min(a, b);
-};
-const dogru = (x: number, y: number, ax: number, ay: number, bx: number, by: number, r0: number, r1 = r0) => {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(x - ax - dx * t, y - ay - dy * t) - (r0 + (r1 - r0) * t);
-};
-/** Sekiz köşeli yıldız */
-const yildiz = (x: number, y: number, r: number) => Math.min(Math.max(Math.abs(x), Math.abs(y)), Math.max(Math.abs(x + y), Math.abs(x - y)) * 0.7071) - r;
-
-const on = (d: number, w = 0.0045) => 1 - smooth(-w, w, d);
 /** Çevre pervazı: dış kenar ve bir silme */
 const pervaz = (x: number, y: number, w: number, h: number) => {
   const c = Math.min(w - Math.abs(x), h - Math.abs(y));

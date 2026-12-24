@@ -164,12 +164,23 @@ export class MeshBuilder {
     vl = Math.max(vl, Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]));
     const ao = o.ao ?? 1;
     const A = Array.isArray(ao) ? ao : [ao, ao, ao, ao];
-    const i = this.vert(a, n, 0, 0, layer, o, A[0]);
+    let u0 = 0;
+    if (layer === KITABE) {
+      [u0, ul] = this.bolme(ul / vl);
+      vl = 1;
+    }
+    const i = this.vert(a, n, u0, 0, layer, o, A[0]);
     this.vert(b, n, ul, 0, layer, o, A[1]);
     this.vert(c, n, ul, vl, layer, o, A[2]);
-    this.vert(d, n, 0, vl, layer, o, A[3]);
+    this.vert(d, n, u0, vl, layer, o, A[3]);
     this.tri(i, i + 1, i + 2);
     this.tri(i, i + 2, i + 3);
+  }
+  /** Boyu `e` şerit yüksekliği olan yazı kuşağına düşen desen aralığı: ya tam bölmeler ya da bir bölmenin ortası */
+  private bolme(e: number): [number, number] {
+    const s = 4 * (this.count % 61);
+    if (e < 3) return [s + 2 - e / 2, s + 2 + e / 2];
+    return [s + 0.29, s + 4 * Math.max(1, Math.round((e + 0.58) / 4)) - 0.29];
   }
   /** Eksen hizalı kutu; faces: t(üst) b(alt) n(-z) s(+z) e(+x) w(-x) */
   box(x: number, y: number, z: number, sx: number, sy: number, sz: number, layer: number, o: FaceOpt = {}, faces = 'tnsew', aoBase = 1) {
@@ -181,26 +192,38 @@ export class MeshBuilder {
     const z1 = z + sz / 2;
     const ao: [number, number, number, number] = [aoBase, aoBase, 1, 1];
     const s = { ...o, ao: o.ao ?? ao };
-    if (faces.includes('s')) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], layer, s);
-    if (faces.includes('n')) this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], layer, s);
-    if (faces.includes('e')) this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], layer, s);
-    if (faces.includes('w')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], layer, s);
-    if (faces.includes('t')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], layer, o);
-    if (faces.includes('b')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], layer, o);
+    // yazı yalnız geniş yüzlere işlenir
+    const yan = (en: number) => (layer === KITABE && en < sy * 1.4 ? TEX.KALKER : layer);
+    const ust = layer === KITABE ? TEX.KALKER : layer;
+    if (faces.includes('s')) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], yan(sx), s);
+    if (faces.includes('n')) this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], yan(sx), s);
+    if (faces.includes('e')) this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], yan(sz), s);
+    if (faces.includes('w')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], yan(sz), s);
+    if (faces.includes('t')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], ust, o);
+    if (faces.includes('b')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], ust, o);
   }
   /** Döner yüzey. profil: [yarıçap, y][] aşağıdan yukarı */
   lathe(cx: number, cz: number, prof: [number, number][], n: number, layer: number | ((i: number) => number), o: FaceOpt & { a0?: number; a1?: number; flat?: boolean; inside?: boolean; /** desenin yatay ölçüsü: verilirse dilimler arasında kaymaz */ ur?: number } = {}) {
     const a0 = o.a0 ?? 0;
     const a1 = o.a1 ?? Math.PI * 2;
     let vAcc = 0;
+    // yazı kuşağı: desen boyu profilin boyuna, bölmeler çevreye oturur
+    const yazi = layer === KITABE;
+    const boy = yazi ? prof.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - prof[i - 1][0], p[1] - prof[i - 1][1]) : 0), 0) : 1;
+    let [k0, k1] = [0, 0];
+    if (yazi) {
+      const e = (Math.max(...prof.map((p) => p[0])) * Math.abs(a1 - a0)) / boy;
+      [k0, k1] = Math.abs(a1 - a0) > 6.28 && e > 3 ? [0, 4 * Math.max(1, Math.round(e / 4))] : this.bolme(e);
+    }
     for (let i = 0; i < prof.length - 1; i++) {
       const [r0, y0] = prof[i];
       const [r1, y1] = prof[i + 1];
       const L = typeof layer === 'function' ? layer(i) : layer;
-      const dl = Math.hypot(r1 - r0, y1 - y0);
-      if (dl < 1e-5) continue;
-      const ny = (r0 - r1) / dl;
-      const nr = (y1 - y0) / dl;
+      const dy = Math.hypot(r1 - r0, y1 - y0);
+      const dl = dy / boy;
+      if (dy < 1e-5) continue;
+      const ny = (r0 - r1) / dy;
+      const nr = (y1 - y0) / dy;
       // Yumuşak profil normalleri: komşu parçalarla ortalama (keskin köşelerde değil)
       const nrm = (j: number): [number, number] => {
         if (j < 0 || j >= prof.length - 1) return [nr, ny];
@@ -218,7 +241,7 @@ export class MeshBuilder {
         const t = a0 + ((a1 - a0) * k) / n;
         const c = Math.cos(t);
         const s = Math.sin(t);
-        const u = -rm * t;
+        const u = yazi ? k1 + ((k0 - k1) * k) / n : -rm * t;
         const sg = o.inside ? -1 : 1;
         if (o.flat) {
           if (k === n) break;
@@ -228,10 +251,11 @@ export class MeshBuilder {
           const cm = Math.cos((t + t2) / 2);
           const sm = Math.sin((t + t2) / 2);
           const nn: V3 = [cm * nr * sg, ny * sg, sm * nr * sg];
-          const j = this.vert([cx + c2 * r0, y0, cz + s2 * r0], nn, -rm * t2, vAcc, L, o, (o.ao as number) ?? 1);
+          const u2 = yazi ? k1 + ((k0 - k1) * (k + 1)) / n : -rm * t2;
+          const j = this.vert([cx + c2 * r0, y0, cz + s2 * r0], nn, u2, vAcc, L, o, (o.ao as number) ?? 1);
           this.vert([cx + c * r0, y0, cz + s * r0], nn, u, vAcc, L, o, (o.ao as number) ?? 1);
           this.vert([cx + c * r1, y1, cz + s * r1], nn, u, vAcc + dl, L, o, (o.ao as number) ?? 1);
-          this.vert([cx + c2 * r1, y1, cz + s2 * r1], nn, -rm * t2, vAcc + dl, L, o, (o.ao as number) ?? 1);
+          this.vert([cx + c2 * r1, y1, cz + s2 * r1], nn, u2, vAcc + dl, L, o, (o.ao as number) ?? 1);
           if (o.inside) {
             this.tri(j, j + 2, j + 1);
             this.tri(j, j + 3, j + 2);
@@ -559,8 +583,6 @@ export function stoneMaterial(tex: SurfaceTextures) {
       ${GLSL_DETAIL}
       const float SZ[${TEX_COUNT}]=float[${TEX_COUNT}](${TEX_SIZE.map((v) => v.toFixed(2)).join(',')}); const float DZ[4]=float[4](${DETAIL_SIZE.map((v) => (1 / v).toFixed(4)).join(',')});
       uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; varying vec4 vCol; varying vec4 vDat; varying vec2 vTuv;
-      float gl(vec2 p){ // yazı kuşağı: köşeli kufi benzeri desen
-        vec2 c=floor(p*vec2(5.0,7.0)); float v=step(0.42,fract(sin(dot(floor(c/vec2(1.0,3.0)),vec2(12.98,78.2)))*43758.5)); float b=step(c.y,1.5)*step(0.5,c.y); float st=step(0.5,mod(c.x,2.0))*v; return max(b,st)*step(0.5,c.y)*step(c.y,5.5); }
     `,
     surface: /* glsl */ `
       {
@@ -568,11 +590,12 @@ export function stoneMaterial(tex: SurfaceTextures) {
         vec4 mac=texture(uNoise,(vWPos.xz+vWPos.y*0.7)*0.021); 
         if(id<19.5||id==20.0||id==23.0){
           float L=id; if(id==20.0){ float row=floor(vWPos.y/0.62); L=mod(row,2.0)<1.0?0.0:2.0; tuv=vec2(vTuv.x*${(4 / TEX_SIZE[0]).toFixed(4)},vWPos.y/${TEX_SIZE[0].toFixed(2)}); }
-          if(id==23.0) L=2.0;
-          vec4 a=texture(tA,vec3(tuv,L)); vec4 n=texture(tN,vec3(tuv,L));
+          vec4 a, n;
+          if(id==23.0){ // yazı kuşağı: her bölme karodaki dört sıradan birini alır; bölmeler gülcede buluşur
+            L=15.0; float s=floor(4.0*fract(sin(floor(tuv.x)*12.9898+4.1)*43758.5453)); vec3 tc=vec3(fract(tuv.x),(s+clamp(tuv.y*4.0,0.004,0.996))*0.25,L); vec2 gx=dFdx(tuv), gy=dFdy(tuv); a=textureGrad(tA,tc,gx,gy); n=textureGrad(tN,tc,gx,gy);
+          } else { a=texture(tA,vec3(tuv,L)); n=texture(tN,vec3(tuv,L)); }
           vec3 alb=mix(a.rgb,vec3(0.172,0.169,0.170),vDat.w)*tint;
           vec2 nxy=(n.xy*2.0-1.0)*(1.0-vDat.w); // vDat.w: perdahlı yüz, iri kırıklar silinir
-          if(id==23.0){ float e=0.03; float g0=gl(vTuv*4.0); alb*=mix(0.58,1.05,g0); nxy+=vec2(gl(vTuv*4.0-vec2(e,0.0))-gl(vTuv*4.0+vec2(e,0.0)),gl(vTuv*4.0-vec2(0.0,e))-gl(vTuv*4.0+vec2(0.0,e)))*0.8*exp(-dist*0.02); }
           { // yakın plan: gözenek, yonu izi, çakıl, lif
             float yk=yakinlik(dist); vec2 mq=tuv*SZ[int(L)]; vec2 gx=dFdx(mq), gy=dFdy(mq);
             if(yk>0.004&&L!=10.0){ int k=L<1.5||L==6.0||L==9.0?0:L<3.5||L==8.0?1:L==5.0?3:2; float on=k==0?smoothstep(0.26,0.50,a.a):1.0; vec4 dt=yakinDoku(float(k),mq*DZ[k],gx*DZ[k],gy*DZ[k]);

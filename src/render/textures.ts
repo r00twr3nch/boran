@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Pass, hdrTarget } from './fullscreen';
+import { yaziHaritasi } from './yazi';
 
 /** Pişirilen yüzey katmanları. */
 export const TEX = {
@@ -18,10 +19,11 @@ export const TEX = {
   TARLA: 12,
   KUM: 13,
   ANIZ: 14, // biçilmiş buğday: sıra sıra sap dibi, dökülmüş saman
+  YAZI: 15, // yazı kuşağı: üst üste dört ayrı bölme
 } as const;
-export const TEX_COUNT = 15;
+export const TEX_COUNT = 16;
 /** Bir doku karesinin kapladığı metre. */
-export const TEX_SIZE = [4.6, 3.4, 3.2, 4, 5, 2, 3.2, 6, 4, 9, 2.2, 5, 7, 5, 4.2];
+export const TEX_SIZE = [4.6, 3.4, 3.2, 4, 5, 2, 3.2, 6, 4, 9, 2.2, 5, 7, 5, 4.2, 4];
 
 const NOISE_LIB = /* glsl */ `
 float h11(float n){ return fract(sin(n * 127.1) * 43758.5453); }
@@ -211,12 +213,21 @@ void aniz(vec2 uv, out float h, out vec3 a, out float r){
   h=0.30+0.25*f+0.12*g+0.42*stub+0.25*st; a=mix(vec3(0.47,0.375,0.255),vec3(0.60,0.495,0.345),f)*(0.86+0.26*g);
   a=mix(a,vec3(0.80,0.665,0.395)*(0.74+0.42*n),stub*0.86); a=mix(a,vec3(0.86,0.745,0.49),st*0.8); a=mix(a,vec3(0.72,0.60,0.37),smoothstep(0.45,0.8,fbm(uv*5.0+3.0,5.0,4))*0.4); r=0.94;
 }
+uniform sampler2D tY;
+void yazi(vec2 uv, out float h, out vec3 a, out float r){
+  float y=texture(tY,uv).r, face=fbm(uv*44.0,44.0,4), leke=fbm(uv*9.0,9.0,4), st=fbm(vec2(uv.x*30.0,uv.y*6.0),30.0,4);
+  y*=1.0-0.5*smoothstep(0.58,0.78,fbm(uv*13.0+5.0,13.0,4)); // yer yer kütleşmiş
+  float pits=smoothstep(0.72,0.86,fbm(uv*70.0+2.0,70.0,3)), q=fract(uv.x*2.0+floor(uv.y*4.0)*0.37), derz=1.0-smoothstep(0.0010,0.0030,abs(q-0.5)*0.5);
+  h=0.18+0.64*y+0.10*face-0.10*pits-0.20*derz;
+  a=mix(vec3(0.80,0.745,0.635),vec3(0.70,0.63,0.515),leke)*(0.86+0.2*face); a*=mix(0.56,1.06,smoothstep(0.0,0.75,y));
+  a=mix(a,vec3(0.45,0.41,0.35),smoothstep(0.55,0.8,st)*0.25); a*=1.0-0.2*pits; a=mix(a,vec3(0.40,0.36,0.30),derz*0.6); r=0.82+0.12*face;
+}
 void evalLayer(int l, vec2 uv, out float h, out vec3 a, out float r){
   h=0.5;a=vec3(0.5);r=0.9;
   if(l==0) bazalt(uv,h,a,r); else if(l==1) ev(uv,h,a,r); else if(l==2) kalker(uv,h,a,r); else if(l==3) siva(uv,h,a,r);
   else if(l==4) dam(uv,h,a,r); else if(l==5) ahsap(uv,h,a,r); else if(l==6) kaldirim(uv,h,a,r); else if(l==7) toprak(uv,h,a,r);
   else if(l==8) kursun(uv,h,a,r); else if(l==9) kaya(uv,h,a,r); else if(l==10) kilim(uv,h,a,r); else if(l==11) cim(uv,h,a,r);
-  else if(l==12) tarla(uv,h,a,r); else if(l==13) kum(uv,h,a,r); else aniz(uv,h,a,r);
+  else if(l==12) tarla(uv,h,a,r); else if(l==13) kum(uv,h,a,r); else if(l==14) aniz(uv,h,a,r); else yazi(uv,h,a,r);
 }
 `;
 
@@ -225,12 +236,19 @@ export interface SurfaceTextures {
   normal: THREE.DataArrayTexture; // xy: normal, z: pürüz, w: oyuk gölgesi
 }
 
-const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 9.0, 1.6, 4.0, 4.2, 3.8, 3.6];
+const NORMAL_STRENGTH = [5.2, 5.0, 3.4, 2.6, 2.4, 2.6, 5.5, 3.2, 3.0, 9.0, 1.6, 4.0, 4.2, 3.8, 3.6, 4.4];
 
 export async function bakeSurfaces(r: THREE.WebGLRenderer, size: number, tick: (f: number) => Promise<void>): Promise<SurfaceTextures> {
   const uL = { value: 0 };
-  const pH = new Pass(`${NOISE_LIB}${LAYERS} uniform int uL; void main(){ float h,r; vec3 a; evalLayer(uL, vUv, h, a, r); outColor = vec4(h, r, 0.0, 1.0); }`, { uL });
-  const pA = new Pass(`${NOISE_LIB}${LAYERS} uniform int uL; void main(){ float h,r; vec3 a; evalLayer(uL, vUv, h, a, r); outColor = vec4(clamp(a,0.0,1.0), clamp(h,0.0,1.0)); }`, { uL });
+  const en = Math.min(1024, size);
+  const yazi = new THREE.DataTexture(yaziHaritasi(en) as Uint8Array<ArrayBuffer>, en, en, THREE.RedFormat, THREE.UnsignedByteType);
+  yazi.wrapS = yazi.wrapT = THREE.RepeatWrapping;
+  yazi.minFilter = yazi.magFilter = THREE.LinearFilter;
+  yazi.unpackAlignment = 1;
+  yazi.needsUpdate = true;
+  const tY = { value: yazi };
+  const pH = new Pass(`${NOISE_LIB}${LAYERS} uniform int uL; void main(){ float h,r; vec3 a; evalLayer(uL, vUv, h, a, r); outColor = vec4(h, r, 0.0, 1.0); }`, { uL, tY });
+  const pA = new Pass(`${NOISE_LIB}${LAYERS} uniform int uL; void main(){ float h,r; vec3 a; evalLayer(uL, vUv, h, a, r); outColor = vec4(clamp(a,0.0,1.0), clamp(h,0.0,1.0)); }`, { uL, tY });
   const tH = hdrTarget(size, size, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const pN = new Pass(
     `uniform sampler2D tH; uniform float uS; uniform float uK;
@@ -263,6 +281,7 @@ export async function bakeSurfaces(r: THREE.WebGLRenderer, size: number, tick: (
   r.setRenderTarget(null);
   tH.dispose();
   out.dispose();
+  yazi.dispose();
   const mk = (d: Uint8Array, srgb: boolean) => {
     const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, size, size, TEX_COUNT);
     t.format = THREE.RGBAFormat;
