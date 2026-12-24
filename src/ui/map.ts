@@ -1,5 +1,5 @@
 import { hash2 } from '../core/math';
-import { EDGE, GATES, cityDist, PLACES, RIVER_F, ROADS, WALL, hevselMask, edgeDist, riverAt, type PlaceId } from '../world/layout';
+import { EDGE, GATES, IC_SUR, cityDist, PLACES, RIVER_F, ROADS, WALL, hevselMask, edgeDist, riverAt, type PlaceId } from '../world/layout';
 import { KOYLER } from '../world/kirsal';
 import { fields } from '../world/parcel';
 import { i18n } from './i18n';
@@ -79,6 +79,8 @@ function ground() {
     const r = 13 * Math.sqrt(i + 0.6);
     return `<rect x="-6" y="-5" width="12" height="10" transform="translate(${f(x + Math.cos(t) * r * 1.2)} ${f(z + Math.sin(t) * r)}) rotate(${f((a + (i % 2) * 1.57) * 57)})"/>`;
   }).join('')).join('');
+  // İçkale'nin suru: Artuklu Kemeri'nde kesilir
+  const ic = IC_SUR.map(([x, z], i) => `${i && IC_SUR[i - 1][2] !== 2 ? 'L' : 'M'}${f(x)} ${f(z)}`).join('');
   const roads = ROADS.map((r) => `<path d="${line(r.p)}"/>`).join('');
   base = `<defs><pattern id="su" width="46" height="20" patternUnits="userSpaceOnUse"><path d="M0 10q11 -9 23 0t23 0" fill="none" stroke="#8fa3a6" stroke-width="3"/></pattern></defs>
 <path d="${river}" fill="#2c3a3f"/><path d="${river}" fill="url(#su)" stroke="#8fa3a6" stroke-width="4"/>
@@ -89,6 +91,7 @@ function ground() {
 <path d="M262 950L428 1018" stroke="#17181b" stroke-width="26"/><path d="M262 950L428 1018" stroke="#efe5d0" stroke-width="17"/><path d="M270 953L420 1015" stroke="#17181b" stroke-width="10" stroke-dasharray="9 6"/>
 <path d="${line(WALL)}Z" fill="rgb(239 229 208 / 0.08)"/>
 <g fill="none" stroke="#bfb298" stroke-width="7" opacity="0.8"><path d="M6 -380L44 362"/><path d="M-480 10L26 2L393 -6"/></g>
+<path d="${ic}" fill="none" stroke="#efe5d0" stroke-width="8" stroke-linejoin="round"/>
 <path d="${line(WALL)}Z" fill="none" stroke="#efe5d0" stroke-width="13" stroke-linejoin="round"/>`;
   return base;
 }
