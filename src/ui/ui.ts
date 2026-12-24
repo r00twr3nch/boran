@@ -95,6 +95,9 @@ export class UI {
   private news = h('div', 'haber gizli');
   private foundEl = h('div', 'bulundu gizli');
   private foundT = 0;
+  private foundAlt = 0;
+  /** Sol üstteki yazıların altı: kenar işaretleri buradan aşağıda durur */
+  private solUst = 0;
   private line = h('div', 'replik gizli', '<span class="kim"></span><span class="soz"></span>');
   private skipEl = h('button', 'gec gizli');
   private verseEl = h('div', 'kita');
@@ -189,6 +192,7 @@ export class UI {
   private drawTip() {
     const p = this.tipT;
     this.tip.classList.toggle('gizli', !p);
+    this.root.classList.toggle('ipuclu', !!p);
     this.touch.querySelectorAll<El>('[data-k]').forEach((b) => b.classList.toggle('vurgu', !!p?.k.includes(b.dataset.k === 'land' ? 'act' : (b.dataset.k as PromptKey))));
     if (!p) return;
     const d = this.g.input.device;
@@ -211,6 +215,7 @@ export class UI {
   found(name: T, n: number, all: number) {
     this.foundEl.innerHTML = `<b>${esc(tx(name))}</b><span>${tx(M.bookFound)} ${n}/${all}</span>`;
     this.foundEl.classList.remove('gizli');
+    this.foundAlt = this.foundEl.offsetTop + this.foundEl.offsetHeight;
     this.foundT = 4.5;
   }
   voices(n: number, ring = -1) {
@@ -613,7 +618,8 @@ export class UI {
     const row = H * 0.055 + 12;
     // alt ortadaki söz, ipucu ve nefes yayı okunur kalsın: işaretler onların üstünde durur
     const orta = W * (g.input.device === 'touch' ? 0.34 : 0.5);
-    const alt = H * (this.line.classList.contains('gizli') ? (this.tipT ? 0.75 : 0.82) : 0.6);
+    const alt = H * (this.line.classList.contains('gizli') ? (this.tipT ? 0.75 : 0.82) : this.tipT ? 0.6 : 0.68);
+    this.solUst = damp(this.solUst, Math.max(H * 0.24, this.foundT > 0 ? this.foundAlt + row * 0.6 : 0), 9, dt);
     this.marks.forEach((m, i) => {
       const k = this.markers[i];
       if (!k || g.rig.cinematic) {
@@ -635,7 +641,7 @@ export class UI {
       }
       const px = (x * 0.5 + 0.5) * W;
       let py = (-y * 0.5 + 0.5) * H;
-      if (px < W * 0.36) py = Math.max(py, H * 0.24); // görev yazısının üstüne binmesin
+      if (px < W * 0.36) py = Math.max(py, this.solUst); // görev ve defter yazısının üstüne binmesin
       const son = Math.abs(px - orta) < W * 0.24 ? alt : H;
       py = Math.min(py, son);
       let yon = py >= son ? -row : row;
