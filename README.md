@@ -56,6 +56,8 @@ Damlara, duvarlara ve suya yakın uçtukça hızın artar.
   kıl çadır obası, bostan, otlayan sürüler, çift süren öküzler, yolda kervanlar. Alçaktan geçersen koyunlar ürker, köylüler el sallar.
 - **Türkü:** Oyun için yazılmış beş kıtalık, on bir heceli bir türkü. Müzik tek bir ezginin eşzamanlı katmanlarından oluşur;
   her dost bir çalgıyı geri getirir.
+- **Hevsel'de güz:** Pazı, lahana, marul, mor reyhan ve ayakta kurumuş mısır; aralarında su arkları, tarlada bahçıvanlar, küfeler
+  ve tepesine karga konmuş korkuluklar. Mısırın içinden uçarsan saplar iki yana açılır, serçeler topluca kalkar.
 - **Uçurtmalar:** Çocuklar damlarda kâğıt uçurtma uçurur. Yanından geçersen savrulur, rüzgârı da nefesini tazeler.
 - **Uçuş:** Kaldırma, sürükleme, soluk, yüzeye yakın uçuş, dalış, takla ve sürüyle uçma.
 - **Defter:** Şehrin 22 gerçek ve gündelik yeri, harita üstünde. Yakınından geçtiğin yer kısa bir notla deftere yazılır.

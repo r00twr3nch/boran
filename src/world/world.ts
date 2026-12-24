@@ -9,6 +9,7 @@ import { Kirsal } from './kirsal';
 import { Landmarks } from './landmarks';
 import { WATER_Y } from './layout';
 import { Terrain } from './terrain';
+import { Sebze, misirlar } from './bahce';
 import { Foliage, Grass } from './foliage';
 import { sofralar } from './sofra';
 import { Water } from './water';
@@ -35,11 +36,14 @@ export class World {
   city!: City;
   walls!: CityWalls;
   marks!: Landmarks;
+  /** Hevsel'in mısırı: ayakta duranlar ve biçilmiş uçlar */
+  misir!: ReturnType<typeof misirlar>;
   kirsal!: Kirsal;
   stone!: THREE.Material;
   private depth = stoneDepth();
   foliage!: Foliage;
   grass: Grass | null = null;
+  sebze: Sebze | null = null;
   water!: Water;
   /** half: geniş hücrelerde uzaklık merkeze değil hücrenin kenarına ölçülür */
   private lods: { hi: THREE.Mesh; lo: THREE.Mesh; x: number; z: number; half: number }[] = [];
@@ -73,12 +77,17 @@ export class World {
     this.foliage = new Foliage(this.terrain, leaf, this.q);
     this.foliage.spots.push(...this.city.trees, ...this.marks.trees, ...this.kirsal.trees);
     this.foliage.scatter((x, z) => this.kirsal.dolu(x, z));
+    const misir = misirlar(this.terrain, (x, z) => this.kirsal.dolu(x, z));
+    this.foliage.spots.push(...misir.dikili);
+    this.misir = misir;
     this.foliage.build();
     this.root.add(this.foliage.root);
     this.casters.push(...this.foliage.casters);
     if (this.q.grass) {
       this.grass = new Grass(this.terrain, this.q.grass);
       this.root.add(this.grass.mesh);
+      this.sebze = new Sebze(this.terrain, { low: 0, medium: 17, high: 25, ultra: 34 }[this.q.tier], this.q.msaa > 2);
+      this.root.add(this.sebze.mesh);
     }
     this.water = new Water(this.terrain, refl, this.marks.piers, this.q.tier === 'low' ? 1 : this.q.tier === 'medium' ? 3 : 5);
     this.water.engel.push(...this.kirsal.kayalar.map((k) => ({ ...k, on: true, kaya: true })));
@@ -150,6 +159,7 @@ export class World {
   update(cam: THREE.Vector3, focus: THREE.Vector3) {
     this.foliage.update(cam);
     this.grass?.update(focus, this.terrain);
+    this.sebze?.update(focus, this.terrain);
     for (const l of this.lods) {
       const near = Math.hypot(Math.max(0, Math.abs(cam.x - l.x) - l.half), cam.y * 0.8, Math.max(0, Math.abs(cam.z - l.z) - l.half)) < this.q.cityLod * this.reach * (l.half ? 0.55 : 1);
       if (near) {

@@ -8,7 +8,8 @@ import { c2, dizi, fener, kilim, laundry, minder, rope } from './dam';
 import { kaya } from './kelek';
 import { OTURAN, TUNEK, UST, kiyi } from './kiyi';
 import { PLACES, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
-import { type Field, CROP, cropOf, fields, parcel } from './parcel';
+import { bel, korkuluk, kufe } from './hevsel';
+import { BAHCE_EN, BAHCE_KAY, type Field, CROP, SIRA, bahce, cropOf, ekinOf, fields, parcel } from './parcel';
 import { type Cift, ciftYeri } from '../life/yol';
 import type { Terrain } from './terrain';
 import { BAKIR, boru, cuval, ibrik, karpuz, kazan, sini } from './tezgah';
@@ -20,7 +21,7 @@ const KIL: RGB = [0.46, 0.38, 0.33];
 
 /** Köyler: yer, ev sayısı, sokağın yönü */
 export const KOYLER: [number, number, number, number][] = [[PLACES.koy.x, PLACES.koy.z, 13, 0.25], [600, 1128, 9, -0.2], [-760, -150, 7, 0.1]];
-export interface Kisi { x: number; z: number; yaw: number; woman: boolean; walk?: number; s?: number; /** keçe kepenekli çoban */ cloak?: boolean }
+export interface Kisi { x: number; z: number; yaw: number; woman: boolean; walk?: number; s?: number; /** keçe kepenekli çoban */ cloak?: boolean; /** elleri işte */ is?: boolean }
 export type SuruTur = 'koyun' | 'keci' | 'manda' | 'okuz' | 'esek' | 'kopek';
 export interface Otlak { tur: SuruTur; x: number; z: number; r: number; n: number }
 
@@ -34,6 +35,8 @@ export class Kirsal {
   readonly lamps: { x: number; y: number; z: number }[] = [];
   readonly smokes: { x: number; y: number; z: number; s: number }[] = [];
   readonly people: Kisi[] = [];
+  readonly bahcivan: Kisi[] = [];
+  readonly korkuluklar: V3[] = [];
   readonly herds: Otlak[] = [];
   /** Sürülen evlekler */
   readonly ciftler: Cift[] = [];
@@ -78,6 +81,7 @@ export class Kirsal {
     for (const e of F.edges) this.sinir(e);
     this.nehir();
     for (const [x, z] of [[-64, 449], [469, 1170], [-3, -558]]) this.evlek(x, z);
+    this.bahceler();
   }
   /** Çift sürülecek yer: turu bütünüyle aynı sürülmüş tarlanın içinde, yoldan ve yapıdan uzak kalan en uzun evlek. */
   private evlek(x: number, z: number) {
@@ -766,6 +770,57 @@ export class Kirsal {
   }
 
   // --- bostan ------------------------------------------------------------
+  /** Hevsel'de toplama günü: tarhların başında küfeler, sıra aralarında bahçıvanlar, birkaç korkuluk. Kendi rastgele dizisi vardır. */
+  private bahceler() {
+    const r = new Rng(9177);
+    const k = BAHCE_KAY;
+    const uygun = ['ispanak', 'lahana', 'marul', 'reyhan'];
+    const F = fields(BAHCE_EN, { x0: 430 + k, z0: -330 + k, x1: 760 + k, z1: 840 + k })
+      .fields.map((f) => ({ f, x: f.c[0] - k, z: f.c[1] - k, tur: ekinOf(f.id) }))
+      .filter((q) => uygun.includes(q.tur) && this.t.maskAt(q.x, q.z, 0) > 0.9 && roadDist(q.x, q.z) > 7 && this.free(q.x, q.z, 10));
+    // uçuşların geçtiği yerler
+    const yer: [number, number][] = [[556, 162], [604, 350], [528, 240], [560, 396], [500, 420], [622, 252], [486, 122], [548, 540], [590, 60], [520, -60], [610, 470], [545, 113], [470, 560], [640, -160]];
+    yer.forEach(([fx, fz], n) => {
+      const i = F.reduce((b, q, j) => (Math.hypot(q.x - fx, q.z - fz) < Math.hypot(F[b].x - fx, F[b].z - fz) ? j : b), 0);
+      const [{ f, x, z, tur }] = F.splice(i, 1);
+      const u0 = x * f.dx + z * f.dz;
+      const v0 = -x * f.dz + z * f.dx;
+      // sıra arası: tam sayı çizgilerinde bitki yoktur
+      const at = (u: number, v: number): P2 => {
+        const q = Math.round((v0 + v) / SIRA.sebze) * SIRA.sebze;
+        return [(u0 + u) * f.dx - q * f.dz, (u0 + u) * f.dz + q * f.dx];
+      };
+      const koy = (p: P2, yaw: number, g: (mb: MeshBuilder) => void) => {
+        const e = bahce(p[0], p[1]);
+        if (Math.abs(e.id - f.id) > 1e-3 || e.edge < 1.2) return false;
+        const mb = this.at(p[0], p[1]);
+        mb.push(p[0], this.t.height(p[0], p[1]), p[1], yaw);
+        g(mb);
+        mb.pop();
+        return true;
+      };
+      if (n % 3 === 2) {
+        koy(at(r.range(-3, 3), r.range(-3, 3)), Math.atan2(f.dx, f.dz) + r.range(-0.6, 0.6), (mb) => {
+          korkuluk(mb, r);
+          this.korkuluklar.push([mb.world(0, 0, 0).x, mb.world(0, 1.95, 0).y, mb.world(0, 0, 0).z]);
+        });
+        return;
+      }
+      for (let j = 0; j < 2 + (n % 2); j++) {
+        const u = r.range(-9, 9);
+        const v = r.range(-6, 6);
+        const s = r.chance(0.5) ? 1 : -1;
+        const p = at(u, v);
+        if (!koy(at(u + s * 0.72, v), r.range(0, 6), (mb) => kufe(mb, r, 0, 0, tur, r.range(0.24, 0.29)))) continue;
+        this.bahcivan.push({ x: p[0], z: p[1], yaw: Math.atan2(f.dx * s, f.dz * s) + r.range(-0.3, 0.3), woman: r.chance(0.6), s: r.chance(0.25) ? r.range(0.66, 0.76) : r.range(0.94, 1.02), is: true });
+      }
+      // dolan küfeler tarhın başına dizilir
+      const uc = r.chance(0.5) ? 1 : -1;
+      for (let j = 0; j < 3; j++) koy(at(uc * (10.5 + r.gauss() * 0.3), -1.6 + j * 1.0), r.range(0, 6), (mb) => kufe(mb, r, 0, 0, tur, r.range(0.27, 0.33)));
+      koy(at(uc * 9.4, 3), r.range(0, 6), (mb) => bel(mb, r));
+    });
+  }
+
   /** Dicle çekilince ortaya çıkan kumda çukur çukur karpuz; başında bekçi çardağı. */
   private karpuzlar() {
     const r = this.r;

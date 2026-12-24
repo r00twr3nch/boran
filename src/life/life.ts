@@ -69,6 +69,29 @@ export class Life implements System {
     // Hevsel'in yabanileri
     this.wild.push(fly(V(610, -18, 90), V(20, 3, 20), 14, 13, 0.6), fly(V(560, -16, -60), V(20, 3, 18), 14, 13, -0.6), fly(V(640, -14, 420), V(22, 3, 20), 14, 13, 0.55), fly(V(470, -12, 520), V(20, 3, 18), 14, 13, -0.5));
     this.ciftler = new Ciftler(g, F);
+    this.ekinKuslari();
+  }
+  /** Biçilmiş mısıra inen kargalar, püsküllere tünemiş serçeler; alçaktan geçince topluca kalkarlar. Biri de korkuluğun tepesinde. */
+  private ekinKuslari() {
+    const w = this.g.world;
+    const r = new Rng(4409);
+    const kon = (x: number, y: number, z: number, tone: number, scale: number) => this.flock.add(V(x, y, z), { mode: 'perch', fold: 1, group: -1, tone, scale }, r);
+    for (const [x, y, z] of w.kirsal.korkuluklar) kon(x, y + 0.12, z, TONE.siyah, 1.4);
+    for (const [cx, cz] of w.misir.bicik)
+      for (let i = 0, n = r.int(4, 7); i < n; i++) {
+        const x = cx + r.gauss() * 3.4;
+        const z = cz + r.gauss() * 3.4;
+        kon(x, w.terrain.height(x, z) + 0.12, z, TONE.siyah, r.range(1.3, 1.5));
+      }
+    const M = w.misir.dikili;
+    for (let k = 0; k < 14 && M.length; k++) {
+      const a = r.pick(M);
+      const yakin = M.filter((m) => Math.hypot(m.x - a.x, m.z - a.z) < 6);
+      for (let i = 0, n = r.int(5, 8); i < n; i++) {
+        const m = r.pick(yakin);
+        kon(m.x + r.range(-0.6, 0.6), m.y + 2.25 * m.s, m.z + r.range(-0.6, 0.6), TONE.kahve, r.range(0.55, 0.66));
+      }
+    }
   }
   update(dt: number, t: number) {
     this.ciftler.update(dt, t, this.g.cam.position);

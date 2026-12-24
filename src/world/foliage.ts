@@ -5,7 +5,7 @@ import { applyWorld, depthMaterial } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { TreeSpot } from './city';
 import { WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
-import { CROP, GLSL_PARCEL, cropOf, parcel } from './parcel';
+import { CROP, GLSL_BAHCE, cropOf, parcel } from './parcel';
 import { REGION, type Terrain } from './terrain';
 
 type Kind = TreeSpot['kind'];
@@ -19,6 +19,7 @@ const SPEC: Record<Kind, Spec> = {
   cali: { h: 1.6, trunk: 0, tile: 0, cards: 26, size: 1.05, tint: [0.95, 0.98, 0.85], blobs: [[0, 0.65, 0, 0.75, 0.75], [0.5, 0.5, 0.3, 0.5, 0.7]] },
   asma: { h: 2.8, trunk: 0.05, tile: 0, cards: 96, size: 0.95, tint: [1.12, 1.12, 0.7], blobs: [] },
   kamis: { h: 2.6, trunk: 0, tile: 3, cards: 9, size: 2.4, tint: [1.05, 0.98, 0.72], blobs: [] },
+  misir: { h: 2.2, trunk: 0, tile: 3, cards: 0, size: 2, tint: [1.55, 1.16, 0.62], blobs: [] },
 };
 
 function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
@@ -57,6 +58,65 @@ function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
       const w = s.size * rng.range(0.7, 1.1);
       card(new THREE.Vector3(Math.cos(a * 2.3) * 0.5, w / 2 - 0.1, Math.sin(a * 2.3) * 0.5), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize(), w, 0, 0.5, 0.9, true);
     }
+  } else if (kind === 'misir') {
+    // sıra boyunca 1,6 m: kurumuş saplar, kemerli yapraklar, tepede püskül. aDat.z = 2: dokusuz
+    const kose = (x: number, y: number, z: number, n: THREE.Vector3, ao: number, w: number) => {
+      pos.push(x, y, z);
+      nor.push(n.x, n.y, n.z);
+      uv.push(tx + 0.25, ty + 0.2);
+      dat.push(0.42 * smooth(0, 2.2, y) ** 1.5, ao, 2, w);
+    };
+    const dilim = (p: number[][], g0: number[], n: THREE.Vector3, yan: number[], w: number) => {
+      const b = pos.length / 3;
+      p.forEach((q, i) => {
+        for (const s of [-1, 1]) kose(q[0] + yan[0] * g0[i] * s, q[1], q[2] + yan[1] * g0[i] * s, n, clamp(0.35 + q[1] * 0.36, 0, 1), w);
+        if (i) idx.push(b + i * 2 - 2, b + i * 2 - 1, b + i * 2, b + i * 2 - 1, b + i * 2 + 1, b + i * 2);
+      });
+    };
+    if (lod)
+      // uzakta iki çapraz perde: yandan da tepeden de dolu görünür
+      for (const [e, h] of [[-1, 2.05], [1, 2.2]]) {
+        const b = pos.length / 3;
+        const n = new THREE.Vector3(0, 0.8, e * 0.6).normalize();
+        for (const [a, d] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+          pos.push(a * 0.86, d * h, e * (d - 0.5) * 0.95);
+          nor.push(n.x, n.y, n.z);
+          uv.push(tx + (a * 0.47 + 0.5) * 0.5, ty + (0.03 + d * 0.92) * 0.5);
+          dat.push(d * 0.4, 0.4 + 0.6 * d, 0, 0.35 + 0.4 * d);
+        }
+        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+    else
+      for (let i = 0; i < 4; i++) {
+        const x = -0.6 + i * 0.4 + rng.range(-0.08, 0.08);
+        const z = rng.range(-0.07, 0.07);
+        const h = rng.range(1.75, 2.25);
+        const ex = rng.range(-0.09, 0.09);
+        const ez = rng.range(-0.09, 0.09);
+        const w0 = rng.next() * 0.3;
+        const at = (y: number) => [x + ex * (y / h), y, z + ez * (y / h)];
+        for (const a of [0.4, 1.97]) dilim([at(0), at(h)], [0.019, 0.008], new THREE.Vector3(-Math.sin(a), 0.4, Math.cos(a)).normalize(), [Math.cos(a), Math.sin(a)], w0);
+        for (let j = 0; j < 6; j++) {
+          const y = h * (0.17 + j * 0.125);
+          const a = j * Math.PI + rng.range(-0.75, 0.75) + (i % 2) * 0.6 + 1.2;
+          const L = rng.range(0.52, 0.82) * (j > 4 ? 0.7 : 1);
+          const c = Math.cos(a);
+          const s = Math.sin(a);
+          const [bx, , bz] = at(y);
+          const du = rng.range(0.1, 0.24);
+          const sark = rng.range(0.1, 0.42);
+          dilim([[bx, y, bz], [bx + c * L * 0.36, y + du * 0.9, bz + s * L * 0.36], [bx + c * L * 0.72, y + du * 0.95 - sark * 0.3, bz + s * L * 0.72], [bx + c * L, y + du - sark - 0.1, bz + s * L]], [0.02, 0.04, 0.03, 0.004], new THREE.Vector3(c * 0.35, 1, s * 0.35).normalize(), [-s, c], 0.34 + 0.6 * rng.next());
+        }
+        for (let j = 0; j < 3; j++) {
+          const a = j * 2.1 + i;
+          const [bx, , bz] = at(h);
+          dilim([[bx, h - 0.03, bz], [bx + Math.cos(a) * 0.12, h + rng.range(0.16, 0.26), bz + Math.sin(a) * 0.12]], [0.011, 0.005], new THREE.Vector3(0, 1, 0), [-Math.sin(a), Math.cos(a)], 0.97);
+        }
+        // koçan
+        const [kx, , kz] = at(h * 0.48);
+        const ka = rng.range(0, 6.28);
+        dilim([[kx + Math.cos(ka) * 0.03, h * 0.45, kz + Math.sin(ka) * 0.03], [kx + Math.cos(ka) * 0.08, h * 0.45 + 0.13, kz + Math.sin(ka) * 0.08], [kx + Math.cos(ka) * 0.1, h * 0.45 + 0.27, kz + Math.sin(ka) * 0.1]], [0.022, 0.036, 0.008], new THREE.Vector3(Math.cos(ka), 0.3, Math.sin(ka)).normalize(), [-Math.sin(ka), Math.cos(ka)], 0.9);
+      }
   } else if (kind === 'asma') {
     // çardağın üstüne yayılan yaprak örtüsü, kenarlardan sarkan sürgünler
     const n = lod ? 16 : s.cards;
@@ -138,12 +198,15 @@ function treeGeometry(kind: Kind, lod: 0 | 1, seed: number) {
 const VPARS = 'attribute vec4 aDat; varying vec4 vDat;';
 const VERT = `vDat=aDat; { vec3 wp0=(iM*vec4(transformed,1.0)).xyz; vec3 wo=windOffset(wp0,aDat.x); transformed+=(vec4(wo,0.0)*iM).xyz/max(dot(iM[0].xyz,iM[0].xyz),1e-4); }`;
 
-/** Ağaç, çalı, kamış: hücrelere bölünmüş örneklemeli çizim, iki LOD. */
+/** Kamışın ve mısırın arasından uçan kuş sapları iki yana açar. */
+const VERT_IT = VERT.replace('transformed+=', 'vec3 df=wp0-uFocus; wo.xz+=normalize(df.xz+vec2(1e-4))*smoothstep(2.3,0.35,length(df*vec3(1.0,0.5,1.0)))*1.25*aDat.x; transformed+=');
+
+/** Ağaç, çalı, kamış, mısır: hücrelere bölünmüş örneklemeli çizim, iki LOD. */
 export class Foliage {
   readonly root = new THREE.Group();
   casters: THREE.Object3D[] = [];
   spots: TreeSpot[] = [];
-  private near: { m: THREE.InstancedMesh; x: number; z: number; r: number }[] = [];
+  private near: { m: THREE.InstancedMesh; x: number; z: number; r: number; k: number }[] = [];
 
   constructor(private t: Terrain, private leaf: THREE.Texture, private q: Quality) {}
 
@@ -213,19 +276,20 @@ export class Foliage {
   build() {
     const mk = (kind: Kind, lod: 0 | 1) => {
       const s = SPEC[kind];
-      const trans = kind === 'kamis' ? 0.7 : 0.62;
+      const trans = kind === 'kamis' || kind === 'misir' ? 0.7 : 0.62;
       const m = new THREE.MeshStandardMaterial({ map: this.leaf, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: new THREE.Color(...s.tint) });
       if (this.q.msaa > 2) m.alphaToCoverage = true;
       applyWorld(m, {
-        key: `leaf${kind === 'kamis'}${lod}`,
+        key: `leaf${kind === 'kamis' || kind === 'misir'}${lod}`,
         vertexPars: VPARS + 'varying float vTone; uniform vec3 uEye; uniform float uLodR;',
-        vertex: `${VERT} vTone=fract(sin(dot(iM[3].xz,vec2(12.98,78.23)))*43758.5); { float de=distance(iM[3].xyz,uEye); if(${lod ? 'de<uLodR' : 'de>=uLodR'}) transformed*=0.0; }`,
+        vertex: `${kind === 'misir' || kind === 'kamis' ? VERT_IT : VERT} vTone=fract(sin(dot(iM[3].xz,vec2(12.98,78.23)))*43758.5); { float de=distance(iM[3].xyz,uEye)${kind === 'misir' ? '*2.0' : ''}; if(${lod ? 'de<uLodR' : 'de>=uLodR'}) transformed*=0.0; }`,
         fragPars: 'varying vec4 vDat; varying float vTone; uniform float uYak;',
         surface: `
-          ${lod ? '' : `{ float k=mix(1.0,smoothstep(0.7,2.5,distance(vWPos,cameraPosition)),uYak); ${m.alphaToCoverage ? 'diffuseColor.a*=clamp(k*1.25-0.125+(ign(gl_FragCoord.xy)-0.5)*0.25,0.0,1.0); if(k<0.02) discard;' : 'if(k<ign(gl_FragCoord.xy)) discard;'} } // ağacın içinden geçerken kuş görünür kalır`}
-          if(vDat.z>0.5){ float bk=texture(uNoise,vec2(vDat.w*0.6,vWPos.y*0.22)).b; diffuseColor=vec4(mix(vec3(0.085,0.066,0.052),vec3(0.22,0.185,0.15),bk),1.0); roughnessFactor=0.95; }
+          ${lod ? '' : `{ float k=mix(1.0,smoothstep(${kind === 'misir' ? '1.5,4.0' : '0.7,2.5'},distance(vWPos,cameraPosition)),uYak); ${m.alphaToCoverage ? 'diffuseColor.a*=clamp(k*1.25-0.125+(ign(gl_FragCoord.xy)-0.5)*0.25,0.0,1.0); if(k<0.02) discard;' : 'if(k<ign(gl_FragCoord.xy)) discard;'} } // ağacın içinden geçerken kuş görünür kalır`}
+          if(vDat.z>1.5){ vec3 sm=mix(vec3(0.27,0.205,0.085),vec3(0.56,0.42,0.185),vDat.w); sm=mix(sm,vec3(0.17,0.21,0.065),smoothstep(0.55,0.95,fract(vTone*3.7+vDat.w*1.3))*0.55*(1.0-smoothstep(0.55,1.0,vDat.y))); diffuseColor=vec4(sm*mix(0.84,1.16,vTone),1.0); roughnessFactor=0.8; }
+          else if(vDat.z>0.5){ float bk=texture(uNoise,vec2(vDat.w*0.6,vWPos.y*0.22)).b; diffuseColor=vec4(mix(vec3(0.085,0.066,0.052),vec3(0.22,0.185,0.15),bk),1.0); roughnessFactor=0.95; }
           else { vec3 au=mix(vec3(1.0),mix(vec3(1.55,1.12,0.42),vec3(1.7,0.80,0.34),fract(vTone*7.0)),smoothstep(0.66,1.0,vTone)*0.75); diffuseColor.rgb*=mix(0.70,1.25,vDat.w)*mix(0.82,1.18,vTone)*au*1.2; }
-          boranAO=vDat.y; if(!gl_FrontFacing&&vDat.z<0.5){ normal=-normal; }`,
+          boranAO=vDat.y; if(!gl_FrontFacing&&(vDat.z<0.5||vDat.z>1.5)){ normal=-normal; }`,
         translucency: trans,
       });
       // three'nin çift yüz normal çevirmesi yaprak küresi normalini bozmasın
@@ -249,7 +313,8 @@ export class Foliage {
       for (const lod of [0, 1] as const) {
         const { m, d } = mk(kind, lod);
         const geo = treeGeometry(kind, lod, 11 + ki + lod * 20);
-        const C = lod ? 480 : 150;
+        // mısır sık ekilidir: ayrıntılı örgüsü yarı mesafede biter, hücresi de küçüktür
+        const C = lod ? 480 : kind === 'misir' ? 40 : 150;
         const map = new Map<string, number[]>();
         this.spots.forEach((s, i) => {
           if (s.kind !== kind) return;
@@ -263,8 +328,9 @@ export class Foliage {
           im.userData.depth = d;
           im.matrixAutoUpdate = false;
           im.layers.set(LAYER.MAIN);
-          if (!lod) im.layers.enable(LAYER.SHADOW_NEAR);
-          else if (!tiny) {
+          // mısırın gölgesini her uzaklıkta seyrek örgüsü verir: yaprak yaprak hesaplamaya değmez
+          if (kind === 'misir' ? lod : !lod) im.layers.enable(LAYER.SHADOW_NEAR);
+          if (lod && !tiny) {
             im.layers.enable(LAYER.SHADOW_MID);
             im.layers.enable(LAYER.SHADOW_FAR);
             im.layers.enable(LAYER.REFLECT);
@@ -272,7 +338,7 @@ export class Foliage {
           this.root.add(im);
           this.casters.push(im);
           const [cx, cz] = k.split(',').map((v) => (+v + 0.5) * C);
-          if (!lod) this.near.push({ m: im, x: cx, z: cz, r: C * 0.72 });
+          if (!lod) this.near.push({ m: im, x: cx, z: cz, r: C * 0.72, k: kind === 'misir' ? 0.5 : 1 });
         }
       }
     });
@@ -285,7 +351,7 @@ export class Foliage {
   update(cam: THREE.Vector3) {
     const R = U.uLodR.value;
     for (const c of this.near) {
-      if (Math.hypot(cam.x - c.x, cam.z - c.z) < R + c.r) c.m.layers.enable(LAYER.MAIN);
+      if (Math.hypot(cam.x - c.x, cam.z - c.z) < R * c.k + c.r) c.m.layers.enable(LAYER.MAIN);
       else c.m.layers.disable(LAYER.MAIN);
     }
   }
@@ -328,7 +394,7 @@ export class Grass {
       key: 'grass',
       uniforms: { tH: { value: t.heightTex }, tM: { value: t.maskTex } },
       vertexPars: `uniform sampler2D tH; uniform sampler2D tM; uniform sampler2D uNoise; varying vec4 vG;
-        ${GLSL_PARCEL}
+        ${GLSL_BAHCE}
         vec2 huv(vec2 p){ return ((p-vec2(${REGION.x0}.0,${REGION.z0}.0))/${REGION.step}.0+0.5)/vec2(textureSize(tH,0)); }`,
       vertex: `{
         vec2 o=instanceMatrix[3].xz; vec2 c=uFocus.xz; vec2 p=c+mod(o-c+${R}.0,${R * 2}.0)-${R}.0; iM=mat4(1.0);
@@ -340,12 +406,17 @@ export class Grass {
           if(ks<0.5){ sap=step(${CROP.surulu.toFixed(2)},pc.z)*step(pc.z,${CROP.aniz.toFixed(2)}); float ek=step(${CROP.nadas.toFixed(2)},pc.z); sik=pc.z<${CROP.surulu.toFixed(2)}?0.0:sap>0.5?0.95:ek>0.5?0.7:0.5;
             if(sap+ek>0.5){ float ry=dot(p,vec2(-pc.y,pc.x))/0.38; float fr=(floor(ry)+0.5-ry)*0.38*0.82; p+=vec2(-pc.y,pc.x)*fr; kisa=sap>0.5?0.62:0.36; } }
           else { sik=0.9; kisa=1.25; } }
-        float hs=mix(0.34+0.3*n2,0.42+0.5*n,mk.r)*kisa; float keep=(1.0-mk.a)*(1.0-smoothstep(0.15,0.5,mk.b))*(1.0-smoothstep(0.35,0.8,mk.g)*0.8)*step(-46.1,h)*step(rnd,mix(sik,0.95,mk.r));
+        // bahçede: sebze sıralarının arası seyrek ot, sulanan toprak çıplak, yonca gür, boş parsel kuru; arık kıyısı uzun
+        float nem=mk.r;
+        if(ova<=0.5){ vec4 pg=bahce(p); float id=pg.z; sik=0.30; kisa=0.42;
+          if(id>B_SULAK){ sik=0.8; kisa=1.0; nem=0.18; } else if(id>B_YONCA) sik=0.03; else if(id>B_REYHAN){ sik=0.98; kisa=0.62; nem=1.0; } else if(id>B_MARUL&&id<B_MISIR){ sik=0.35; nem=0.35; }
+          float kn=smoothstep(1.7,0.9,pg.w); sik=mix(sik,0.95,kn)*smoothstep(0.30,0.55,pg.w); kisa=mix(kisa,1.15,kn); nem=mix(nem,mk.r,kn); }
+        float hs=mix(0.34+0.3*n2,0.42+0.5*n,mk.r)*kisa; float keep=(1.0-mk.a)*(1.0-smoothstep(0.15,0.5,mk.b))*(1.0-smoothstep(0.35,0.8,mk.g)*0.8)*step(-46.1,h)*step(rnd,sik);
         float fade=1.0-smoothstep(${R * 0.6},${R}.0,d); float s=hs*keep*fade*(0.65+0.7*rnd);
         vec3 q=transformed; q.xz=mat2(cs,-sn,sn,cs)*q.xz*mix(0.5+s,1.25,sap); q.y*=s; vec3 w=vec3(p.x,h-0.03,p.y)+q;
         vec3 wo=windOffset(w,0.55*transformed.y*s); 
         vec3 df=w-uFocus; float dl=length(df); wo+=normalize(vec3(df.x,0.001,df.z))*smoothstep(3.4,0.4,dl)*transformed.y*s*0.9; wo.y-=smoothstep(3.0,0.4,dl)*transformed.y*s*0.5;
-        transformed=s<0.03?vec3(0.0,-999.0,0.0):w+wo; vG=vec4(transformed.y<-900.0?0.0:position.y,n,mk.r+rnd*0.001,sap);
+        transformed=s<0.03?vec3(0.0,-999.0,0.0):w+wo; vG=vec4(transformed.y<-900.0?0.0:position.y,n,nem,sap);
         mat4 I=mat4(1.0); }`,
       fragPars: 'varying vec4 vG;',
       surface: `float hv=vG.z; vec3 dry=mix(vec3(0.30,0.24,0.125),vec3(0.55,0.46,0.27),vG.x); dry=mix(dry,mix(vec3(0.36,0.25,0.105),vec3(0.66,0.49,0.22),vG.x),vG.w); vec3 wet=mix(vec3(0.075,0.125,0.028),vec3(0.27,0.36,0.10),vG.x); diffuseColor.rgb=mix(dry,wet,hv)*(0.8+0.5*vG.y); boranAO=0.35+0.65*vG.x; normal=normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz);`,

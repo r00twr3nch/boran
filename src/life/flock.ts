@@ -177,8 +177,7 @@ export class Flock {
     this.mesh.layers.enable(LAYER.SHADOW_MID);
   }
 
-  add(p: THREE.Vector3, o: Partial<Boid> = {}): Boid {
-    const r = this.rng;
+  add(p: THREE.Vector3, o: Partial<Boid> = {}, r = this.rng): Boid {
     const b: Boid = {
       p: p.clone(), v: new THREE.Vector3(r.gauss(), 0, r.gauss()).multiplyScalar(6), seed: r.next(), tone: r.chance(0.12) ? TONE.beyaz : r.chance(0.14) ? TONE.kahve : TONE.boz, scale: r.range(1.35, 1.6), mode: 'free', phase: r.next(), flap: 0, fold: 0,
       yaw: r.range(0, 6.28), pitch: 0, roll: 0, group: 0, home: p.clone(), slot: new THREE.Vector3((r.chance(0.5) ? 1 : -1) * (2.1 + Math.abs(r.gauss()) * 3.4), r.gauss() * 1.5 + 0.5, r.range(-8.5, 4.5)), t: r.range(0, 10), hidden: false, ...o,

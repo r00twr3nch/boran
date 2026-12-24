@@ -11,7 +11,7 @@ export const KITABE = 23; // kabartma yazı kuşağı
 export const BEZ = 24; // kumaş: dokuma, desen, arkadan sızan güneş, rüzgârda dalga
 export const METAL = 25; // dövme bakır, pirinç
 /** Bez desenleri (köşe verisinin son kanalında) */
-export const DESEN = { duz: 0, yollu: 1, pestamal: 2, yorgan: 3, basma: 4, ekose: 5, alaca: 6 } as const;
+export const DESEN = { duz: 0, yollu: 1, pestamal: 2, yorgan: 3, basma: 4, ekose: 5, alaca: 6, /** saz, söğüt örgüsü */ sepet: 7 } as const;
 
 export type RGB = [number, number, number];
 export interface FaceOpt {
@@ -187,7 +187,7 @@ export class MeshBuilder {
     if (faces.includes('b')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], layer, o);
   }
   /** Döner yüzey. profil: [yarıçap, y][] aşağıdan yukarı */
-  lathe(cx: number, cz: number, prof: [number, number][], n: number, layer: number | ((i: number) => number), o: FaceOpt & { a0?: number; a1?: number; flat?: boolean; inside?: boolean } = {}) {
+  lathe(cx: number, cz: number, prof: [number, number][], n: number, layer: number | ((i: number) => number), o: FaceOpt & { a0?: number; a1?: number; flat?: boolean; inside?: boolean; /** desenin yatay ölçüsü: verilirse dilimler arasında kaymaz */ ur?: number } = {}) {
     const a0 = o.a0 ?? 0;
     const a1 = o.a1 ?? Math.PI * 2;
     let vAcc = 0;
@@ -210,7 +210,7 @@ export class MeshBuilder {
       };
       const nA = nrm(i - 1);
       const nB = nrm(i + 1);
-      const rm = Math.max(r0, r1);
+      const rm = o.ur ?? Math.max(r0, r1);
       const base: number[] = [];
       for (let k = 0; k <= n; k++) {
         const t = a0 + ((a1 - a0) * k) / n;
@@ -597,7 +597,10 @@ export function stoneMaterial(tex: SurfaceTextures) {
           else if(ds==4){ vec2 q=m*7.0; q.x+=0.5*mod(floor(q.y),2.0); vec2 i=floor(q), f=fract(q)-0.5; float r=length(f)*2.0; float an=atan(f.y,f.x)*2.5+i.x*0.7; float R=0.26+0.24*pow(abs(cos(an)),0.7); float pt=smoothstep(R+0.05,R-0.05,r); c=mix(c,ak,pt*ince*0.9+0.18*(1.0-ince)); c=mix(c,vec3(0.45,0.10,0.07),smoothstep(0.2,0.12,r)*ince); }
           else if(ds==5){ vec2 s=step(0.5,fract(m*5.5)); c=mix(ak,mix(c,ko,s.x*s.y),(s.x+s.y)*0.5); }
           else if(ds==6){ float s=fract(m.x*4.6); c=s<0.42?c:s<0.5?ak:s<0.86?ko*1.6:vec3(0.42,0.27,0.08); }
-          { float wk=1.0-smoothstep(0.25,0.8,max(fw.x,fw.y)*430.0); c*=1.0+0.22*wk*sin(m.x*430.0)*sin(m.y*430.0); }
+          else if(ds==7){ // dikmelerin bir önünden bir ardından geçen dallar
+            float r=m.y*66.0, i=floor(r), y=(fract(r)-0.5)*2.0, q=m.x*22.0+i; float yk=1.0-smoothstep(0.22,0.85,max(fw.x*22.0,fw.y*66.0)); float on=0.5+0.5*cos(3.14159*q); float dal=fract(sin(i*12.9898+floor((q+1.0)*0.5)*78.233)*43758.5453);
+            c*=mix(0.66,(0.30+0.70*on)*(1.0-0.60*y*y)*(0.78+0.44*dal)*1.28,yk); nd+=vec2(sin(3.14159*q)*0.5,y*0.85)*yk; }
+          if(ds!=7){ float wk=1.0-smoothstep(0.25,0.8,max(fw.x,fw.y)*430.0); c*=1.0+0.22*wk*sin(m.x*430.0)*sin(m.y*430.0); }
           float kv=vDat.z; float fo=sin(m.x*23.0+mac.r*9.0+m.y*3.0)*0.5+sin(m.x*41.0-m.y*5.0)*0.3; nd.x+=fo*0.20*min(kv*3.0,1.0)*exp(-dist*0.02);
           vec3 dpx=dFdx(vWPos), dpy=dFdy(vWPos); vec2 dux=dFdx(m), duy=dFdy(m); vec3 N=boranN; vec3 r1=cross(dpy,N), r2=cross(N,dpx); vec3 TT=r1*dux.x+r2*duy.x, BB=r1*dux.y+r2*duy.y;
           vec3 wn=normalize(N+(TT*nd.x+BB*nd.y)*inversesqrt(max(max(dot(TT,TT),dot(BB,BB)),1e-20))); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);

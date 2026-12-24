@@ -110,7 +110,7 @@ vec3 giysi(vec3 o, out float kv){
 }`;
 /** sabit: yerinden ayrılmayan köylü; yolcu: köy yolunda kafileyle yürüyen; ciftci: sabanın ardında; ucurtma: damda ip tutan çocuk */
 const enum Role { gezen, musteri, satici, sabit, yolcu, ciftci, ucurtma }
-interface Walker { x: number; y: number; z: number; yaw: number; v: number; v0: number; ph: number; s: number; w: boolean; stop: number; top: number[]; bot: number[]; hat: number[]; d: number; role: Role; stall: number; yaw0: number; cloak: boolean; wave: number; /** evine çekildi */ in: boolean; /** Kişiye özgü sıra: gece kimin dışarıda kalacağı */ h: number }
+interface Walker { x: number; y: number; z: number; yaw: number; v: number; v0: number; ph: number; s: number; w: boolean; stop: number; top: number[]; bot: number[]; hat: number[]; d: number; role: Role; stall: number; yaw0: number; cloak: boolean; /** bahçıvan: toplar, küfeye koyar */ is?: boolean; /** belden eğilme açısı */ egil: number; wave: number; /** evine çekildi */ in: boolean; /** Kişiye özgü sıra: gece kimin dışarıda kalacağı */ h: number }
 /** Bir cinsiyetin bir ayrıntı kademesi: her karede görünenlerle baştan doldurulur. */
 interface Batch { m: THREE.InstancedMesh; T: THREE.InstancedBufferAttribute; B: THREE.InstancedBufferAttribute; H: THREE.InstancedBufferAttribute; W: THREE.InstancedBufferAttribute }
 /** Bu uzaklıktan sonra seyrek örgü (m) */
@@ -123,12 +123,13 @@ export class Crowd {
   private batches: Batch[][] = [];
   constructor(private world: World, n: number, private ucurtma: readonly Ucurtma[]) {
     const r = new Rng(301);
-    const VP = 'attribute vec4 aCol; attribute vec4 aT; attribute vec3 aB; attribute vec3 aH; attribute vec3 aW; varying vec4 vC,vT; varying vec3 vB,vH,vO;';
+    const VP = 'attribute vec4 aCol; attribute vec4 aT; attribute vec3 aB; attribute vec3 aH; attribute vec4 aW; varying vec4 vC,vT; varying vec3 vB,vH,vO;';
     const VX = `vC=aCol; vO=position; vT=aT; vB=aB; vH=aH; { float ph=aW.x, am=aW.y; float sd=sign(position.x+1e-4); if(aW.z<-0.01&&aCol.y>0.5){ float c=cos(aW.z), s=-sin(aW.z); vec2 q=vec2(transformed.y-1.35,transformed.z); transformed.yz=vec2(1.35+q.x*c+q.y*s,q.y*c-q.x*s); transformed.x-=sd*(1.35-position.y)*0.24; }
       else if(aW.z>0.01&&aCol.y>0.5&&position.x>0.0){ float a=aW.z*(2.35+0.32*sin(uTime*8.5+ph)); float c=cos(a), s=sin(a); vec2 q=transformed.xy-vec2(0.2,1.35); transformed.xy=vec2(0.2,1.35)+vec2(q.x*c-q.y*s,q.x*s+q.y*c); }
-      else if(position.y<0.95){ float k=(0.95-position.y); float sw=sin(ph+(sd>0.0?0.0:3.14159))*0.52*am; transformed.z+=sin(sw)*k*mix(1.0,0.45,aT.w); transformed.y+=(1.0-cos(sw))*k*0.6; } else if(aCol.y>0.5){ float k=1.36-position.y; transformed.z+=sin(ph+(sd>0.0?3.14159:0.0))*0.42*am*k; } transformed.y+=abs(cos(ph))*0.03*am; }`;
+      else if(position.y<0.95){ float k=(0.95-position.y); float sw=sin(ph+(sd>0.0?0.0:3.14159))*0.52*am; transformed.z+=sin(sw)*k*mix(1.0,0.45,aT.w); transformed.y+=(1.0-cos(sw))*k*0.6; } else if(aCol.y>0.5){ float k=1.36-position.y; transformed.z+=sin(ph+(sd>0.0?3.14159:0.0))*0.42*am*k; } transformed.y+=abs(cos(ph))*0.03*am;
+      if(aW.w>0.01){ float a=aW.w*smoothstep(0.80,1.04,position.y), c=cos(a), s=sin(a); vec2 q=vec2(transformed.y-0.92,transformed.z); if(position.y>0.80) transformed.yz=vec2(0.92+q.x*c-q.y*s,q.y*c+q.x*s); transformed.z-=0.15*aW.w*smoothstep(0.08,0.9,position.y); } }`;
     const mat = applyWorld(new THREE.MeshStandardMaterial({ roughness: 0.9 }), {
-      key: 'crowd', vertexPars: VP, vertex: VX, fragPars: `varying vec4 vC,vT; varying vec3 vB,vH,vO; ${GIYSI}`,
+      key: 'crowd', vertexPars: VP, vertex: `${VX} if(aW.w>0.01){ float a=aW.w*smoothstep(0.80,1.04,position.y); vec3 n=normal; n.yz=vec2(n.y*cos(a)-n.z*sin(a),n.z*cos(a)+n.y*sin(a)); vNormal=normalize(normalMatrix*(mat3(instanceMatrix)*n)); }`, fragPars: `varying vec4 vC,vT; varying vec3 vB,vH,vO; ${GIYSI}`,
       surface: `float kv; vec3 gr=texture(uNoise,vO.xy*3.1+vO.z*2.0+vB.xy*40.0).rgb; diffuseColor.rgb=giysi(vO,kv)*(0.78+0.44*gr.r);
         float yd=1.0-smoothstep(5.0,32.0,length(cameraPosition-vWPos));
         if(kv*yd>0.01){ float a=atan(vO.x,vO.z), ek=vO.y<1.0?smoothstep(1.02,0.35,vO.y):0.25; float h=(sin(a*11.0+gr.g*5.0+vO.y*2.0)*ek*0.011+(texture(uNoise,vec2(a*0.35+vB.r*9.0,vO.y*1.3)).g-0.5)*0.03)*kv*yd; normal=kabart(-vViewPosition,normal,h); }`,
@@ -144,7 +145,7 @@ export class Crowd {
       const z = r.range(-380, 370);
       if (cityDist(x, z) < 8 || !this.free(x, z)) continue;
       const w = r.chance(0.42);
-      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw: r.range(0, 6.28), v: 0, v0: r.range(0.85, 1.45), ph: r.range(0, 6), s: r.chance(0.16) ? r.range(0.62, 0.75) : r.range(0.93, 1.04), w, stop: 0, role: Role.gezen, stall: -1, yaw0: 0, cloak: false, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
+      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw: r.range(0, 6.28), v: 0, v0: r.range(0.85, 1.45), ph: r.range(0, 6), s: r.chance(0.16) ? r.range(0.62, 0.75) : r.range(0.93, 1.04), w, stop: 0, role: Role.gezen, stall: -1, yaw0: 0, cloak: false, wave: 0, egil: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
     }
     // üçte biri çarşıda durur: tezgâhın arkasında satıcı, önünde müşteri
     this.walkers.forEach((w, i) => {
@@ -157,7 +158,7 @@ export class Crowd {
     });
     // sur dışı: köylüler ve yolcular taşınmaz, uzaklaşınca yalnız çizilmez
     const ek = (x: number, z: number, yaw: number, w: boolean, s: number, role: Role, stall = -1, cloak = false) =>
-      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw, v: 0, v0: 1.1, ph: r.range(0, 6), s, w, stop: role >= Role.yolcu ? 0 : 1e9, role, stall, yaw0: yaw, cloak, wave: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
+      this.walkers.push({ x, y: world.terrain.floor(x, z), z, yaw, v: 0, v0: 1.1, ph: r.range(0, 6), s, w, stop: role >= Role.yolcu ? 0 : 1e9, role, stall, yaw0: yaw, cloak, wave: 0, egil: 0, in: false, h: (this.walkers.length * 0.618) % 1, top: r.pick(tops), bot: r.pick(bots), hat: r.pick(hats), d: 0 });
     for (const k of world.kirsal.people) ek(k.x, k.z, k.yaw, k.woman, k.s ?? r.range(0.93, 1.03), Role.sabit, -1, !!k.cloak);
     KAFILE.forEach((_, i) => {
       ek(0, 0, 0, i % 3 === 1, 1, Role.yolcu, i * 2);
@@ -168,6 +169,10 @@ export class Crowd {
       ek(k.x, k.z, 0, i % 3 === 1, k.boy, Role.ucurtma, i);
       Object.assign(this.walkers[this.walkers.length - 1], { y: k.y, stop: 1e9 });
     });
+    for (const k of world.kirsal.bahcivan) {
+      ek(k.x, k.z, k.yaw, k.woman, k.s ?? 1, Role.sabit);
+      this.walkers[this.walkers.length - 1].is = true;
+    }
     const tubes = [yuz(false), yuz(true), [{ p: [[0.46, 0.01, 0.29], [0.435, 1.0, 0.25], [0.41, 1.74, 0.21], [0.4, 1.8, 0.25], [0.4, 1.78, 0.29]], r: [0.017, 0.018, 0.02, 0.018, 0.014], c: [6, 0, 1, 0] }]];
     for (const k of [0, 1, 2]) {
       const cap = this.walkers.filter((q) => (k === 2 ? q.cloak : q.w === (k === 1))).length;
@@ -184,7 +189,7 @@ export class Crowd {
         const T = mk('aT', 4);
         const B = mk('aB', 3);
         const H = mk('aH', 3);
-        const W = mk('aW', 3);
+        const W = mk('aW', 4);
         const m = new THREE.InstancedMesh(g, mat, cap);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.userData.depth = dep;
@@ -283,7 +288,7 @@ export class Crowd {
     // gece ve fırtınada sokaklar tenhalaşır; değişim uzakta ya da kesmede olur
     const st = U.uWind.value.w;
     const kalan = st > 0.35 ? 0.12 : 1 - 0.62 * smooth(0.45, 0.8, U.uNight.value);
-    for (const w of this.walkers) if (kesme || w.d > 110) w.in = w.role === Role.ciftci ? !this.cift : w.role === Role.yolcu || w.cloak ? kalan < 0.7 : w.role === Role.sabit ? kalan < 0.3 : w.h > kalan;
+    for (const w of this.walkers) if (kesme || w.d > 110) w.in = w.role === Role.ciftci ? !this.cift : w.role === Role.yolcu || w.cloak || w.is ? kalan < 0.7 : w.role === Role.sabit ? kalan < 0.3 : w.h > kalan;
     this.frameShot(cam, cine);
     this.last.copy(cam);
     // yön kararı her karede birkaç yürüyene bakılır
@@ -346,10 +351,15 @@ export class Crowd {
       if (w.stop > 0 && w.role !== Role.satici && w.d < 90) {
         const bx = this.bird.p.x - w.x;
         const bz = this.bird.p.z - w.z;
-        const near = this.bird.on && this.bird.p.y - w.y < 26 && bx * bx + bz * bz < (w.role === Role.sabit ? 1500 : 500);
-        const want = near ? Math.atan2(bx, bz) : w.role === Role.sabit ? w.yaw0 : w.yaw;
+        const near = this.bird.on && this.bird.p.y - w.y < 26 && bx * bx + bz * bz < (w.role === Role.sabit && !w.is ? 1500 : 500);
+        // bahçıvan yandaki sıradan eğilip toplar, döner küfeye koyar, arada belini doğrultur
+        const c = w.is && !near ? (t * 0.085 + w.h * 7) % 1 : -1;
+        const topla = c >= 0 && c < 0.6;
+        const koy = c >= 0.6 && c < 0.86;
+        const want = near ? Math.atan2(bx, bz) : w.role === Role.sabit ? w.yaw0 + (topla ? (w.h < 0.5 ? -1.15 : 1.15) : 0) : w.yaw;
         w.yaw += Math.atan2(Math.sin(want - w.yaw), Math.cos(want - w.yaw)) * Math.min(1, dt * 2.6);
-        w.wave = damp(w.wave, near && !w.cloak && (w.s < 0.85 || w.v0 > 1.3) ? 1 : 0, 5, dt);
+        w.wave = damp(w.wave, near && !w.cloak && (w.s < 0.85 || w.v0 > 1.3) ? 1 : topla ? -1.0 - 0.3 * Math.sin(t * 3.1 + w.h * 20) : koy ? -1.05 : 0, 5, dt);
+        w.egil = damp(w.egil, topla ? 1.12 + 0.1 * Math.sin(t * 1.55 + w.h * 20) : koy ? 0.72 : 0, 3.2, dt);
       }
       w.v = damp(w.v, w.stop > 0 ? 0 : w.v0, 3, dt);
       const nx = w.x + Math.sin(w.yaw) * w.v * dt;
@@ -375,7 +385,7 @@ export class Crowd {
       b.T.setXYZW(i, w.top[0], w.top[1], w.top[2], w.w ? 1 : 0);
       b.B.setXYZ(i, w.bot[0], w.bot[1], w.bot[2]);
       b.H.setXYZ(i, w.hat[0], w.hat[1], w.hat[2]);
-      b.W.setXYZ(i, w.ph, w.stop > 0 ? 0.07 : w.v / w.v0, w.wave);
+      b.W.setXYZW(i, w.ph, w.stop > 0 ? 0.07 : w.v / w.v0, w.wave, w.egil);
       }
     }
     for (const pair of this.batches) for (const b of pair) if (b.m.count) b.m.instanceMatrix.needsUpdate = b.T.needsUpdate = b.B.needsUpdate = b.H.needsUpdate = b.W.needsUpdate = true;

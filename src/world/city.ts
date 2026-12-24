@@ -8,7 +8,7 @@ import type { Collision } from './collision';
 import { PLACES, RESERVED, WALL } from './layout';
 import type { Terrain } from './terrain';
 
-export interface TreeSpot { x: number; y: number; z: number; s: number; kind: 'dut' | 'kavak' | 'sogut' | 'cali' | 'kamis' | 'asma'; yaw?: number }
+export interface TreeSpot { x: number; y: number; z: number; s: number; kind: 'dut' | 'kavak' | 'sogut' | 'cali' | 'kamis' | 'asma' | 'misir'; yaw?: number }
 export interface Chunk { hi: MeshBuilder; lo: MeshBuilder; x: number; z: number }
 export interface Roof { x: number; y: number; z: number; yaw: number; w: number; d: number }
 

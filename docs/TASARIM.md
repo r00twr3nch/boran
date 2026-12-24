@@ -24,6 +24,10 @@ Sur dışı gündelik hayattır: sürülmüş, biçilmiş ve nadasa bırakılmı
 Dicle kumunda bostan, otlayan koyunlar ve keçiler, sığda mandalar, yolda heybeli eşekler. Hikâyenin salı, keçi tulumları üstüne
 sırık çatılarak kurulan gerçek Dicle *kelek*lerinden örneklenmiştir.
 
+Hevsel küçük parsellere bölünmüştür; her parselin kimliği ekinini, sürüm yönünü ve sıra aralığını belirler. Zemin, yakındaki
+sebze ve ayaktaki mısır aynı işlevi okur, sıralar bu yüzden üst üste oturur. Sınırlardaki arklar kimi yerde akar, kimi yerde
+kurumuştur. Bahçıvanlar eğilip toplar, küfeye koyar, arada belini doğrultur; alçaktan geçen kuşa bakar.
+
 ## Bölümler
 | # | Ad | Vakit | Mekanik | Kazanılan ses |
 |---|----|-------|---------|----------------|

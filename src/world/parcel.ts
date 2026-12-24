@@ -123,3 +123,17 @@ export function fields(size: number, box: { x0: number; z0: number; x1: number; 
 export type Crop = 'surulu' | 'aniz' | 'nadas' | 'ekin';
 export const CROP = { surulu: 0.34, aniz: 0.8, nadas: 0.92 } as const;
 export const cropOf = (id: number): Crop => (id < CROP.surulu ? 'surulu' : id < CROP.aniz ? 'aniz' : id < CROP.nadas ? 'nadas' : 'ekin');
+
+/** Hevsel'in güz bahçesi: parsel kimliğine göre ekin (üst sınırlar). 0.90 üstü o yıl boş bırakılmıştır. */
+export const BAHCE = { ispanak: 0.15, lahana: 0.31, marul: 0.44, misir: 0.56, reyhan: 0.65, yonca: 0.77, sulak: 0.9 } as const;
+export type Ekin = keyof typeof BAHCE | 'nadas';
+export const ekinOf = (id: number): Ekin => (Object.entries(BAHCE).find(([, v]) => id < v)?.[0] as Ekin | undefined) ?? 'nadas';
+/** Bahçe parselinin boyu ve deseninin kayması (m); sebze ve mısır sıra aralıkları */
+export const BAHCE_EN = 34;
+export const BAHCE_KAY = 37;
+export const SIRA = { sebze: 1, misir: 1.25 } as const;
+export const bahce = (x: number, z: number) => parcel(x + BAHCE_KAY, z + BAHCE_KAY, BAHCE_EN);
+export const GLSL_BAHCE = `${GLSL_PARCEL}
+vec4 bahce(vec2 p){ return parcel(p+${BAHCE_KAY.toFixed(1)},${BAHCE_EN.toFixed(1)}); }
+${Object.entries(BAHCE).map(([k, v]) => `const float B_${k.toUpperCase()}=${v.toFixed(2)};`).join(' ')}
+`;
