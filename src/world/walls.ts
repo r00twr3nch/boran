@@ -3,7 +3,7 @@ import { Rng, inPoly, lerp, type P2 } from '../core/math';
 import { TEX } from '../render/textures';
 import { ABLAK, KITABE, MeshBuilder, type FaceOpt } from './builder';
 import type { Collision } from './collision';
-import { GATES, WALL } from './layout';
+import { GATES, type IC_SUR, WALL } from './layout';
 import type { Terrain } from './terrain';
 import { rope } from './dam';
 
@@ -28,15 +28,20 @@ export interface Tower {
 /** İki burç arasındaki duvar: başlangıcı, yönü, dışa bakan normali, iki ucunun yüksekliği */
 interface Kesit { x: number; z: number; dx: number; dz: number; nx: number; nz: number; len: number; a: number; b: number }
 
-const H = 11.5;
-const TH = 4.4;
+interface Dugum { x: number; z: number; nx: number; nz: number; top: number; tur: 0 | 1 | 2 }
+/** Bir surun ölçüleri: yükseklik, kalınlık, burç yarıçapı ve burcun duvarı aştığı pay */
+const DIS = { H: 11.5, TH: 4.4, r: [5.2, 6.4], ek: [1.6, 3.2], tohum: 1207 };
+const IC = { H: 7.6, TH: 2.9, r: [3.3, 3.9], ek: [1.2, 2.1], tohum: 1183 };
 /** Burç korkuluğunun kalınlığı */
 const KORKULUK = 0.85;
 export const TOWER_COUNT = 82;
 /** Leylek yuvası olan burçlar */
 const YUVA = [6, 19, 33, 47, 58, 71];
 
-/** Surlar: 82 burç, mazgallar, dört kapı. Ayrı parçalara bölünür ki görünmeyenler elensin. */
+/**
+ * Surlar: 82 burç, mazgallar, dört kapı. Ayrı parçalara bölünür ki görünmeyenler elensin.
+ * `ic` verilirse İçkale'nin iki ucundan dış sura dayanan alçak suru kurulur.
+ */
 export class CityWalls {
   towers: Tower[] = [];
   private kesit: Kesit[] = [];
@@ -44,9 +49,13 @@ export class CityWalls {
   private disler: THREE.Vector3[][] = [];
   builders: MeshBuilder[] = [];
 
-  constructor(private t: Terrain, private col: Collision) {
+  private readonly o: typeof DIS;
+
+  constructor(private t: Terrain, private col: Collision, private ic?: typeof IC_SUR) {
+    this.o = ic ? IC : DIS;
     this.build();
-    col.sur = (x, z) => this.yuzey(x, z);
+    const eski = col.sur;
+    col.sur = (x, z) => Math.max(eski(x, z), this.yuzey(x, z));
   }
 
   /** Burcun kenarından içeriye uzaklık (m); dışarıda eksi. */
@@ -65,6 +74,7 @@ export class CityWalls {
   }
   /** Sur yolunun, korkuluğun ve burç döşemesinin verilen noktada görünen yüksekliği (dişler hariç). */
   yuzey(x: number, z: number) {
+    const { TH } = this.o;
     let h = -1e3;
     for (const t of this.towers) {
       if (Math.abs(x - t.x) > 17 || Math.abs(z - t.z) > 17) continue;
@@ -91,8 +101,57 @@ export class CityWalls {
   }
 
   private build() {
-    const rng = new Rng(1207);
-    // 1) Duvar hattını burç aralıklarına böl
+    const rng = new Rng(this.o.tohum);
+    const nodes = this.ic ? this.icHat() : this.disHat();
+    const N = nodes.length;
+    const at = (i: number) => nodes[this.ic ? Math.min(N - 1, Math.max(0, i)) : (i + N) % N];
+    // köşe normallerini yumuşat, üst kotu düzle
+    const raw = nodes.map((n) => this.t.height(n.x, n.z));
+    nodes.forEach((n, i) => {
+      const p = at(i - 1);
+      const q = at(i + 1);
+      const dx = q.x - p.x;
+      const dz = q.z - p.z;
+      const l = Math.hypot(dx, dz);
+      n.nx = dz / l;
+      n.nz = -dx / l;
+      let s = 0;
+      for (let k = -3; k <= 3; k++) s += raw[nodes.indexOf(at(i + k))];
+      n.top = s / 7 + this.o.H;
+    });
+    // kapıya en yakın aralığı bul
+    const gateSeg = new Map<number, (typeof GATES)[number]>();
+    if (!this.ic)
+      for (const g of GATES) {
+        let best = 0;
+        let bd = 1e9;
+        nodes.forEach((n, i) => {
+          const q = at(i + 1);
+          const d = Math.hypot((n.x + q.x) / 2 - g.x, (n.z + q.z) / 2 - g.z);
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        });
+        gateSeg.set(best, g);
+      }
+    // duvarlar ve burçlar
+    let mb = new MeshBuilder();
+    nodes.forEach((n, i) => {
+      if (i % 8 === 0) {
+        mb = new MeshBuilder();
+        this.builders.push(mb);
+      }
+      const q = at(i + 1);
+      if (q !== n && n.tur < 2) this.curtain(mb, n, q, rng, gateSeg.get(i));
+      if (!n.tur) this.tower(mb, i, n, rng);
+    });
+  }
+  private icHat(): Dugum[] {
+    return this.ic!.map(([x, z, tur]) => ({ x, z, tur, nx: 0, nz: 0, top: 0 }));
+  }
+  /** Duvar hattını burç aralıklarına böler */
+  private disHat(): Dugum[] {
     const per: { a: P2; b: P2; len: number; n: number }[] = WALL.map((a, i) => {
       const b = WALL[(i + 1) % WALL.length];
       return { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]), n: 1 };
@@ -103,56 +162,9 @@ export class CityWalls {
       s.n++;
       count++;
     }
-    interface Node { x: number; z: number; nx: number; nz: number; top: number; gate?: (typeof GATES)[number] }
-    const nodes: Node[] = [];
-    for (const e of per)
-      for (let k = 0; k < e.n; k++) {
-        const f = k / e.n;
-        const x = lerp(e.a[0], e.b[0], f);
-        const z = lerp(e.a[1], e.b[1], f);
-        nodes.push({ x, z, nx: (e.b[1] - e.a[1]) / e.len, nz: -(e.b[0] - e.a[0]) / e.len, top: this.t.height(x, z) });
-      }
-    const N = nodes.length;
-    // köşe normallerini yumuşat, üst kotu düzle
-    const raw = nodes.map((n) => n.top);
-    nodes.forEach((n, i) => {
-      const p = nodes[(i + N - 1) % N];
-      const q = nodes[(i + 1) % N];
-      const dx = q.x - p.x;
-      const dz = q.z - p.z;
-      const l = Math.hypot(dx, dz);
-      n.nx = dz / l;
-      n.nz = -dx / l;
-      let s = 0;
-      for (let k = -3; k <= 3; k++) s += raw[(i + k + N) % N];
-      n.top = s / 7 + H;
-    });
-    // 2) Kapıya en yakın aralığı bul
-    const gateSeg = new Map<number, (typeof GATES)[number]>();
-    for (const g of GATES) {
-      let best = 0;
-      let bd = 1e9;
-      nodes.forEach((n, i) => {
-        const q = nodes[(i + 1) % N];
-        const d = Math.hypot((n.x + q.x) / 2 - g.x, (n.z + q.z) / 2 - g.z);
-        if (d < bd) {
-          bd = d;
-          best = i;
-        }
-      });
-      gateSeg.set(best, g);
-    }
-    // 3) Segmentler ve burçlar
-    let mb = new MeshBuilder();
-    nodes.forEach((n, i) => {
-      if (i % 8 === 0) {
-        mb = new MeshBuilder();
-        this.builders.push(mb);
-      }
-      const q = nodes[(i + 1) % N];
-      this.curtain(mb, n, q, rng, gateSeg.get(i));
-      this.tower(mb, i, n, rng);
-    });
+    return per.flatMap((e) =>
+      Array.from({ length: e.n }, (_, k) => ({ x: lerp(e.a[0], e.b[0], k / e.n), z: lerp(e.a[1], e.b[1], k / e.n), nx: 0, nz: 0, top: 0, tur: 0 as const })),
+    );
   }
 
   private curtain(mb: MeshBuilder, a: { x: number; z: number; top: number; nx: number; nz: number }, b: typeof a, rng: Rng, gate?: (typeof GATES)[number]) {
@@ -161,7 +173,7 @@ export class CityWalls {
     const dz = (b.z - a.z) / len;
     const nx = dz;
     const nz = -dx; // dışa
-    const O = TH * 0.5;
+    const O = this.o.TH * 0.5;
     const seg = Math.max(2, Math.round(len / 7));
     const P = (t: number, off: number): P2 => [a.x + dx * len * t + nx * off, a.z + dz * len * t + nz * off];
     const T = (t: number) => lerp(a.top, b.top, t);
@@ -256,6 +268,7 @@ export class CityWalls {
   }
 
   private gate(mb: MeshBuilder, c: P2, yaw: number, w: number, h: number, y: number, T: number) {
+    const { TH } = this.o;
     const D = TH + 2.2;
     mb.push(c[0], y - 1.4, c[1], yaw);
     mb.push(0, 0, D / 2);
@@ -287,7 +300,7 @@ export class CityWalls {
   }
 
   private tower(mb: MeshBuilder, i: number, n: { x: number; z: number; nx: number; nz: number; top: number }, rng: Rng) {
-    const named = (
+    const named = this.ic ? undefined : (
       [
         ['Keçi Burcu', 168, 346, 15, 5.5],
         ['Yedi Kardeş', -206, 374, 12.5, 7],
@@ -298,8 +311,8 @@ export class CityWalls {
     ).find((q) => Math.hypot(q[1] - n.x, q[2] - n.z) < 4);
     const yaw = Math.atan2(n.nx, n.nz);
     const kind: Tower['kind'] = named ? 'big' : i % 5 === 2 ? 'square' : i % 7 === 3 ? 'poly' : 'round';
-    const r = named ? named[3] : rng.range(5.2, 6.4);
-    const extra = named ? named[4] : rng.range(1.6, 3.2);
+    const r = named ? named[3] : rng.range(this.o.r[0], this.o.r[1]);
+    const extra = named ? named[4] : rng.range(this.o.ek[0], this.o.ek[1]);
     const off = named ? r * 0.45 : r * 0.42;
     const cx = n.x + n.nx * off;
     const cz = n.z + n.nz * off;
@@ -403,13 +416,15 @@ export class CityWalls {
       this.slits(mb, 'round', r + 0.12, top - 3);
       mb.pop();
     }
-    if (!named && YUVA.includes(i)) {
+    if (!named && !this.ic && YUVA.includes(i)) {
       mb.push(cx, top + (kind === 'square' ? 1.3 : 1.35), cz, yaw);
       const p = mb.world(dis[0], 0, dis[1]);
       this.col.cyl(p.x, p.z, 0.86, p.y - 0.04, p.y + 0.46);
       this.yuva(mb, dis[0], dis[1], i);
       mb.pop();
     }
+    this.towers.push(T);
+    if (this.ic) return;
     // meşale mangalı; Keçi Burcu'ndaki alçaktır, çevresine oturulur
     const by = taban + 0.02;
     const ag = isK ? 1.06 : 2.2;
@@ -420,7 +435,6 @@ export class CityWalls {
     this.col.cyl(cx, cz, 0.42, by, by + ag - 0.7);
     this.col.cyl(cx, cz, 0.36, by + ag - 0.7, by + ag, 0.95, true);
     T.beacon.set(cx, by + ag + 0.1, cz);
-    this.towers.push(T);
   }
 
   /** Leylekler güzle göçmüş; mazgal dişinin üstünde yuvaları duruyor */

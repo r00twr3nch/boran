@@ -7,7 +7,7 @@ import { City } from './city';
 import { Collision } from './collision';
 import { Kirsal } from './kirsal';
 import { Landmarks } from './landmarks';
-import { WATER_Y } from './layout';
+import { IC_SUR, WATER_Y } from './layout';
 import { Terrain } from './terrain';
 import { Sebze, misirlar } from './bahce';
 import { Foliage, Grass } from './foliage';
@@ -64,6 +64,7 @@ export class World {
     await tick(0.5, 'city');
     this.city = new City(this.terrain, this.col);
     await this.city.build((f) => tick(0.5 + f * 0.25, 'city'));
+    for (const b of new CityWalls(this.terrain, this.col, IC_SUR).builders) this.addSolid(b);
     this.marks = new Landmarks(this.terrain, this.col, this.city);
     for (const b of this.marks.builders) this.addSolid(b);
     for (const m of sofralar(this.marks.sofra)) {
