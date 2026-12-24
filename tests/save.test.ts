@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { fresh, parseSave } from '../src/core/save';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Save, fresh, parseSave } from '../src/core/save';
 
 describe('kayıt', () => {
   it('kayıt yoksa ya da bozuksa temiz başlar', () => {
@@ -26,6 +26,34 @@ describe('kayıt', () => {
   });
   it('kalınan bölüm açılmış bölümü geçemez', () => {
     expect(parseSave('{"v":1,"reached":2,"chapter":5}').chapter).toBe(2);
+  });
+});
+
+describe('depolaması kapalı çerçeve', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const kapali = () => {
+    throw new Error('SecurityError');
+  };
+  it('kayıt yenilenen sayfaya pencerenin adında geçer', () => {
+    vi.stubGlobal('localStorage', { getItem: kapali, setItem: kapali });
+    vi.stubGlobal('window', { name: '' });
+    const a = new Save();
+    expect(a.data).toEqual(fresh());
+    a.data.reached = a.data.chapter = 4;
+    a.data.settings.tier = 'medium';
+    a.write();
+    expect(new Save().data).toEqual(a.data);
+  });
+  it('pencerenin adı başka bir şeyse dokunmaz, depolama açıkken adı kullanmaz', () => {
+    const d = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => d.get(k) ?? null, setItem: (k: string, v: string) => d.set(k, v) });
+    vi.stubGlobal('window', { name: 'baska' });
+    const a = new Save();
+    expect(a.data).toEqual(fresh());
+    a.data.reached = 2;
+    a.write();
+    expect(window.name).toBe('baska');
+    expect(new Save().data.reached).toBe(2);
   });
 });
 

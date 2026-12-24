@@ -71,22 +71,30 @@ export function parseSave(raw: string | null, chapters = 7): SaveData {
   t.lang = s.lang === 'tr' || s.lang === 'en' ? s.lang : null;
   return d;
 }
+/**
+ * Gömülü çerçevelerde depolama kapalı olabilir. O zaman kayıt pencerenin adında taşınır:
+ * sekme kapanınca gider ama kalite değişince yenilenen sayfa kaldığı yerden açılır.
+ */
+function oku(): string | null {
+  try {
+    const s = localStorage.getItem(KEY);
+    if (s) return s;
+  } catch {
+    /* depolama kapalı */
+  }
+  return window.name.startsWith(KEY) ? window.name.slice(KEY.length) : null;
+}
 export class Save {
   data: SaveData;
   constructor() {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem(KEY);
-    } catch {
-      /* depolama kapalı: oyun kayıtsız sürer */
-    }
-    this.data = parseSave(raw);
+    this.data = parseSave(oku());
   }
   write() {
+    const s = JSON.stringify(this.data);
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
+      localStorage.setItem(KEY, s);
     } catch {
-      /* depolama kapalı */
+      window.name = KEY + s;
     }
   }
 }
