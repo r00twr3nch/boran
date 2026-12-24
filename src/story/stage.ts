@@ -4,7 +4,7 @@ import { clamp, damp, lerp, smooth } from '../core/math';
 import { Lamps } from '../fx/fire';
 import type { Game } from '../game/game';
 import { TONE, type Boid } from '../life/flock';
-import { LAYER } from '../render/shared';
+import { LAYER, U } from '../render/shared';
 import { Person, clothMesh, type Act, type PersonId } from '../people/people';
 import { sayfa, tomar } from '../people/kagit';
 import { cushion, equip, hoe, saz, stool } from '../people/props';
@@ -337,6 +337,8 @@ export class Stage {
   /** Herkes gündelik yerinde. */
   home() {
     this.tezgah = true;
+    this.burcta = false;
+    this.g.fires.golge = 0;
     this.tomar(null);
     this.oku(null);
     for (const m of Object.values(this.sayfalar)) m.visible = false;
@@ -396,14 +398,59 @@ export class Stage {
     const y = this.ground(k.x, k.z, 40);
     const at = (a: number, r: number) => V(k.x + Math.sin(a) * r, this.ground(k.x + Math.sin(a) * r, k.z + Math.cos(a) * r, 40), k.z + Math.cos(a) * r);
     // doğuya, nehre dönük
-    this.put('mirza', at(1.45, 3.4).add(V(0, 0.15, 0)), 1.35, 'sad');
+    this.put('mirza', at(1.45, 3.4).add(V(0, 0.11, 0)), 1.35, 'sad');
     this.put('zelal', at(1.95, 4.1), 1.5, 'idle');
     this.put('hanna', at(-0.9, 3.8), 2.2, 'hammer');
     this.put('gulistan', at(0.62, 3.9), 1.9, 'idle');
     this.put('havva', at(2.7, 4.2), 0.9, 'idle');
     this.put('bekir', at(0.05, 3.6).add(V(0, 0.12, 0)), 1.7, 'mey');
     this.stoolG.visible = false;
+    this.burcta = true;
     return V(k.x, y, k.z);
+  }
+
+  /** Burçta ateşin çevresindeler */
+  private burcta = false;
+  private ga = new THREE.Vector3();
+  private gb = new THREE.Vector3();
+  /** Ateşin ışığını kesen gövdeler: ayaktaki tek kapsül, oturanın gövdesi ve dizleri ayrı. */
+  private golgeler() {
+    const G = U.uGolge.value;
+    const { ga: a, gb: b } = this;
+    let n = 0;
+    const koy = (ra: number, rb: number) => {
+      G[n * 2].set(a.x, a.y, a.z, ra);
+      G[n * 2 + 1].set(b.x, b.y, b.z, rb);
+      n++;
+    };
+    for (const id of ['mirza', 'zelal', 'hanna', 'gulistan', 'havva', 'bekir'] as const) {
+      const p = this.cast[id];
+      p.headPos(b);
+      if (p.L.seat === 'stand') {
+        p.root.localToWorld(a.set(0, 0.12, 0));
+        koy((p.L.woman ? 0.2 : 0.13) * p.L.h, 0.1);
+        continue;
+      }
+      p.hips.localToWorld(a.set(0, 0.06, 0));
+      koy(0.17, 0.1);
+      const alcak = p.L.seat !== 'stool';
+      p.root.localToWorld(alcak ? a.set(-0.26, 0.08, 0.14) : a.set(0, 0.46, 0.05));
+      p.root.localToWorld(alcak ? b.set(0.26, 0.08, 0.14) : b.set(0, 0.26, 0.42));
+      koy(0.15, 0.13);
+      if (id !== 'hanna' || !this.tezgah) continue;
+      p.root.localToWorld(a.set(-0.16, 0.24, 0.68));
+      p.root.localToWorld(b.set(0.16, 0.24, 0.68));
+      koy(0.23, 0.23);
+    }
+    const f = this.g.player.flight;
+    if (f.pos.distanceTo(this.cast.mirza.root.position) < 9) {
+      const dx = Math.sin(f.yaw) * 0.13;
+      const dz = -Math.cos(f.yaw) * 0.13;
+      a.set(f.pos.x - dx, f.pos.y + 0.08, f.pos.z - dz);
+      b.set(f.pos.x + dx, f.pos.y + 0.17, f.pos.z + dz);
+      koy(0.05, 0.045);
+    }
+    this.g.fires.golge = n;
   }
 
   private closeUp(b: Boid, h: Bird, dt: number, strike = 0) {
@@ -429,6 +476,7 @@ export class Stage {
       if (salda) continue; // salla birlikte güncellenir
       if (d < 90) p.update(dt, t);
     }
+    if (this.burcta) this.golgeler();
     this.raft.update(dt, t);
     this.closeUp(this.magpie, this.thief, dt);
     this.closeUp(this.hawk, this.raptor, dt, this.strike);

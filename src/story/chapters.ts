@@ -908,6 +908,7 @@ const boran: Chapter = async (c) => {
   g.fires.clear();
   const fire = (i: number, on: boolean, s = 1.5) => g.fires.add(W[i].beacon.clone().add(V(0, -0.5, 0)), s, on);
   const main = fire(37, true, 1.3);
+  g.fires.ana = main;
   c.defer(() => g.fires.clear());
   const E = V(K.x, 0, K.z);
   E.y = st.ground(K.x + 5, K.z, 40);

@@ -10,6 +10,9 @@ interface FireSpot { p: THREE.Vector3; s: number; k: number; on: boolean; lit: n
 export class Fires {
   readonly root = new THREE.Group();
   readonly spots: FireSpot[] = [];
+  /** Çevresindekilerin gölgesini düşüren ateş ve o gövdelerin sayısı */
+  ana: FireSpot | null = null;
+  golge = 0;
   private lights: THREE.PointLight[] = [];
   private mesh: THREE.Mesh;
   private a: THREE.InstancedBufferAttribute;
@@ -42,12 +45,13 @@ export class Fires {
     this.hAttr.setUsage(THREE.DynamicDrawUsage);
     hg.setAttribute('aP', this.hAttr);
     hg.instanceCount = 0;
+    // hale yakında çanağın ardında durur ki kenarını kesmesin; uzakta öne geçer, mazgalların üstüne taşar
     this.halo = asFx(new THREE.Mesh(
       hg,
       new THREE.ShaderMaterial({
         ...base,
         uniforms: { ...U, uE: (m.uniforms as Record<string, THREE.IUniform>).uE },
-        vertexShader: `attribute vec4 aP; varying vec2 vQ; varying vec3 vW; varying float vF; uniform float uTime; void main(){ vQ=position.xy; vec4 mv=viewMatrix*vec4(aP.xyz,1.0); float d=-mv.z; mv.xy+=position.xy*aP.w*(2.2+min(d*0.022,9.0)); mv.xyz*=0.985; vW=aP.xyz; vF=0.85+0.15*sin(uTime*11.0+aP.x)*sin(uTime*7.3+aP.z); gl_Position=projectionMatrix*mv; }`,
+        vertexShader: `attribute vec4 aP; varying vec2 vQ; varying vec3 vW; varying float vF; uniform float uTime; void main(){ vQ=position.xy; vec4 mv=viewMatrix*vec4(aP.xyz,1.0); float d=-mv.z; mv.xy+=position.xy*aP.w*(2.2+min(d*0.022,9.0)); mv.xyz*=1.0+mix(1.15/max(d,1.0),-0.015,smoothstep(14.0,60.0,d)); vW=aP.xyz; vF=0.85+0.15*sin(uTime*11.0+aP.x)*sin(uTime*7.3+aP.z); gl_Position=projectionMatrix*mv; }`,
         fragmentShader: `${GLSL_COMMON} varying vec2 vQ; varying vec3 vW; varying float vF; uniform float uE; void main(){ float r=length(vQ); float a=pow(max(0.0,1.0-r),2.6); float ft=fogTrans(cameraPosition,vW); vec3 c=vec3(1.0,0.36,0.08)*a*vF*0.42*uE*mix(0.25,1.0,ft); gl_FragColor=vec4(c,0.0); }`,
       }),
     ));
@@ -71,6 +75,8 @@ export class Fires {
   }
   clear() {
     this.spots.length = 0;
+    this.ana = null;
+    U.uAtes.value.w = 0;
   }
   update(cam: THREE.Vector3, dt: number, exposure: number, time: number) {
     let n = 0;
@@ -98,6 +104,13 @@ export class Fires {
       }
       l.position.copy(c.f.p);
       l.position.y += c.f.s * 1.2;
+      if (c.f === this.ana) {
+        // alev yalpaladıkça gölgeler de oynar
+        l.position.x += 0.06 * (Math.sin(time * 6.1) + Math.sin(time * 9.7 + 1.3));
+        l.position.z += 0.06 * (Math.sin(time * 5.3 + 2) + Math.sin(time * 11.1));
+        U.uAtes.value.set(l.position.x, l.position.y, l.position.z, this.golge);
+        U.uAtesY.value = c.f.p.y + 0.4;
+      }
       const fl = 0.82 + 0.18 * Math.sin(time * 13 + i * 9) * Math.sin(time * 7.7 + i);
       l.intensity = (c.f.s * c.f.k * fl * 260) / Math.max(1, exposure);
       l.distance = 20 + c.f.s * 16;

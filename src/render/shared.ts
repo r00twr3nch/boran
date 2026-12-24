@@ -9,6 +9,8 @@ export const asFx = <T extends THREE.Object3D>(o: T, reflect = false): T => {
   return o;
 };
 
+/** Ateşin çevresinde gölgesi izlenen en çok gövde */
+export const GOVDE = 12;
 const v4 = (x = 0, y = 0, z = 0, w = 0) => new THREE.Vector4(x, y, z, w);
 
 /** Bütün malzemelerin paylaştığı küresel uniform'lar. */
@@ -38,7 +40,9 @@ export const U = {
   uYak: { value: 1 }, // 1 uçarken: kameraya değen yapraklar silinir; çekimlerde 0
   uEye: { value: new THREE.Vector3() }, // ana kamera (yansıma/gölge geçişlerinde de)
   uLodR: { value: 170 }, // bitki LOD yarıçapı; yansıma geçişinde 0
-
+  uAtes: { value: v4() }, // çevresindekilerin gölgesini düşüren ateş: yeri, gövde sayısı
+  uAtesY: { value: 0 }, // mangalın ağzı
+  uGolge: { value: Array.from({ length: GOVDE * 2 }, () => v4()) }, // gövdelerin iki ucu ve yarıçapı
 };
 
 export const GLSL_COMMON = /* glsl */ `

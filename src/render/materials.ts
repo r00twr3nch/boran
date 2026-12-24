@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLSL_COMMON, GLSL_WIND, U } from './shared';
+import { GLSL_COMMON, GLSL_WIND, GOVDE, U } from './shared';
 
 // Güneş ışığını kendi kademeli gölgemizle çarpmak için three.js ışık döngüsüne tek satırlık kanca.
 const CHUNK = THREE.ShaderChunk as unknown as Record<string, string>;
@@ -9,7 +9,46 @@ CHUNK.lights_fragment_begin = CHUNK.lights_fragment_begin.replace(
   #ifdef BORAN
     directLight.color *= boranSun;
   #endif`,
+).replace(
+  'getPointLightInfo( pointLight, geometryPosition, directLight );',
+  `getPointLightInfo( pointLight, geometryPosition, directLight );
+  #ifdef BORAN
+    if (uAtes.w > 0.5) directLight.color *= atesGolge(pointLight.position, vWPos);
+  #endif`,
 );
+
+/**
+ * Burçtaki ateşin gölgeleri. Nokta ışığa gölge haritası her karede altı çizim ister; onun yerine çevredeki birkaç gövde
+ * kapsül olarak ışına sorulur. Gölge gövdeye yakınken keskin, uzaklaştıkça yumuşaktır. Ateş yakılmamışsa hiç çalışmaz.
+ */
+const GLSL_ATES = `
+uniform vec4 uAtes;
+uniform float uAtesY;
+uniform vec4 uGolge[${GOVDE * 2}];
+float atesGolge(vec3 lv, vec3 p) {
+  vec3 e = (viewMatrix * vec4(uAtes.xyz, 1.0)).xyz - lv;
+  if (dot(e, e) > 0.01) return 1.0;
+  vec3 d = uAtes.xyz - p;
+  float D = length(d);
+  if (D > 26.0) return 1.0;
+  vec3 rd = d / D;
+  float s = 1.0;
+  // mangalın çanağı kendi dibini karartır
+  if (p.y < uAtesY) s = smoothstep(0.5, 1.25, length(d.xz) * (uAtes.y - uAtesY) / d.y);
+  int n = int(uAtes.w + 0.5);
+  for (int i = 0; i < ${GOVDE}; i++) {
+    if (i >= n) break;
+    vec4 a = uGolge[i * 2], b = uGolge[i * 2 + 1];
+    vec3 ba = b.xyz - a.xyz, oa = p - a.xyz;
+    float dba = dot(rd, ba);
+    float y = clamp((dot(oa, ba) - dot(oa, rd) * dba) / max(dot(ba, ba) - dba * dba, 1e-4), 0.0, 1.0);
+    float t = clamp(dot(ba * y - oa, rd), 0.0, D);
+    float w = 0.012 + 0.42 * t / D;
+    float k = smoothstep(-w, w, length(oa + rd * t - ba * y) - mix(a.w, b.w, y));
+    s *= mix(1.0, k, smoothstep(0.03, 0.15, t));
+  }
+  return 0.05 + 0.95 * s;
+}`;
 
 export interface WorldOpts {
   /** vertex main içine, `transformed` hesaplandıktan sonra eklenen kod. `iwp` = örnek/dünya konumu */
@@ -51,7 +90,7 @@ export function applyWorld<T extends THREE.Material>(mat: T, o: WorldOpts = {}):
          vWPos = (iM * vec4(transformed, 1.0)).xyz;`,
       );
     let fs = sh.fragmentShader;
-    fs = fs.replace('#include <common>', `#define BORAN\n#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${o.fragPars ?? ''}`);
+    fs = fs.replace('#include <common>', `#define BORAN\n#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${GLSL_ATES}\n${o.fragPars ?? ''}`);
     fs = fs.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
