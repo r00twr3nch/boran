@@ -1,5 +1,5 @@
-// Oyunu gerçek fare, klavye ve dokunma olaylarıyla dener. node tools/play.mjs [url=http://localhost:5173/] [kare=1]
-// Masaüstü ve telefon ayrı sekmelerde aynı anda koşar.
+// Oyunu gerçek fare, klavye ve dokunma olaylarıyla, bir de taklit oyun koluyla dener. node tools/play.mjs [url=http://localhost:5173/] [kare=1]
+// Masaüstü bir sekmede, telefon ve ardından oyun kolu öbüründe koşar.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 const require = createRequire(import.meta.url);
@@ -12,9 +12,10 @@ let bad = 0;
 const check = (ad, ok, ek = '') => { if (!ok) bad++; console.log(`${ok ? '  tamam ' : '  HATA  '} ${ad}${ek !== '' ? ` (${ek})` : ''}`); };
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-async function open(ctx) {
+async function open(ctx, once) {
   const c = await b.newContext(ctx);
   const p = await c.newPage();
+  if (once) await p.addInitScript(once);
   p.err = [];
   p.on('console', (m) => (m.type() === 'error' || m.text().includes('GL_INVALID')) && p.err.push(m.text().slice(0, 400)));
   p.on('pageerror', (e) => p.err.push(e.message));
@@ -40,6 +41,8 @@ const snap = async (p, ad) => {
   await p.screenshot({ path: `.shots/oyna_${ad}.jpg`, type: 'jpeg', quality: 85 });
 };
 const text = (p, s) => p.locator(s).first().innerText();
+/** Oyun saatiyle bekler: makine yavaşsa da kuş aynı süre uçmuş olur. */
+const uc = async (p, sn) => { const t = await p.evaluate(() => B.g.time); await p.waitForFunction((x) => B.g.time >= x, t + sn, { timeout: 30000 }); };
 /** Uçuşu havada sabit bir noktadan başlatır: denemeler birbirini etkilemesin. */
 const air = (p) => p.evaluate(() => { const f = B.g.player.flight; f.place(new B.THREE.Vector3(60, 60, 420), 0, 0, 16); B.g.rig.snap(f); });
 
@@ -70,7 +73,7 @@ async function desktop() {
   // --- hikâye
   await p.getByRole('button', { name: 'Başla' }).click();
   await p.waitForFunction(() => B.state().ch === 0 && !B.a.ui.menuOpen);
-  await p.waitForFunction(() => B.state().soz, null, { timeout: 20000 });
+  await p.waitForFunction(() => B.state().soz, null, { timeout: 60000 });
   check('ilk söz gelir', true, (await S(p)).soz);
   const t0 = Date.now();
   while (!(await S(p)).control && Date.now() - t0 < 40000) { await k.press('Space'); await p.waitForTimeout(150); }
@@ -84,7 +87,7 @@ async function desktop() {
     await air(p);
     const a = await S(p);
     await k.down(key);
-    await p.waitForTimeout(key === 'ShiftLeft' ? 1500 : 700);
+    await uc(p, key === 'ShiftLeft' ? 1.5 : 0.7);
     const z = await S(p);
     await k.up(key);
     check(ad, f(a, z), `hız ${a.speed.toFixed(0)}→${z.speed.toFixed(0)}, yükseklik ${a.y.toFixed(0)}→${z.y.toFixed(0)}`);
@@ -94,7 +97,7 @@ async function desktop() {
   // kilitliyken başsız tarayıcı hareket üretmez; olayı elle gönder
   if (s.locked) await p.evaluate(() => { for (let i = 0; i < 5; i++) dispatchEvent(new MouseEvent('mousemove', { movementX: 60, movementY: 0 })); });
   else await p.mouse.move(440, 135);
-  await p.waitForTimeout(700);
+  await uc(p, 0.7);
   check('fare döndürür', Math.abs(Math.sin((await S(p)).yaw - s.yaw)) > 0.05, ((await S(p)).yaw - s.yaw).toFixed(2));
   // --- imleç kipi: kilit yokmuş gibi
   await p.evaluate(() => { document.exitPointerLock(); B.g.paused = false; B.a.ui.closePanel(); B.g.input.free = true; });
@@ -105,7 +108,7 @@ async function desktop() {
   await p.waitForTimeout(200);
   s = await S(p);
   await p.mouse.move(440, 30, { steps: 3 });
-  await p.waitForTimeout(700);
+  await uc(p, 0.7);
   const z = await S(p);
   check('imleç kipi sağ üste uçurur', Math.sin(z.yaw - s.yaw) > 0.15 && z.pitch > s.pitch + 0.1, `${(z.yaw - s.yaw).toFixed(2)}, ${(z.pitch - s.pitch).toFixed(2)}`);
   await p.mouse.move(240, 135);
@@ -137,6 +140,10 @@ async function desktop() {
   await p.waitForTimeout(300);
   const ph = await p.evaluate(() => ({ dy: B.a.photo.want.yaw, el: B.g.sky.mood.sunEl, warm: B.MOODS.gunbatimi.sunEl }));
   check('fotoğrafta sürükleme döndürür, ışık değişir', Math.abs(ph.dy - y0) > 0.1 && ph.el === ph.warm, `${(ph.dy - y0).toFixed(2)}`);
+  await p.mouse.move(478, 10);
+  await p.waitForTimeout(500);
+  const dur = await p.evaluate(() => B.a.photo.want.yaw);
+  check('imleç kipinde kamera kendi kendine dönmez', (await S(p)).free && dur === ph.dy, (dur - ph.dy).toFixed(3));
   await p.evaluate(() => (B.a.photo.size = 320));
   await p.getByRole('button', { name: 'Çek' }).click();
   await p.locator('.baski img').waitFor({ timeout: 30000 }).then(() => check('fotoğraf çekilir', true), () => check('fotoğraf çekilir', false));
@@ -149,6 +156,14 @@ async function desktop() {
   await k.press('Escape');
   await p.waitForTimeout(400);
   check('Esc uçuşa döner', !(await S(p)).paused);
+  // --- Esc'ten dönünce tarayıcı kilidi vermeyebilir: ilk tuş yeniden ister
+  await p.evaluate(() => { B.g.input.free = false; B.g.input.lock(); document.exitPointerLock(); });
+  await p.waitForTimeout(300);
+  await p.evaluate(() => { if (B.g.paused) { B.g.paused = false; B.a.ui.closePanel(); } B.g.input.want = true; });
+  s = await S(p);
+  await k.press('KeyW');
+  await p.waitForTimeout(400);
+  check('tuşa basınca fare yeniden kilitlenir', !s.locked && (await S(p)).locked, `${s.locked} → ${(await S(p)).locked}`);
   // --- serbest uçuş ve konma
   await p.evaluate(() => { B.a.save.data.done = true; B.a.save.data.posta.n = 7; B.a.story.free(); });
   await p.waitForFunction(() => B.g.control && !B.g.rig.cinematic, null, { timeout: 10000 });
@@ -156,7 +171,16 @@ async function desktop() {
   await p.waitForFunction(() => /Kon/.test(document.querySelector('.ipucu:not(.gizli)')?.textContent ?? ''), null, { timeout: 5000 }).then(() => check('konma ipucu çıkar', true), () => check('konma ipucu çıkar', false));
   await k.press('KeyE');
   await p.waitForFunction(() => B.g.player.flight.perched, null, { timeout: 6000 }).then(() => check('E ile konar', true), () => check('E ile konar', false));
-  await k.down('Space'); await p.waitForTimeout(500); await k.up('Space');
+  // sözü geçen parmak: kumanda dönerken boşluk basılıysa kuş yerinde kalır
+  await p.evaluate(() => (B.g.control = false));
+  await k.down('Space');
+  await uc(p, 0.2);
+  await p.evaluate(() => (B.g.control = true));
+  await uc(p, 0.9);
+  check('basılı kalan boşluk kuşu kaldırmaz', (await S(p)).perched);
+  await k.up('Space');
+  await uc(p, 0.1);
+  await k.down('Space'); await uc(p, 0.5); await k.up('Space');
   check('boşlukla havalanır', !(await S(p)).perched);
   await snap(p, 'serbest');
   // --- Güvercin Postası: ilk mektup elle taşınır, kart boşlukla okunur
@@ -167,16 +191,16 @@ async function desktop() {
   await p.waitForTimeout(600);
   s = await S(p);
   check('Zelal mektubu verir', s.perched && /Hanna/.test(s.gorev), s.gorev);
-  await k.down('Space'); await p.waitForTimeout(500); await k.up('Space');
+  await k.down('Space'); await uc(p, 0.5); await k.up('Space');
   check('postacı havalanır', !(await S(p)).perched);
   await p.evaluate(() => { const f = B.g.player.flight, q = B.state().goal; f.place(new B.THREE.Vector3(q[0] + 9, q[1] + 5, q[2]), -Math.PI / 2, -0.2, 9); B.g.rig.snap(f); });
   await p.waitForFunction(() => B.state().soz, null, { timeout: 30000 });
   await k.press('Space');
   await p.locator('.mektup.acik').waitFor({ timeout: 20000 });
-  await p.waitForTimeout(700);
+  await uc(p, 0.7);
   await snap(p, 'mektup');
   await k.press('Space');
-  await p.waitForTimeout(500);
+  await uc(p, 0.3);
   const tam = await p.locator('.mektup.acik.tam').count();
   await k.press('Space');
   await p.waitForFunction(() => !document.querySelector('.mektup.acik'), null, { timeout: 8000 }).then(() => check('ilk boşluk yazıyı tamamlar, ikincisi kapatır', tam === 1), () => check('mektup kapanır', false));
@@ -200,7 +224,7 @@ async function phone() {
   const p = await open({ viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36' });
   await snap(p, 'tel_menu');
   await p.getByRole('button', { name: 'Başla' }).tap();
-  await p.waitForFunction(() => B.state().soz, null, { timeout: 20000 });
+  await p.waitForFunction(() => B.state().soz, null, { timeout: 60000 });
   const t0 = Date.now();
   while (!(await S(p)).control && Date.now() - t0 < 40000) { await p.touchscreen.tap(500, 200); await p.waitForTimeout(150); }
   let s = await S(p);
@@ -215,7 +239,7 @@ async function phone() {
   s = await S(p);
   await touch('touchStart', 150, 250);
   await touch('touchMove', 190, 210);
-  await p.waitForTimeout(800);
+  await uc(p, 0.8);
   await snap(p, 'tel_cubuk');
   const z = await S(p);
   await touch('touchEnd');
@@ -223,7 +247,7 @@ async function phone() {
   await air(p);
   const box = await p.locator('.d-flap').boundingBox();
   await touch('touchStart', box.x + box.width / 2, box.y + box.height / 2);
-  await p.waitForTimeout(700);
+  await uc(p, 0.7);
   const w = await p.evaluate(() => B.g.player.flight.flapping);
   await touch('touchEnd');
   check('kanat düğmesi çalışır', w > 0.3, w.toFixed(2));
@@ -233,7 +257,53 @@ async function phone() {
   await snap(p, 'tel_mola');
   check('sayfa hatası yok (telefon)', !p.err.length, p.err.join(' / '));
 }
-await Promise.all([desktop().catch((e) => { bad++; console.log('  HATA masaüstü:', e.message.slice(0, 500)); }), phone().catch((e) => { bad++; console.log('  HATA telefon:', e.message.slice(0, 500)); })]);
+
+async function kol() {
+  // tarayıcıya takılı bir kol: `kol.ax`, `kol.ay` çubuk, `kol.b` basılı düğmeler
+  const p = await open({ viewport: { width: 480, height: 270 } }, () => {
+    window.kol = { ax: 0, ay: 0, b: new Set(), var: true, titrek: 0 };
+    const pad = { connected: true, get axes() { return [kol.ax, kol.ay, 0, 0]; }, get buttons() { return Array.from({ length: 17 }, (_, i) => ({ pressed: kol.b.has(i), value: +kol.b.has(i) })); }, vibrationActuator: { playEffect: async () => { kol.titrek++; } } };
+    navigator.getGamepads = () => [kol.var ? pad : null];
+  });
+  const bas = async (n, ms = 160) => { await p.evaluate((i) => kol.b.add(i), n); await p.waitForTimeout(ms); await p.evaluate((i) => kol.b.delete(i), n); await p.waitForTimeout(160); };
+  const cubuk = (ax, ay) => p.evaluate(([x, y]) => { kol.ax = x; kol.ay = y; }, [ax, ay]);
+  await bas(13);
+  check('kolla menüde gezinilir', (await p.evaluate(() => document.activeElement.textContent)) === 'Kontroller', await p.evaluate(() => document.activeElement.textContent));
+  await bas(12);
+  await bas(0);
+  await p.waitForFunction(() => B.state().soz, null, { timeout: 60000 });
+  const t0 = Date.now();
+  while (!(await S(p)).control && Date.now() - t0 < 40000) await bas(0, 90);
+  check('kolla uçuşa varılır', (await S(p)).control, `${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  await p.waitForFunction(() => !B.g.rig.cinematic, null, { timeout: 15000 });
+  await p.waitForTimeout(300);
+  await air(p);
+  let s = await S(p);
+  await cubuk(0.8, -0.8);
+  await uc(p, 0.8);
+  const z = await S(p);
+  await cubuk(0, 0);
+  check('kolun çubuğu sağ yukarı uçurur', Math.sin(z.yaw - s.yaw) > 0.15 && z.pitch > s.pitch + 0.1, `${(z.yaw - s.yaw).toFixed(2)}, ${(z.pitch - s.pitch).toFixed(2)}`);
+  await air(p);
+  await p.evaluate(() => { kol.titrek = 0; kol.b.add(0); });
+  await uc(p, 0.8);
+  const w = await p.evaluate(() => [B.g.player.flight.flapping, kol.titrek]);
+  await p.evaluate(() => kol.b.clear());
+  check('A kanat çırpar, kol titrer', w[0] > 0.3 && w[1] > 0, `${w[0].toFixed(2)}, ${w[1]} titreşim`);
+  await air(p);
+  await bas(3);
+  check('Y takla attırır', await p.evaluate(() => B.g.player.flight.taklaT >= 0));
+  await p.evaluate(() => { kol.var = false; dispatchEvent(new Event('gamepaddisconnected')); });
+  await p.waitForTimeout(300);
+  s = await S(p);
+  check('kol kopunca mola', s.paused && s.panel);
+  await p.evaluate(() => (kol.var = true));
+  await bas(9);
+  check('Start oyuna döndürür', !(await S(p)).paused);
+  check('sayfa hatası yok (kol)', !p.err.length, p.err.join(' / '));
+}
+const dene = (ad, f) => f().catch((e) => { bad++; console.log(`  HATA ${ad}:`, e.message.slice(0, 500)); });
+await Promise.all([dene('masaüstü', desktop), dene('telefon', phone).then(() => dene('kol', kol))]);
 await b.close();
 console.log(bad ? `${bad} sorun` : 'hepsi geçti');
 process.exit(bad ? 1 : 0);
