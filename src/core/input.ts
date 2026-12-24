@@ -2,11 +2,17 @@ import { clamp } from './math';
 
 /**
  * Klavye + fare (pointer lock), oyun kolu ve dokunmatik girdiyi tek bir niyet durumunda birleştirir.
- * Eksenler: turn +sağ, pitch +yukarı.
+ * Havada yönü yalnız fare ya da çubuk verir (turn +sağ, pitch +yukarı); tuşlar yalnız yerde yürütür.
  */
 export class Input {
   turn = 0;
   pitch = 0;
+  /** Yerde yürüme: +sağ ve +ileri, kameraya göre. Uzunluğu 1'i geçmez. */
+  yuruX = 0;
+  yuruY = 0;
+  /** Yerdeyken bakınma: sol çubuk yürüttüğü için sağ çubuk ya da kilitsiz imleç */
+  bakX = 0;
+  bakY = 0;
   lookX = 0; // bu karede biriken fare hareketi (radyan)
   lookY = 0;
   flap = false;
@@ -79,8 +85,8 @@ export class Input {
       }
       // Bazı tarayıcılar kilit başında tek karelik dev sıçramalar üretir.
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
-      this.accX += e.movementX * 0.0021;
-      this.accY += e.movementY * 0.0021;
+      this.accX += e.movementX * 0.0017;
+      this.accY += e.movementY * 0.0017;
       this.setDevice('keyboard');
     });
     addEventListener('mousedown', (e) => {
@@ -224,17 +230,18 @@ export class Input {
   update() {
     let turn = 0;
     let pitch = 0;
-    if (this.held('KeyA', 'ArrowLeft')) turn -= 1;
-    if (this.held('KeyD', 'ArrowRight')) turn += 1;
-    if (this.held('KeyW', 'ArrowUp')) pitch += 1; // yukarı bas, yukarı uç; uçak düzeni ayarlardan
-    if (this.held('KeyS', 'ArrowDown')) pitch -= 1;
+    let bx = 0;
+    let by = 0;
+    let wx = +this.held('KeyD', 'ArrowRight') - +this.held('KeyA', 'ArrowLeft');
+    let wy = +this.held('KeyW', 'ArrowUp') - +this.held('KeyS', 'ArrowDown');
     if (this.free && this.steer && this.device === 'keyboard') {
       const bend = (v: number) => {
         const a = clamp((Math.abs(v) - 0.08) / 0.72, 0, 1);
         return Math.sign(v) * a * (0.45 + 0.55 * a);
       };
-      turn += bend(this.cursor.x);
-      pitch -= bend(this.cursor.y);
+      turn += bx = bend(this.cursor.x);
+      pitch -= by = bend(this.cursor.y);
+      by = -by;
     }
     let flap = this.held('Space', 'Mouse0');
     let dive = this.held('ShiftLeft', 'ShiftRight', 'Mouse2');
@@ -245,8 +252,12 @@ export class Input {
     const st = this.touchStick;
     if (st.id >= 0) {
       const r = Math.min(innerWidth, innerHeight) * 0.13;
-      turn += clamp((st.x - st.x0) / r, -1, 1);
-      pitch -= clamp((st.y - st.y0) / r, -1, 1);
+      const x = clamp((st.x - st.x0) / r, -1, 1);
+      const y = clamp((st.y - st.y0) / r, -1, 1);
+      turn += x;
+      pitch -= y;
+      wx += x;
+      wy -= y;
     }
     flap ||= this.touchFlap;
     dive ||= this.touchDive;
@@ -259,6 +270,12 @@ export class Input {
       const ay = dz(pad.axes[1] ?? 0);
       turn += ax;
       pitch -= ay;
+      wx += ax;
+      wy -= ay;
+      const rx = dz(pad.axes[2] ?? 0);
+      const ry = dz(pad.axes[3] ?? 0);
+      bx += rx;
+      by -= ry;
       const b = pad.buttons.map((x) => x.pressed);
       flap ||= !!b[0] || (pad.buttons[7]?.value ?? 0) > 0.3;
       dive ||= !!b[1] || (pad.buttons[6]?.value ?? 0) > 0.3;
@@ -281,19 +298,25 @@ export class Input {
       edge(2, 'KeyE');
       edge(3, 'KeyF');
       edge(9, 'Escape');
-      if (ax || ay || b.some(Boolean)) this.setDevice('gamepad');
+      if (ax || ay || rx || ry || b.some(Boolean)) this.setDevice('gamepad');
       this.padPrev = b;
     }
     if (this.invertY) {
       pitch = -pitch;
+      by = -by;
       this.lookY = -this.lookY;
     }
     if (!this.enabled) {
-      turn = pitch = this.lookX = this.lookY = 0;
+      turn = pitch = bx = by = wx = wy = this.lookX = this.lookY = 0;
       flap = dive = false;
     }
     this.turn = clamp(turn, -1, 1);
     this.pitch = clamp(pitch, -1, 1);
+    this.bakX = clamp(bx, -1, 1);
+    this.bakY = clamp(by, -1, 1);
+    const l = Math.max(1, Math.hypot(wx, wy));
+    this.yuruX = wx / l;
+    this.yuruY = wy / l;
     this.flap = flap;
     this.dive = dive;
   }

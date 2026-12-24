@@ -6,7 +6,8 @@ import { Trail } from '../fx/ribbon';
 import type { Particles } from '../fx/particles';
 import type { Ortu, OrtuTur } from '../world/ortu';
 import type { Water } from '../world/water';
-import type { Yer } from './yoklama';
+import { ufukAcisi, type Cevre, type Yer } from './yoklama';
+import { Yuruyus, type YerYuzu } from './yuru';
 
 /** Kopup uçuşan yaprakların rengi */
 const YAPRAK: Record<OrtuTur, [number, number, number][]> = {
@@ -17,6 +18,9 @@ const YAPRAK: Record<OrtuTur, [number, number, number][]> = {
 
 /** Süren iniş: başlangıç, tepe ve hedef; son, ölçülmüş gerçek konma yeridir */
 export interface Inis { t: number; dur: number; a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; yaw: number; yaw0: number; son: THREE.Vector3 | null }
+
+/** Oyuncunun yerdeki niyeti: kameraya göre sağ ve ileri; izle: bakışı veren fare yoksa kamera kuşun ardına döner */
+export interface Yuru { x: number; y: number; kos: boolean; izle: boolean }
 
 /** Oyuncunun kuşu: uçuş modeli, görsel poz, konma/kalkma ve iz efektleri. */
 export class Player {
@@ -44,7 +48,19 @@ export class Player {
   readonly dinle = new Set<(e: FlightEvent) => void>();
   /** Konduğu yerin ölçülmüş yüzeyi (yoksa çarpışma zemini) */
   private yer: Yer | null = null;
-  private zemin = (x: number, y: number, z: number) => (this.yer?.p.equals(this.flight.pos) ? this.yer.h(x, z) : null) ?? this.air.floorAt(x, y, z);
+  private zemin = (x: number, y: number, z: number) => (this.cevre ? this.cevre.alt(x, z) : this.yer?.p.equals(this.flight.pos) ? this.yer.h(x, z) : null) ?? this.air.floorAt(x, y, z);
+  readonly yuruyus = new Yuruyus();
+  /** Yürürken ölçülen çevre; ağaç tepesinde ve ölçü gelmeden çarpışma zemini kullanılır */
+  cevre: Cevre | null = null;
+  /** Önünü kapatan şeyler (çarpışma dünyası) */
+  engel: (x: number, y: number, z: number, ust: number | null) => boolean = () => false;
+  private yuzey: YerYuzu = {
+    h: (x, z) => (this.cevre ? this.cevre.alt(x, z) : this.air.floorAt(x, this.flight.pos.y, z)),
+    dolu: (x, y, z) => this.engel(x, y, z, this.cevre ? this.cevre.ust(x, z) : null),
+  };
+  /** Kuşun son bıraktığı yer: başkası taşıyorsa (kelek) yürümez */
+  private birak = new THREE.Vector3();
+  private tasinan = 0;
   private eski = new THREE.Vector3();
   private kalkis = 0;
   /** Yaprağa sürtünmenin şiddeti (0..1): hışırtı sesi buna uyar */
@@ -60,9 +76,9 @@ export class Player {
   /** Yakında konulabilecek yer var mı? */
   findPerch(): THREE.Vector3 | null {
     const f = this.flight;
-    if (f.perched || this.landing || f.speed > 34) return null;
+    if (f.perched || this.landing || f.speed > 26) return null;
     const p = f.pos;
-    for (const ahead of [clamp(f.speed * 0.42, 3, 9), 2, 0]) {
+    for (const ahead of [clamp(f.speed * 0.5, 2.5, 8), 2, 0]) {
       const x = p.x + f.dir.x * ahead;
       const z = p.z + f.dir.z * ahead;
       const dar = this.air.tunek?.(x, p.y, z);
@@ -88,8 +104,9 @@ export class Player {
     const d = to.clone().setY(to.y + 0.5).sub(f.pos);
     const l = d.length() - 0.8;
     if (l > 1.5 && this.air.cast(f.pos, d.normalize(), l, 0.12) < l) mid.y = Math.max(mid.y, Math.max(f.pos.y, to.y + 2.4) + 1.8);
-    this.yer = null;
-    return (this.landing = { t: 0, dur: clamp(0.55 + L / Math.max(9, f.speed), 0.7, 1.7), a: f.pos.clone(), b: mid, c: to, yaw: y1, yaw0: f.yaw, son: null });
+    this.yer = this.cevre = null;
+    this.yuruyus.sifirla();
+    return (this.landing = { t: 0, dur: clamp(0.7 + L / Math.max(6.5, f.speed), 0.9, 2.3), a: f.pos.clone(), b: mid, c: to, yaw: y1, yaw0: f.yaw, son: null });
   }
   /** Yüzey ölçülünce iniş oraya kayar; ölçü geç kaldıysa kuş yerinde düzelir. */
   oturt(l: Inis, y: Yer) {
@@ -106,7 +123,35 @@ export class Player {
     this.puppetT = 0;
   }
 
-  update(s: Stick, dt: number) {
+  /** Yeni ölçülen çevre: görüş ufku da artık kuşla yürür */
+  gor(c: Cevre) {
+    const f = this.flight;
+    if (!f.perched || this.puppet) return;
+    this.cevre = c;
+    f.ufuk = (yaw, max) => {
+      const { x, y, z } = f.pos;
+      const h = (c.ust(x, z) ?? y) > y + 0.5 ? c.alt : c.ust;
+      return ufukAcisi(h, x, y + 0.1, z, yaw, max);
+    };
+  }
+
+  private yuru(n: Yuru, dt: number) {
+    const f = this.flight;
+    const w = this.yuruyus;
+    this.tasinan = f.pos.distanceToSquared(this.birak) > 1e-7 ? 0.5 : this.tasinan - dt;
+    if (this.tasinan > 0) w.sifirla();
+    else {
+      const sn = Math.sin(f.aimYaw);
+      const cs = Math.cos(f.aimYaw);
+      const uc = !!w.sicra;
+      f.yaw = w.update(f.pos, f.yaw, { x: n.x * cs + n.y * sn, z: n.x * sn - n.y * cs, kos: n.kos }, dt, this.yuzey);
+      if (w.sicra && !uc) this.onEvent({ t: 'flap', power: 0.2 });
+      if (n.izle && n.y > -0.4) f.aimYaw = dampAngle(f.aimYaw, f.yaw, 1.3 * w.k, dt);
+    }
+    this.birak.copy(f.pos);
+  }
+
+  update(s: Stick, dt: number, n: Yuru | null = null) {
     const f = this.flight;
     this.time += dt;
     let brakeWant = 0;
@@ -163,8 +208,11 @@ export class Player {
       if (f.perched && (s.flap || s.takla)) {
         f.takeOff(f.aimYaw, 0.55);
         this.kalkis = 0.4;
+        this.cevre = null;
+        this.yuruyus.sifirla();
       }
       f.update(s, dt);
+      if (f.perched) this.yuru(n ?? { x: 0, y: 0, kos: false, izle: false }, dt);
       if ((this.kalkis -= dt) > 0) {
         // kuş gerçek taştan kalkar, uçuş yüzeyi biraz yukarıdadır: ilk adımların itmesi çizimde yumuşar
         q.addScaledVector(f.vel, dt).sub(f.pos);
@@ -175,7 +223,15 @@ export class Player {
 
     // --- görsel poz
     const perched = f.perched;
-    this.fold = damp(this.fold, perched ? 1 : 0, perched ? 7 : 16, dt);
+    const w = this.yuruyus;
+    if (!perched || this.puppet) w.sifirla();
+    // sıçrarken kanat vurur
+    const sicra = perched && w.sicra ? Math.sin(w.sicra.t * Math.PI) : 0;
+    if (sicra) {
+      f.flapping = 0.75 * sicra;
+      f.phase = w.sicra!.t * w.sicra!.dur * 7;
+    }
+    this.fold = damp(this.fold, sicra ? 0.1 : perched ? 1 : 0, perched && !sicra ? 7 : 16, dt);
     this.brake = damp(this.brake, brakeWant, 8, dt);
     this.flap = damp(this.flap, f.flapping, 14, dt);
     this.bank = damp(this.bank, clamp(f.roll / 1.1, -1, 1), 8, dt);
@@ -183,6 +239,7 @@ export class Player {
     if (this.headT <= 0) {
       // güvercin bakışı: ani, kesik kesik
       this.headT = perched ? 0.35 + Math.random() * 1.6 : 1.2;
+      if (perched && w.k > 0.3) this.headT = 0.2;
       this.hy1 = perched ? (Math.random() * 2 - 1) * 1.1 : 0;
       this.hp1 = perched ? (Math.random() * 2 - 1) * 0.3 : 0;
     }
@@ -196,16 +253,16 @@ export class Player {
     if (f.tumble > 0) roll += Math.sin(this.time * 26) * f.tumble * 0.9;
     const p = this.pose.copy(f.pos).add(f.kay);
     if (perched) {
-      p.y += 0.112 + 0.004 * Math.sin(this.time * 3.1);
-      pitch = 0.3 + 0.03 * noise2(this.time * 0.7, 3);
-      roll = 0;
+      p.y += 0.112 + 0.004 * Math.sin(this.time * 3.1) + 0.005 * w.k * Math.cos(w.faz * Math.PI * 4);
+      pitch = 0.3 + 0.03 * noise2(this.time * 0.7, 3) - 0.1 * w.k;
+      roll = Math.sin(w.faz * Math.PI * 2) * 0.05 * w.k;
     } else p.y += bob;
     this.bird.set(p, f.yaw, pitch, roll);
     this.bird.zemin = perched ? this.zemin : null;
-    this.bird.update({ phase: f.phase, flap: this.flap * lerp(1, 0.7, this.brake), tuck: Math.max(tuck, f.taklaT >= 0 ? Math.sin(f.taklaT * Math.PI) * 0.8 : 0), fold: this.fold, bank: this.bank, brake: this.brake, headYaw: this.hy, headPitch: this.hp - (perched ? 0.25 : 0), legs: Math.max(this.fold, this.brake), speed: f.speed }, dt);
+    this.bird.update({ phase: f.phase, flap: this.flap * lerp(1, 0.7, this.brake), tuck: Math.max(tuck, f.taklaT >= 0 ? Math.sin(f.taklaT * Math.PI) * 0.8 : 0), fold: this.fold, bank: this.bank, brake: this.brake, headYaw: this.hy, headPitch: this.hp - (perched ? 0.25 : 0), legs: sicra ? 1 : Math.max(this.fold, this.brake), speed: f.speed, adim: w.faz, adimK: w.k }, dt);
 
     // --- kanat ucu buğusu
-    const vap = f.perched ? 0 : sat(smooth(23, 38, f.speed) * 0.55 + smooth(0.75, 1.2, Math.abs(f.roll)) * smooth(17, 26, f.speed) * 0.5 + (f.taklaT >= 0 ? 0.7 : 0) + f.rush * 0.25);
+    const vap = f.perched ? 0 : sat(smooth(17, 28, f.speed) * 0.5 + smooth(0.6, 0.95, Math.abs(f.roll)) * smooth(12, 18, f.speed) * 0.5 + (f.taklaT >= 0 ? 0.7 : 0) + f.rush * 0.25);
     const mw = this.bird.root.matrixWorld;
     this.trails[0].push(this.bird.tipL.clone().applyMatrix4(mw), vap, dt);
     this.trails[1].push(this.bird.tipR.clone().applyMatrix4(mw), vap, dt);
@@ -219,7 +276,7 @@ export class Player {
     this.surtun(dt);
     if (this.water && !perched) {
       const h = f.pos.y - this.air.waterY;
-      if (h < 2.2 && h > 0 && f.speed > 11 && f.nearWater) {
+      if (h < 2.2 && h > 0 && f.speed > 7.5 && f.nearWater) {
         const k = 1 - h / 2.2;
         this.rip -= dt * f.speed;
         if (this.rip <= 0) {
@@ -239,7 +296,7 @@ export class Player {
   private surtun(dt: number) {
     const f = this.flight;
     const o = f.perched || f.speed < 4 ? null : this.ortu?.icinde(f.pos.x, f.pos.y, f.pos.z);
-    const k = o ? o.k * smooth(4, 15, f.speed) : 0;
+    const k = o ? o.k * smooth(3, 10.5, f.speed) : 0;
     if (k > 0.25 && this.hisir < 0.08) this.onEvent({ t: 'yaprak', v: k });
     this.hisir = k > this.hisir ? damp(this.hisir, k, 22, dt) : damp(this.hisir, k, 7, dt);
     if (!o || k < 0.1) return;

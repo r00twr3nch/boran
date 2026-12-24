@@ -74,13 +74,14 @@ export function lostScreen(root: El) {
   b.focus();
 }
 
-export type PromptKey = 'flap' | 'dive' | 'takla' | 'act' | 'steer';
+export type PromptKey = 'flap' | 'dive' | 'takla' | 'act' | 'steer' | 'yuru';
 const KEYS: Record<PromptKey, { keyboard: string[]; gamepad: string[]; touch: string[] }> = {
   flap: { keyboard: ['Space'], gamepad: ['A'], touch: ['◆'] },
   dive: { keyboard: ['Shift'], gamepad: ['B'], touch: ['◆'] },
   takla: { keyboard: ['F'], gamepad: ['Y'], touch: ['◆'] },
   act: { keyboard: ['E'], gamepad: ['X'], touch: ['◆'] },
-  steer: { keyboard: ['Fare', 'W A S D'], gamepad: ['L'], touch: ['◉'] },
+  steer: { keyboard: ['Fare'], gamepad: ['L'], touch: ['◉'] },
+  yuru: { keyboard: ['W A S D'], gamepad: ['L'], touch: ['◉'] },
 };
 
 export class UI {
@@ -460,14 +461,14 @@ export class UI {
     const row = (keys: string[], t: T) => w.append(h('div', 'k', keys.map((k) => `<kbd>${k}</kbd>`).join('')), h('div', '', tx(t)));
     const tr = i18n.lang === 'tr';
     row([tr ? 'Fare' : 'Mouse'], M.look);
-    row(['W', 'A', 'S', 'D'], T('Yön. W yükseltir, S alçaltır', 'Steer. W climbs, S descends'));
+    row(['W', 'A', 'S', 'D'], T('Konmuşken yürü. Shift ile koş', 'Walk while perched. Hold Shift to run'));
     row(['Space'], T('Kanat çırp, yüksel, hızlan. Konmuşken havalan', 'Flap to climb and gain speed. Takes off when perched'));
     row(['Shift'], T('Kanatları topla, dal. Hızı sonra tırmanışa çevir', 'Fold the wings and dive. Trade the speed for height'));
     row(['F'], T('Takla', 'Tumble'));
     row(['E'], T('Yakındaki dama, dala, burca kon', 'Land on a nearby roof or tower'));
     row(['C'], M.photo);
     row(['Esc'], M.pauseK);
-    const pad = h('p', 'not', tr ? 'Oyun kolu: sol çubuk yön, A kanat, B dalış, Y takla, X kon, Select fotoğraf. Telefonda ekranın sol yarısı yön çubuğudur.' : 'Gamepad: left stick steers, A flaps, B dives, Y tumbles, X lands, Select opens photo mode. On a phone, the left half of the screen is the stick.');
+    const pad = h('p', 'not', tr ? 'Oyun kolu: sol çubuk havada yön verir, yerde yürütür; sağ çubuk yerde bakındırır. A kanat, B dalış, Y takla, X kon, Select fotoğraf. Telefonda ekranın sol yarısı çubuktur: havada yön, yerde yürüyüş.' : 'Gamepad: the left stick steers in the air and walks on the ground, the right stick looks around while perched. A flaps, B dives, Y tumbles, X lands, Select opens photo mode. On a phone, the left half of the screen is the stick: steer in the air, walk on the ground.');
     this.open(M.controls, back, w, pad);
   }
   openSettings(back = () => this.closePanel()) {

@@ -95,6 +95,9 @@ export interface BirdPose {
   legs: number; // 0 toplu 1 açık
   tail: number; // kuyruğu kaldırma (radyan)
   speed: number;
+  /** Yürüyüş: adım çevrimi (tur) ve genliği (0..1) */
+  adim: number;
+  adimK: number;
 }
 
 const N_PRIM = 10;
@@ -122,7 +125,7 @@ export class Bird {
   private ribbon2: Ribbon | null = null;
   private uHead = { value: new THREE.Vector4() };
   private uFold = { value: 0 };
-  private pose: BirdPose = { phase: 0, flap: 0, tuck: 0, fold: 0, bank: 0, brake: 0, headYaw: 0, headPitch: 0, legs: 0, tail: 0, speed: 14 };
+  private pose: BirdPose = { phase: 0, flap: 0, tuck: 0, fold: 0, bank: 0, brake: 0, headYaw: 0, headPitch: 0, legs: 0, tail: 0, speed: 14, adim: 0, adimK: 0 };
   private tailYaw = 0;
   private m = new THREE.Matrix4();
 
@@ -479,10 +482,13 @@ export class Bird {
 
     // --- baş ve bacak
     const u = this.uHead.value;
-    u.set(-o.headYaw, o.headPitch, -Math.abs(s1) * 0.0015 * o.flap + o.fold * 0.006, o.fold * 0.012);
+    // yürürken baş dünyada asılı kalır, sonra bir vuruşta öne geçer: güvercin yürüyüşü
+    const w = (o.adim * 2) % 1;
+    const bas = (w < 0.62 ? lerp(-1, 1, w / 0.62) : lerp(1, -1, smooth(0.62, 1, w))) * 0.015 * o.adimK;
+    u.set(-o.headYaw * (1 - 0.8 * o.adimK), o.headPitch, -Math.abs(s1) * 0.0015 * o.flap + o.fold * 0.006, o.fold * 0.012 + bas);
     this.uFold.value = o.fold;
     // saksağan öne eğilirken ayakları yerde dik kalır
-    this.legs.forEach((l) => (l.rotation.x = lerp(1.35, this.kind === 'saksagan' ? -this.root.rotation.x : 0, o.legs)));
+    this.legs.forEach((l, i) => (l.rotation.x = lerp(1.35, this.kind === 'saksagan' ? -this.root.rotation.x : 0, o.legs) + Math.sin((o.adim + i * 0.5) * TAU) * 0.62 * o.adimK));
     this.root.updateMatrixWorld(true);
     if (!this.ribbon) return;
     const e = this.root.matrixWorld.elements;

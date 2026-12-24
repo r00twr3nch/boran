@@ -15,6 +15,13 @@ export interface Yer {
   ufuk(yaw: number, max: number): number;
 }
 
+/** Yürüyen kuşun çevresi: ayağının bastığı (alt) ve göğün altındaki (ust) yüzeyler */
+export interface Cevre {
+  p: THREE.Vector3;
+  alt(x: number, z: number): number | null;
+  ust(x: number, z: number): number | null;
+}
+
 /** Yükseklik fonksiyonundan görüş ufku: gözün y hizasından yaw yönüne bakınca aşılması gereken açı */
 export function ufukAcisi(h: (x: number, z: number) => number | null, x: number, y: number, z: number, yaw: number, max: number) {
   let t = -9;
@@ -114,7 +121,22 @@ export class Yoklama {
    */
   async bak(at: THREE.Vector3, enAlt: number, enUst: number, kapali = false): Promise<Yer | null> {
     const { x, z } = at;
-    const ust = kapali ? enUst : Math.max(enUst, at.y + DIP - 2);
+    const k = await this.kare(x, z, kapali ? enUst : Math.max(enUst, at.y + DIP - 2));
+    if (!k) return null;
+    const { h, X, Z, oku } = k;
+    const b = basilir(h, N, HUCRE, at.y, enAlt, enUst);
+    if (!b) return null;
+    const p = new THREE.Vector3(X(b.i), b.y, Z(b.j));
+    return { p, h: oku, ufuk: (yaw, max) => ufukAcisi(oku, p.x, p.y + 0.1, p.z, yaw, max) };
+  }
+  /** Yürüyüş için: tentenin, çardağın altından da geçilsin diye hem kuşun hemen üstünden hem gökten bakar. */
+  async cevre(p: THREE.Vector3): Promise<Cevre | null> {
+    const [a, u] = await Promise.all([this.kare(p.x, p.z, p.y + 1.1), this.kare(p.x, p.z, p.y + DIP - 2)]);
+    return a && u ? { p: p.clone(), alt: a.oku, ust: u.oku } : null;
+  }
+
+  /** ust yüksekliğinden aşağı bakan yükseklik karesi */
+  private async kare(x: number, z: number, ust: number) {
     this.ciz(x, ust, z);
     const px = new Uint8Array(N * N * 4);
     try {
@@ -133,14 +155,11 @@ export class Yoklama {
         const y = px[k * 4 + 3] ? ust - ((px[k * 4] + px[k * 4 + 1] / 255) / 255) * DIP : -1e3;
         h[k] = y > taban ? y : Math.max(y, this.arazi(X(i), Z(j)));
       }
-    const b = basilir(h, N, HUCRE, at.y, enAlt, enUst);
-    if (!b) return null;
-    const p = new THREE.Vector3(X(b.i), b.y, Z(b.j));
     const oku = (u: number, v: number) => {
       const i = Math.floor((u - x + YARI) / HUCRE);
       const j = Math.floor((z + YARI - v) / HUCRE);
       return i < 0 || j < 0 || i >= N || j >= N ? null : h[j * N + i];
     };
-    return { p, h: oku, ufuk: (yaw, max) => ufukAcisi(oku, p.x, p.y + 0.1, p.z, yaw, max) };
+    return { h, X, Z, oku };
   }
 }

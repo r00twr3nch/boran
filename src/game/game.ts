@@ -101,6 +101,7 @@ export class Game {
     this.pipe.casters = this.world.casters;
     this.player = new Player(this.world.col, this.fx, this.world.water, new Ortu(this.world.foliage.spots));
     this.pipe.casters.push(...this.player.bird.casters);
+    this.player.engel = (x, y, z, ust) => this.world.col.yolKapali(x, y, z, ust);
     this.rig = new CameraRig(this.cam, this.world.col);
     this.yoklama = new Yoklama(r, scene, (x, z) => this.world.terrain.floor(x, z));
     this.ambient = new Ambient(q.tier === 'low' ? 160 : 420, q.tier === 'low' ? 1400 : q.tier === 'medium' ? 3000 : 5200);
@@ -191,8 +192,25 @@ export class Game {
     const p = this.player;
     const l = p.land(at);
     const { col } = this.world;
+    if (col.dalda(at)) return; // yaprak ölçülmez, tacın tepesi bellidir
     const kapali = col.cast(p.pos, new THREE.Vector3(0, 1, 0), 14, 0) < 14;
     void this.yoklama.bak(at, col.waterY + 0.1, Math.max(p.pos.y, at.y + 1.6) + 0.2, kapali).then((y) => y && p.oturt(l, y));
+  }
+
+  private olcum = false;
+  /** Konmuş kuş yürüdükçe çevresinin çizilen yüzeyini ölçer */
+  private cevrele() {
+    const p = this.player;
+    const f = p.flight;
+    if (!f.perched || p.puppet || this.olcum || this.world.col.dalda(f.pos)) return;
+    const c = p.cevre?.p;
+    if (c && Math.hypot(c.x - f.pos.x, c.z - f.pos.z) < 1 && Math.abs(c.y - f.pos.y) < 0.5) return;
+    this.olcum = true;
+    const at = f.pos.clone();
+    void this.yoklama.cevre(at).then((y) => {
+      this.olcum = false;
+      if (y && f.pos.distanceTo(at) < 2) p.gor(y);
+    });
   }
 
   /** Havayı ve ışığı `sec` saniyede hedefe taşır. */
@@ -317,7 +335,8 @@ export class Game {
     const i = this.input;
     const live = this.control && !this.rig.cinematic;
     const dur = this.bekle(live, dt);
-    const s: Stick = this.pilot ? this.pilot(dt) : live ? { turn: i.turn, pitch: i.pitch, lookX: i.lookX, lookY: i.lookY, flap: i.flap && !dur, dive: i.dive, takla: i.takla && !dur } : { ...NO_STICK };
+    const yerde = live && this.player.flight.perched;
+    const s: Stick = this.pilot ? this.pilot(dt) : live ? { turn: yerde ? i.bakX : i.turn, pitch: yerde ? i.bakY : i.pitch, lookX: i.lookX, lookY: i.lookY, flap: i.flap && !dur, dive: i.dive, takla: i.takla && !dur } : { ...NO_STICK };
     // hava
     if (this.moodT < 1) {
       this.moodT = Math.min(1, this.moodT + dt / this.moodDur);
@@ -337,7 +356,8 @@ export class Game {
     const g = m.storm;
     f.wind.set(Math.sin(this.time * 0.9) * 3.1 + Math.sin(this.time * 2.3) * 1.7, Math.sin(this.time * 1.4 + 1) * 1.5, Math.cos(this.time * 0.7) * 2.6 + Math.sin(this.time * 2.9) * 1.4).multiplyScalar(g);
     for (const y of this.systems) y.update(dt, this.time);
-    this.player.update(s, dt);
+    this.player.update(s, dt, yerde ? { x: i.yuruX, y: i.yuruY, kos: i.dive, izle: i.device !== 'keyboard' && !i.bakX } : null);
+    if (live) this.cevrele();
     this.rig.update(f, dt, g, f.rush);
     this.gates = this.gates.filter((x) => {
       const keep = x.update(dt, m.exposure);
@@ -350,7 +370,7 @@ export class Game {
     this.surround(dt);
     this.thread.update(f.pos, f.dir, this.time, dt, m.exposure);
     const p = this.pipe.post;
-    const sp = f.perched ? 0 : smooth(24, 52, f.speed) * 0.85 + f.rush * 0.18 + (f.taklaT >= 0 ? 0.15 : 0);
+    const sp = f.perched ? 0 : smooth(18, 37, f.speed) * 0.7 + f.rush * 0.18 + (f.taklaT >= 0 ? 0.15 : 0);
     p.speed = damp(p.speed, this.rig.cinematic ? 0 : sp, 5, dt);
     p.focus = this.rig.focus;
     p.aperture = this.rig.aperture;
