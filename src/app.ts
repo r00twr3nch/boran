@@ -159,6 +159,7 @@ export async function boot(o: { tier?: Tier; tex?: number; keep?: boolean } = {}
     audio.play('kanat', { g: 0.45, rate: 1.7, dur: 0.7, at, ref: 6, rev: 0.15 });
     g.input.rumble(0.05, 0.3, 90);
   };
+  g.life.onKazma = (at) => audio.play('kazma', { g: 0.4 + Math.random() * 0.14, rate: 0.9 + Math.random() * 0.2, at, ref: 6, rev: 0.1 });
   g.life.herds.onSound = (tur, at, alarm) => {
     // çanın ve sesin perdesi hayvandan hayvana değişir
     const k = Math.random();

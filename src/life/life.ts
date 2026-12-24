@@ -21,6 +21,10 @@ export class Life implements System {
   readonly wild: number[] = [];
   /** Öbeklerin asıl üyeleri; bölüm yeniden başlayınca geri dönebilsinler */
   wildBirds: Boid[][] | null = null;
+  /** İçkale'deki kazıda kazma vuruşu */
+  onKazma: (at: THREE.Vector3) => void = () => {};
+  private kazma = 1;
+  private kazan = 0;
   constructor(private g: Game) {
     const w = g.world;
     const q = g.q;
@@ -95,6 +99,15 @@ export class Life implements System {
       }
     }
   }
+  /** Gündüz ve açık havada iki kazıcı sırayla vurur: birkaç vuruş, bir soluk */
+  private kaz(dt: number) {
+    const { night, storm } = this.g.sky.mood;
+    const K = this.g.world.marks.kazma;
+    if ((this.kazma -= dt) > 0 || this.g.rig.cinematic) return;
+    this.kazma = this.kazan % 7 === 6 ? 2.6 + Math.random() * 2.4 : 0.85 + Math.random() * 0.5;
+    const at = K[(this.kazan++ / 7 | 0) % K.length];
+    if (night < 0.3 && storm < 0.4 && at.distanceTo(this.g.cam.position) < 90) this.onKazma(at);
+  }
   update(dt: number, t: number) {
     this.ciftler.update(dt, t, this.g.cam.position);
     this.ucurtmalar.update(dt, t, this.g.cam.position);
@@ -117,5 +130,6 @@ export class Life implements System {
     H.bird.low = !f.perched;
     H.view.copy(this.crowd.view);
     H.update(dt, t, this.g.cam.position, this.g.rig.cinematic);
+    this.kaz(dt);
   }
 }

@@ -21,6 +21,10 @@ export class Landmarks {
   cells: { b: MeshBuilder; x: number; z: number; half: number }[] = [];
   /** Kazıda çalışanlar */
   readonly kisiler: Kisi[];
+  /** Akan sular: şadırvanlar ve çeşme. Yakınında şırıltısı duyulur */
+  sular: THREE.Vector3[] = [];
+  /** Kazma sesinin geldiği yerler */
+  kazma: THREE.Vector3[] = [];
   trees: TreeSpot[] = [];
   lamps: { x: number; y: number; z: number }[] = [];
   /** On Gözlü Köprü'nün gözleri (batıdan doğuya) */
@@ -204,6 +208,7 @@ export class Landmarks {
     b.pop();
   }
   private fountain(b: MeshBuilder, x: number, z: number, r: number, roof: 'cone' | 'dome' = 'cone') {
+    this.sular.push(b.world(x, 1, z));
     b.lathe(x, z, [[r * 1.6, -0.2], [r * 1.6, 0.18]], 8, TEX.KALDIRIM, { flat: true });
     b.disc(x, 0.18, z, r * 1.6, 8, TEX.KALDIRIM);
     b.lathe(x, z, [[r * 0.62, 0.18], [r * 0.62, 1.1], [r * 0.52, 1.1], [r * 0.52, 0.8]], 8, TEX.KALKER, { flat: true });

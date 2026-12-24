@@ -480,6 +480,7 @@ export class Ickale {
     // kazıcılar: iki kişi odada, biri elekte, biri kareleri çiziyor, ikisi masada, biri mirayı tutuyor
     this.kisi(b, 7.3, 9.4, 1.2, false, { is: true });
     this.kisi(b, 6.9, 7.6, 1.7, false, { is: true });
+    this.L.kazma.push(b.world(7.8, 0, 9.5), b.world(7.4, 0, 7.6));
     this.kisi(b, 14.6, -4.0, 2.2, false, { s: 0.98 });
     this.kisi(b, 15.2, 1.5, 0.6, true, { is: true });
     this.kisi(b, 17.1, 4.6, -2.4, false, { is: true });
@@ -752,6 +753,7 @@ export class Ickale {
     b.pop();
     // avluda küçük çeşme
     b.push(7.5, 0, 13.5);
+    this.L.sular.push(b.world(0, 0.7, 0.6));
     b.box(0, 0, -0.5, 3, 3.1, 1, TEX.BAZALT, {}, 'nsew', 0.6);
     b.box(0, 3.1, -0.5, 3.4, 0.3, 1.4, TEX.KALKER, {}, 'tbnsew');
     b.push(0, 0, 0.06);

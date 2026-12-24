@@ -122,6 +122,19 @@ const SFX = {
     for (let k = 0; k < 300; k++) { const d = 0.002 + R() * R() * 0.013, n = sec(d * 3), y = new Float32Array(n), q = new Biquad('bp', 1100 + R() * 4800, 1.2 + R() * 3); for (let i = 0; i < n; i++) { const t = i / SR; y[i] = q.p(R() * 2 - 1) * Math.min(1, t / 0.0004) * Math.exp((-t / d) * 2.6); } const at = 0.03 + 0.62 * R() ** 0.8; mix(o, y, at, (0.15 + 1.3 * R() ** 4) * (0.35 + zarf(at)), false); }
     for (const [at, f, g] of [[0.56, 1500, 0.9], [0.71, 1150, 0.55]]) { const n = sec(0.09), y = new Float32Array(n), a = new Biquad('bp', f, 1.1), b = new Biquad('bp', f * 2.7, 1.6); for (let i = 0; i < n; i++) { const t = i / SR, w = R() * 2 - 1; y[i] = (a.p(w) + 0.7 * b.p(w)) * Math.min(1, t / 0.0012) * Math.exp(-t * 70); } mix(o, y, at, g * 2, false); }
     return fadeEnd(normalize(softclip(normalize(o, 1), 1.8), 0.6)); },
+  sirilti: () => { // havuza ince ince dökülen su: irili ufaklı kabarcıklar (yarıçapı perdesini ve sönümünü belirler), altında hafif hışırtı
+    const R = rng(67), hp = new Biquad('hp', 1900), lp = new Biquad('lp', 6200);
+    const o = nz(6.6, (w, t) => lp.p(hp.p(w)) * (0.075 + 0.02 * Math.sin(t * 5.3) * Math.sin(t * 2.1 + 1)));
+    for (let k = 0; k < 1700; k++) {
+      const r = 0.0008 + 0.0036 * R() ** 2.4, f = 3 / r, d = 0.13 / r + 0.0072 * r ** -1.5, yuk = R() < 0.35 ? 0.12 * d : 0.02 * d, n = sec(Math.min(0.16, 5.5 / d)), y = new Float32Array(n); let p = R();
+      for (let i = 0; i < n; i++) { const t = i / SR; p += (f * (1 + yuk * t)) / SR; y[i] = Math.sin(p * TAU) * Math.exp(-d * t) * Math.min(1, i / 24); }
+      mix(o, y, R() * 6.6, (0.1 + 0.9 * R() ** 2.4) * (r / 0.002) ** 0.25 * 0.4);
+    }
+    return normalize(softclip(normalize(seam(o, 0.5), 1), 1.6), 0.5); },
+  kazma: () => { // taşlı toprağa inen kazma: tok vuruş, kısa demir tınısı, dökülen toprak
+    const o = buf(0.62), R = rng(71); mix(o, drum(96, 0.34, { slap: 0.5, slapF: 1250, tau: 0.055, drop: 0.55 }), 0.004, 0.9, false); mix(o, metal([[1710, 0.5, 0.018], [2860, 0.32, 0.012], [4350, 0.16, 0.008]], 0.12, { click: 0.5, seed: 5 }), 0.004, 0.2, false);
+    for (let k = 0; k < 46; k++) { const d = 0.003 + R() * 0.011, n = sec(d * 3), y = new Float32Array(n), q = new Biquad('bp', 900 + R() * 3600, 1.1 + R() * 2); for (let i = 0; i < n; i++) { const t = i / SR; y[i] = q.p(R() * 2 - 1) * Math.min(1, t / 0.0008) * Math.exp(-t / d); } const at = 0.05 + R() ** 1.7 * 0.46; mix(o, y, at, (1 - at / 0.62) * (0.15 + R() * 0.6), false); }
+    return fadeEnd(normalize(softclip(normalize(o, 1), 1.5), 0.62)); },
   tik: () => normalize(metal([[880, 0.6, 0.03], [1320, 0.3, 0.02]], 0.12, { click: 0.15 }), 0.4),
   perde: () => { const o = buf(3.6); mix(o, drum(52, 2.2, { slap: 0.12, slapF: 500, tau: 0.75, drop: 0.5 }), 0, 0.9, false); [110, 165, 220, hz(2), hz(4)].forEach((f, i) => mix(o, string(f, 3, 0.9, 200 + i), 0.03 + i * 0.05, 0.42, false)); return normalize(bodyEQ(o), 0.8); },
   kanun: () => { const o = buf(2.6); for (const d of [-4, 0, 4]) mix(o, pluck(440 * cents(d), 2.5, { bright: 0.9, damp: 0.9975, pick: 0.09, seed: 300 + d }), 0, 0.4, false); return normalize(filt(o, new Biquad('hp', 200), new Biquad('pk', 2600, 0.8, 4)), 0.7); },
@@ -158,7 +171,7 @@ function write(name, x, kbps, padLoop) {
   const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', `${kbps}k`, path.join(OUT, `${name}.mp3`)], { input: Buffer.from(y.buffer, y.byteOffset, y.byteLength), maxBuffer: 1e9 });
   if (r.status) throw new Error(String(r.stderr)); 
 }
-const LOOPS = new Set(['yagmur', 'nehir', 'cirit', 'kuslar', 'carsi', 'hisir']);
+const LOOPS = new Set(['yagmur', 'nehir', 'sirilti', 'cirit', 'kuslar', 'carsi', 'hisir']);
 const names = process.argv.slice(2);
 if (names.length === 0 || names[0] === '--all') {
   const all = [...Object.keys(STEMS), ...Object.keys(SFX)]; const q = [...all]; const t0 = Date.now(); let fail = 0;

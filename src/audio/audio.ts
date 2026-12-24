@@ -5,9 +5,9 @@ import type { Game } from '../game/game';
 
 export type Stem = 'dem' | 'erbane' | 'baglama' | 'kaval' | 'mey' | 'koro' | 'kovala' | 'firtina';
 const STEMS: Record<Stem, number> = { dem: 0.62, erbane: 0.66, baglama: 0.86, kaval: 0.27, mey: 0.5, koro: 0.6, kovala: 0.6, firtina: 0.62 };
-const SFX = ['can', 'mele', 'hav', 'anir', 'flap1', 'flap2', 'flap3', 'whoosh', 'coo1', 'coo2', 'kanat', 'gok1', 'gok2', 'cirpi', 'cekic', 'carp', 'saksagan', 'sahin', 'ates', 'kagit', 'tik', 'perde', 'kanun', 's_baglama', 's_mey', 's_kaval', 's_zelal', 's_koro', 's_dede', 's_tas'] as const;
+const SFX = ['can', 'mele', 'hav', 'anir', 'flap1', 'flap2', 'flap3', 'whoosh', 'coo1', 'coo2', 'kanat', 'gok1', 'gok2', 'cirpi', 'cekic', 'kazma', 'carp', 'saksagan', 'sahin', 'ates', 'kagit', 'tik', 'perde', 'kanun', 's_baglama', 's_mey', 's_kaval', 's_zelal', 's_koro', 's_dede', 's_tas'] as const;
 export type Sfx = (typeof SFX)[number];
-const LOOPS = { yagmur: 0.5, nehir: 0.5, cirit: 0.3, kuslar: 0.34, carsi: 0.34, hisir: 0.62 } as const;
+const LOOPS = { yagmur: 0.5, nehir: 0.5, sirilti: 0.4, cirit: 0.3, kuslar: 0.34, carsi: 0.34, hisir: 0.62 } as const;
 type LoopName = keyof typeof LOOPS;
 export type Voice = 'baglama' | 'mey' | 'kaval' | 'zelal' | 'koro' | 'dede' | 'tas';
 export type Levels = Partial<Record<Stem, number>>;
@@ -319,6 +319,9 @@ export class Audio {
     const day = 1 - sat(m.night * 1.6);
     const calm = 1 - storm;
     loop('nehir', water * lerp(1, 1.4, storm));
+    let su = 0;
+    for (const q of g.world.marks.sular) su = Math.max(su, smooth(24, 2.5, q.distanceTo(p)));
+    loop('sirilti', su * su * (1 - 0.7 * storm) * cine);
     loop('yagmur', this.rain = damp(this.rain, sat((storm - 0.3) * 1.5) * smooth(m.cloudBase + 60, m.cloudBase - 40, p.y), 2, dt));
     loop('carsi', inCity * day * calm * cine);
     loop('kuslar', day * calm * (1 - inCity * 0.7) * smooth(110, 10, p.y - g.world.terrain.height(p.x, p.z)));

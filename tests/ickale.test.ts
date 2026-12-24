@@ -17,7 +17,7 @@ beforeAll(async () => {
   col = new Collision(t);
   new CityWalls(t, col, IC_SUR);
   // yalnız İçkale'yi kur: öbür yapılar bu denemeye karışmasın
-  const L = Object.assign(Object.create(Landmarks.prototype), { t, col, city: { lotAt: () => null } as unknown as City, builders: [], cells: [], trees: [], lamps: [] });
+  const L = Object.assign(Object.create(Landmarks.prototype), { t, col, city: { lotAt: () => null } as unknown as City, builders: [], cells: [], trees: [], lamps: [], sular: [], kazma: [] });
   ic = new Ickale(L);
 }, 30000);
 
