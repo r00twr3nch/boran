@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rng, clipPoly, insetPoly, noise2, polyArea, polyCentroid, polyDist, segDist, type P2 } from '../core/math';
 import { TEX } from '../render/textures';
-import { ABLAK, CAM, DESEN, DUZ, MeshBuilder, type RGB } from './builder';
+import { ABLAK, CAM, DESEN, DUZ, MeshBuilder, SU, type RGB } from './builder';
 import { KUMAS, c2, fener, laundry, loft, taht } from './dam';
 import { tezgah } from './tezgah';
 import type { Collision } from './collision';
@@ -307,7 +307,7 @@ export class City {
     } else if (cr > 3) {
       // havuz
       hi.lathe(cc[0], cc[1], [[1.7, cy], [1.7, cy + 0.42], [1.4, cy + 0.42], [1.4, cy + 0.2]], 8, TEX.KALKER, { flat: true });
-      hi.disc(cc[0], cy + 0.3, cc[1], 1.5, 8, CAM, { tint: [2, 4.2, 4.4], glow: 0 });
+      hi.disc(cc[0], cy + 0.3, cc[1], 1.5, 8, SU, { glow: 0.3 });
     }
     if (rng.chance(0.35)) this.lamps.push({ x: cc[0] + 1, y: cy + 2.4, z: cc[1] + 1 });
     if (rng.chance(0.22) && cr > 2.6) laundry(hi, rng, this.deco, [cc[0] - cr * 0.8, cy, cc[1] - cr * 0.5], [cc[0] + cr * 0.8, cy, cc[1] - cr * 0.4], 3.2);

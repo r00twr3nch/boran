@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type P2, Rng, lerp, noise2, smooth } from '../core/math';
 import { TEX } from '../render/textures';
-import { CAM, DESEN, DUZ, MeshBuilder, type RGB, type V3 } from './builder';
+import { CAM, DESEN, DUZ, MeshBuilder, SU, type RGB, type V3 } from './builder';
 import type { TreeSpot } from './city';
 import type { Collision } from './collision';
 import { c2, dizi, fener, kilim, laundry, minder, rope } from './dam';
@@ -742,13 +742,13 @@ export class Kirsal {
       const y = this.t.height(x, z);
       mb.push(x, y, z, 0.4);
       mb.lathe(0, 0, [[0.95, -0.4], [0.92, 0.66], [0.6, 0.7], [0.58, -0.2]], 14, TEX.KALKER, { scale: 0.5 });
-      mb.disc(0, 0.12, 0, 0.6, 10, CAM, {});
+      mb.disc(0, 0.12, 0, 0.6, 10, SU, { glow: 0.9, ao: 0.45 });
       for (const s of [-1, 1]) mb.box(s * 1.05, 0, 0, 0.16, 2, 0.16, TEX.AHSAP);
       mb.box(0, 1.9, 0, 2.5, 0.14, 0.14, TEX.AHSAP);
       rope(mb, [0, 1.95, 0.1], [0.02, 0.3, 0.1], 0, 0.012, 1);
       for (const s of [-1, 1]) mb.box(3.4, 0, s * 0.42, 4.2, 0.55, 0.16, TEX.KALKER, { scale: 0.6 });
       for (const s of [-1, 1]) mb.box(3.4 + s * 2.05, 0, 0, 0.16, 0.55, 0.7, TEX.KALKER, { scale: 0.6 });
-      mb.quad([1.4, 0.42, 0.36], [5.4, 0.42, 0.36], [5.4, 0.42, -0.36], [1.4, 0.42, -0.36], CAM, {});
+      mb.quad([1.4, 0.42, 0.36], [5.4, 0.42, 0.36], [5.4, 0.42, -0.36], [1.4, 0.42, -0.36], SU, { glow: 0.2 });
       this.solid(mb, 3.4, -0.2, 0, 4.3, 0.75, 1);
       this.solid(mb, 0, -0.2, 0, 1.9, 0.9, 1.9);
       mb.pop();

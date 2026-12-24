@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng, type P2, lerp, smooth } from '../core/math';
 import { TEX } from '../render/textures';
 import type { SofraSpot } from './sofra';
-import { ABLAK, CAM, DUZ, KITABE, MeshBuilder, type FaceOpt, type RGB } from './builder';
+import { ABLAK, CAM, DUZ, KITABE, MeshBuilder, SU, type FaceOpt, type RGB } from './builder';
 import type { City, TreeSpot } from './city';
 import { dizi, fener, kilim, kumes, laundry, minder, taht } from './dam';
 import type { Collision } from './collision';
@@ -186,7 +186,7 @@ export class Landmarks {
     b.lathe(x, z, [[r * 1.6, -0.2], [r * 1.6, 0.18]], 8, TEX.KALDIRIM, { flat: true });
     b.disc(x, 0.18, z, r * 1.6, 8, TEX.KALDIRIM);
     b.lathe(x, z, [[r * 0.62, 0.18], [r * 0.62, 1.1], [r * 0.52, 1.1], [r * 0.52, 0.8]], 8, TEX.KALKER, { flat: true });
-    b.disc(x, 0.95, z, r * 0.56, 8, CAM, { tint: [2, 4, 4.4] });
+    b.disc(x, 0.95, z, r * 0.56, 8, SU, { glow: 0.4, ao: 0.3 }); // çatı göğü kapatır
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * 6.2832;
       const px = x + Math.cos(a) * r * 1.35;
@@ -558,7 +558,7 @@ export class Landmarks {
       b.pop();
     }
     b.lathe(0, 0, [[2.6, 0.1], [2.6, 0.5], [2.2, 0.5], [2.2, 0.2]], 8, TEX.KALKER, { flat: true });
-    b.disc(0, 0.35, 0, 2.3, 8, CAM, { tint: [2, 4, 4.4] });
+    b.disc(0, 0.35, 0, 2.3, 8, SU, { glow: 0.35 });
     b.pop();
     // Saint George (kubbeli)
     b.push(52, 0, 30, -0.35);

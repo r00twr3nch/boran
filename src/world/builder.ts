@@ -10,6 +10,7 @@ export const DUZ = 22; // düz renk (kumaş, metal, meyve)
 export const KITABE = 23; // kabartma yazı kuşağı
 export const BEZ = 24; // kumaş: dokuma, desen, arkadan sızan güneş, rüzgârda dalga
 export const METAL = 25; // dövme bakır, pirinç
+export const SU = 26; // havuz, yalak, kuyu suyu (vDat.w: derinlik, m)
 /** Bez desenleri (köşe verisinin son kanalında) */
 export const DESEN = { duz: 0, yollu: 1, pestamal: 2, yorgan: 3, basma: 4, ekose: 5, alaca: 6, /** saz, söğüt örgüsü */ sepet: 7 } as const;
 
@@ -589,6 +590,13 @@ export function stoneMaterial(tex: SurfaceTextures) {
           float on=step(0.38,fract(vDat.w*37.0+tint.r*3.1)); float fl=0.86+0.14*sin(uTime*7.0+vDat.w*400.0+sin(uTime*3.1+vDat.w*90.0)*2.0);
           totalEmissiveRadiance+=vec3(1.0,0.50,0.16)*0.20*uNight*on*step(0.01,vDat.w)*fl*(1.0-bar*0.75)*smoothstep(0.1,0.6,uNight);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.10,0.07,0.05),bar); roughnessFactor=mix(0.12,0.8,bar);
+        } else if(id==26.0){ // sığ durgun su: dibin taşı kırılarak görünür, yüzünde gök
+          vec2 w=vWPos.xz; float ya=1.0/(1.0+dist*0.05);
+          vec2 kr=(texture(uNoise,w*0.21+uTime*vec2(0.011,0.007)).rg+texture(uNoise,w*0.37-uTime*vec2(0.008,0.013)).gb-1.0)*ya;
+          vec3 V=normalize(cameraPosition-vWPos); vec2 dp=w-V.xz/max(V.y,0.35)*vDat.w*0.7+kr*0.16;
+          vec4 a=texture(tA,vec3(dp/SZ[2],2.0)); float isik=texture(uNoise,dp*0.45+kr*0.35+uTime*0.006).r;
+          normal=normalize((viewMatrix*vec4(normalize(vec3(kr.x*0.34,1.0,kr.y*0.34)),0.0)).xyz);
+          diffuseColor.rgb=a.rgb*mix(vec3(0.62,0.80,0.74),vec3(0.16,0.36,0.36),clamp(vDat.w*2.2,0.0,1.0))*(0.62+0.5*smoothstep(0.45,0.75,isik)); roughnessFactor=0.07; boranAO=vDat.y;
         } else if(id==24.0){
           vec2 m=vTuv*4.0; int ds=int(vDat.w*255.0+0.5); vec3 c=pow(max(tint*0.5,0.0),vec3(2.2))*2.0; vec3 ak=vec3(0.60,0.56,0.48); vec3 ko=c*c*vec3(0.55,0.5,0.6)+0.004; vec2 fw=max(fwidth(m),1e-4); vec2 nd=vec2(0.0); float ince=1.0/(1.0+dot(fw,fw)*9000.0);
           if(ds==1){ float s=abs(fract(m.x*2.9)-0.5); float a=fw.x*2.9; c=mix(c,ak,smoothstep(0.27-a,0.27+a,s)); c=mix(c,ko,(1.0-smoothstep(0.012,0.012+a,abs(s-0.23)))*0.7); }
