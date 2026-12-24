@@ -6,6 +6,8 @@
 Dicle'de bir salı evine sesiyle getirmişti; şimdi o türküyü bilen kimse kalmadı. Dostları birer kıtasını saklıyor.
 Sen de onun güvercinisin: **Boran**.
 
+**Oyna: [r00twr3nch.github.io/boran](https://r00twr3nch.github.io/boran/)**
+
 Tarayıcıda çalışan, hikâyeli, üçüncü şahıs bir uçuş oyunu. Yedi bölüm yaklaşık yarım saat sürer, ardından
 Güvercin Postası'yla bütün şehir serbest uçuşa açılır. Ölüm ve savaş yok.
 Metinler Türkçe ve İngilizce. Masaüstünde klavye, fare ve oyun koluyla, telefonda dokunarak oynanır.
