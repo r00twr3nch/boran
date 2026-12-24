@@ -20,6 +20,8 @@ const KARELER = {
   'ekran/bulut': { fly: 1, p: [470, 828, 300], yaw: 3.75, speed: 18, sec: 1.2, mood: 'boran', mod: ay, stick: { turn: -0.35 } },
   'ekran/yaris': { js: yaris },
   'ekran/cift': { js: cift },
+  'ekran/ucurtma': { js: ucurtma },
+  'ekran/final': { ch: 6, at: 52 },
 };
 
 /** Saksağanla yan yana: kamera rakibin gerisinde, oyuncu bir kanat boyu yanında */
@@ -53,6 +55,27 @@ async function cift() {
   saban.updateMatrixWorld(true);
   const V = (x, h, z) => saban.localToWorld(new B.THREE.Vector3(x, h, z)).toArray();
   B.shot({ p: V(5.4, 1.35, 5.2), t: V(0, 1.15, 0.2), mood: 'ikindi', fov: 50, frames: 10 });
+}
+
+/** Uçurtmanın yanından geçiş: kamera çocuğun tarafında, uçurtma solda, kuş sağda */
+async function ucurtma() {
+  const { B } = window;
+  const g = B.g, o = B.g.life.ucurtmalar.list[3], f = g.player.flight, yaw = 1.2, kare = 22, mood = 'sabah';
+  B.shot({ p: [o.x - 20, o.y + 20, o.z], t: [o.x, o.y + 10, o.z], mood, time: 20, frames: 2 });
+  B.fly({ p: [o.p.x, o.p.y + 20, o.p.z], yaw, speed: 15, sec: 0.02, mood });
+  g.pilot = () => ({ turn: 0.35, pitch: 0.1, lookX: 0, lookY: 0, flap: true, dive: false, takla: false });
+  const c = o.p.clone(), V = (x, y, z) => new B.THREE.Vector3(c.x + x, c.y + y, c.z + z), yol = (15 * kare) / 60;
+  f.place(V(0.2 - yol * Math.sin(yaw), -1.0, 1.9 + yol * Math.cos(yaw)), yaw, 0.03, 15);
+  for (let i = 0; i < kare; i++) {
+    g.simulate(1 / 60);
+    g.fade = 0;
+    g.cam.fov = 48;
+    g.cam.updateProjectionMatrix();
+    g.cam.position.copy(V(-3.6, -1.5, 2.8));
+    g.cam.lookAt(V(1.6, -0.62, 0.3));
+    g.cam.updateMatrixWorld();
+    if (i > kare - 10) g.render(i === kare - 9 ? 1.2 : 1 / 60);
+  }
 }
 
 const arg = process.argv.slice(2);
