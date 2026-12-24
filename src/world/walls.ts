@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { Rng, inPoly, lerp, type P2 } from '../core/math';
 import { TEX } from '../render/textures';
-import { ABLAK, KITABE, MeshBuilder, type FaceOpt } from './builder';
+import { KITABE, MeshBuilder, type FaceOpt } from './builder';
 import type { Collision } from './collision';
 import { GATES, type IC_SUR, WALL } from './layout';
 import type { Terrain } from './terrain';
 import { rope } from './dam';
+import { ASLAN, GULCE, KARTAL, levha, yont } from './kabartma';
 
 export interface Tower {
   i: number;
@@ -48,6 +49,8 @@ export class CityWalls {
   /** Ayakta kalmış mazgal dişlerinin üstü, burç burç */
   private disler: THREE.Vector3[][] = [];
   builders: MeshBuilder[] = [];
+  /** Burç kabartmaları: yakında ince, uzakta seyrek örgü */
+  oyma: { hi: MeshBuilder; lo: MeshBuilder; x: number; z: number }[] = [];
 
   private readonly o: typeof DIS;
 
@@ -391,29 +394,41 @@ export class CityWalls {
         mb.pop();
       }
       if (named) {
-        // Ulu Beden / Yedi Kardeş: yazı kuşağı, almaşık sıra, aslan ve kartal kabartmaları için çerçeveler
+        // Ulu Beden, Yedi Kardeş, Keçi Burcu: çepeçevre yazı kuşağı
         const yb = top - (isK ? 5.2 : 6.6);
         mb.lathe(0, 0, [[r + 0.02, yb], [r + 0.16, yb + 0.06], [r + 0.16, yb + 1.5], [r + 0.02, yb + 1.56]], segs, KITABE, o);
-        mb.lathe(0, 0, [[r + 0.02, yb - 2.6], [r + 0.1, yb - 2.5], [r + 0.1, yb - 0.6], [r + 0.02, yb - 0.5]], segs, ABLAK, o);
-        for (let k = -2; k <= 2; k++) {
-          const a = Math.PI / 2 + k * 0.42;
-          mb.push(Math.cos(a) * (r + 0.3), yb - 5.4, Math.sin(a) * (r + 0.3), Math.PI / 2 - a);
-          mb.box(0, 0, 0, 1.7, 1.7, 0.25, TEX.KALKER, {}, 'tsew');
-          this.relief(mb, k);
-          mb.pop();
-        }
         if (isK) {
-          // Keçi Burcu'nun iki katlı kemerli yüzü
-          for (let k = -2; k <= 2; k++) {
-            const a = Math.PI / 2 + k * (Math.PI / 6);
-            const rr = r * Math.cos(Math.PI / 12) + 0.05;
-            mb.push(Math.cos(a) * rr, top - 11.5, Math.sin(a) * rr, Math.PI / 2 - a);
-            mb.arch({ w: 4.4, h: 4.6, ow: 2.8, spring: 2.2, depth: 0.4, layer: TEX.KALKER, vous: 0.4, fill: TEX.BAZALT, seg: 8 });
+          mb.lathe(0, 0, [[r + 0.02, yb - 1.1], [r + 0.1, yb - 1], [r + 0.1, yb - 0.6], [r + 0.02, yb - 0.5]], segs, TEX.KALKER, o);
+          // Keçi Burcu'nun kemerli yüzü: her gözün içinde bir gülce
+          const [hi, lo] = [new MeshBuilder(), new MeshBuilder()];
+          for (let k = -3; k <= 2; k++) {
+            // on iki kenarlı burç: gözler yüzlerin ortasında, eğik duvardan taşar
+            const a = Math.PI / 2 + (k + 0.5) * (Math.PI / 6);
+            const ym = y0 + hh * 0.3;
+            const yk = top - 11.5;
+            const rr = (yk > ym ? r + (0.25 * (top - 3.2 - yk)) / (top - 3.2 - ym) : r + 0.25 + (1.25 * (ym - yk)) / (ym - y0)) * Math.cos(Math.PI / 12) + 0.12;
+            mb.push(Math.cos(a) * rr, yk, Math.sin(a) * rr, Math.PI / 2 - a);
+            mb.arch({ w: 4.4, h: 4.6, ow: 2.8, spring: 2.2, depth: 0.4, layer: TEX.KALKER, vous: 0.4, vlay: [TEX.KALKER, TEX.BAZALT], fill: TEX.BAZALT, seg: 10 });
+            for (const s of [-1, 1]) mb.box(s * 2.27, 0, -0.32, 0.18, 4.6, 0.76, TEX.KALKER, {}, 'nsew');
+            mb.box(0, 4.6, -0.32, 4.9, 0.24, 0.84, TEX.KALKER, {}, 'tbnsew');
+            mb.box(0, -0.2, -0.3, 4.9, 0.2, 0.88, TEX.KALKER, {}, 'tbnsew');
             mb.pop();
+            for (const [b, e] of [[hi, 0.024], [lo, 0.08]] as const) {
+              b.push(cx, 0, cz, yaw).push(Math.cos(a) * (rr - 0.16), 0, Math.sin(a) * (rr - 0.16), Math.PI / 2 - a);
+              yont(b, GULCE, 0, top - 9.4, 0, 0.13, e);
+              b.pop().pop();
+            }
           }
+          this.oyma.push({ hi, lo, x: cx, z: cz });
+        } else {
+          // figürler kuşağın hemen altında; alt silme çepeçevre dolanır
+          const ym = y0 + hh * 0.3;
+          const R = r + 0.03 + (0.25 * (top - 3.2 - (yb - 3.2))) / (top - 3.2 - ym);
+          mb.lathe(0, 0, [[r, yb - 3.56], [R + 0.13, yb - 3.46], [R + 0.13, yb - 3.32], [r, yb - 3.22]], segs, TEX.KALKER, o);
+          this.friz(mb, cx, cz, yaw, R, yb - 1.62);
         }
       }
-      this.slits(mb, 'round', r + 0.12, top - 3);
+      if (!isK) this.slits(mb, 'round', r + (named ? 0.3 : 0.12), top - (named ? 9.6 : 3));
       mb.pop();
     }
     if (!named && !this.ic && YUVA.includes(i)) {
@@ -455,24 +470,19 @@ export class CityWalls {
     });
     mb.pop();
   }
-  private relief(mb: MeshBuilder, k: number) {
-    // Çift başlı kartal / aslan soyutlaması: birkaç eğik levha
-    const L = TEX.KALKER;
-    const z = 0.13;
-    const q = (a: [number, number], b: [number, number], c: [number, number], d: [number, number]) => mb.quad([a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z + 0.12], [d[0], d[1], z + 0.12], L, { tint: [1.15, 1.12, 1.05] });
-    if (k % 2 === 0) {
-      q([-0.12, 0.35], [0.12, 0.35], [0.12, 1.15], [-0.12, 1.15]);
-      q([-0.75, 0.55], [-0.12, 0.65], [-0.12, 1.1], [-0.65, 1.35]);
-      q([0.12, 0.65], [0.75, 0.55], [0.65, 1.35], [0.12, 1.1]);
-      q([-0.35, 0.15], [0.35, 0.15], [0.12, 0.42], [-0.12, 0.42]);
-      q([-0.32, 1.2], [-0.08, 1.12], [-0.05, 1.45], [-0.3, 1.5]);
-      q([0.08, 1.12], [0.32, 1.2], [0.3, 1.5], [0.05, 1.45]);
-    } else {
-      q([-0.6, 0.6], [0.35, 0.6], [0.4, 1.05], [-0.55, 1.05]);
-      q([0.3, 0.8], [0.72, 0.85], [0.7, 1.4], [0.28, 1.35]);
-      for (const x of [-0.55, -0.32, 0.12, 0.32]) q([x, 0.2], [x + 0.14, 0.2], [x + 0.16, 0.65], [x, 0.65]);
-      q([-0.72, 1.0], [-0.6, 0.95], [-0.45, 1.45], [-0.58, 1.48]);
+  /** Yazı kuşağının altında çift başlı kartal, iki yanında ona yürüyen kanatlı aslanlar. R: levhaların yarıçapı, y: ortası */
+  private friz(mb: MeshBuilder, x: number, z: number, yaw: number, R: number, y: number) {
+    const [hi, lo] = [new MeshBuilder(), new MeshBuilder()];
+    for (const b of [hi, lo]) b.push(x, 0, z, yaw);
+    const e = 0.12;
+    for (const [k, x0, ters] of [[KARTAL, 0, false], [ASLAN, -3.42, false], [ASLAN, 3.42, true]] as const) {
+      const [a, c, d, u] = [x0 - k.w / 2, x0 + k.w / 2, y - 1.38, y + 1.38];
+      levha(mb, a, c, d, u, R - 0.4, R, TEX.KALKER, 0.8);
+      for (const [p, q, s, t] of [[a - e, c + e, u, u + e], [a - e, c + e, d - e, d], [a - e, a, d, u], [c, c + e, d, u]]) levha(mb, p, q, s, t, R - 0.4, R + 0.09);
+      yont(hi, k, x0, y, R, 0.17, 0.0175, ters);
+      yont(lo, k, x0, y, R, 0.17, 0.075, ters);
     }
+    this.oyma.push({ hi, lo, x, z });
   }
   private slits(mb: MeshBuilder, kind: 'square' | 'round', r: number, top: number) {
     for (let k = -1; k <= 1; k++) {

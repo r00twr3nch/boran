@@ -61,6 +61,7 @@ export class World {
     await tick(0.4, 'walls');
     this.walls = new CityWalls(this.terrain, this.col);
     for (const b of this.walls.builders) this.addSolid(b);
+    for (const q of this.walls.oyma) this.addChunk(q.hi, q.lo, q.x, q.z);
     await tick(0.5, 'city');
     this.city = new City(this.terrain, this.col);
     await this.city.build((f) => tick(0.5 + f * 0.25, 'city'));
