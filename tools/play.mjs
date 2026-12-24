@@ -119,7 +119,8 @@ async function desktop() {
   await p.getByRole('button', { name: 'Defter' }).click();
   await p.waitForTimeout(250);
   await p.locator('.yerler button', { hasText: 'On Gözlü Köprü' }).click();
-  check('defter haritayla açılır', (await p.locator('.harita svg .yer-i').count()) === 18 && /Güney/.test(await text(p, '.yernotu')), await text(p, '.yernotu p'));
+  const yer = await p.locator('.yerler button').count();
+  check('defter haritayla açılır', yer > 0 && (await p.locator('.harita svg .yer-i').count()) === yer && /Güney/.test(await text(p, '.yernotu')), `${yer} yer, ${await text(p, '.yernotu p')}`);
   await snap(p, 'defter');
   await k.press('Escape');
   await p.waitForTimeout(250);
