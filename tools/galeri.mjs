@@ -21,6 +21,8 @@ const KARELER = {
   'ekran/yaris': { js: yaris },
   'ekran/cift': { js: cift },
   'ekran/ucurtma': { js: ucurtma },
+  'ekran/bahce': { js: bahce },
+  'ekran/korkuluk': { js: korkuluk },
   'ekran/final': { ch: 6, at: 52 },
 };
 
@@ -73,6 +75,41 @@ async function ucurtma() {
     g.cam.updateProjectionMatrix();
     g.cam.position.copy(V(-3.6, -1.5, 2.8));
     g.cam.lookAt(V(1.6, -0.62, 0.3));
+    g.cam.updateMatrixWorld();
+    if (i > kare - 10) g.render(i === kare - 9 ? 1.2 : 1 / 60);
+  }
+}
+
+/** Lahana sıralarının üstünden alçak uçuş: bahçıvanlar kuşa bakıyor, arkada boranhane */
+async function bahce() {
+  const { B } = window;
+  const g = B.g, c = g.life.crowd, yaw = 0.44, x = 542.4, z = 178, mood = 'sabah';
+  const y = g.world.terrain.height(x, z) + 1.9;
+  B.shot({ p: [x, y + 2, z + 4], t: [x + 6, y, z - 20], mood, time: 20, frames: 2 });
+  for (let i = 0; i < 70; i++) c.update(0.05, 3 + i * 0.05, g.cam.position, false);
+  B.fly({ p: [x, y, z], yaw, speed: 14, sec: 0.75, mood });
+}
+
+/** Korkuluğun ardından çıkan kuş; tepedeki karga havalanır */
+async function korkuluk() {
+  const { B } = window;
+  const g = B.g, [x, y, z] = g.world.kirsal.korkuluklar[0], f = g.player.flight, mood = 'sabah', kare = 24;
+  const F = [0.506, -0.863], R = [0.863, 0.506], V = (r, h, i) => new B.THREE.Vector3(x + R[0] * r + F[0] * i, y + h, z + R[1] * r + F[1] * i);
+  B.shot({ p: V(-1, 0.2, -4).toArray(), t: V(0.5, -0.4, 0).toArray(), mood, time: 20, frames: 2 });
+  B.fly({ p: V(30, 20, 30).toArray(), yaw: 0, speed: 15, sec: 0.02, mood });
+  g.pilot = () => ({ turn: 0, pitch: 0, lookX: 0, lookY: 0, flap: true, dive: false, takla: false });
+  const karga = g.life.flock.birds.find((b) => b.mode === 'perch' && Math.hypot(b.p.x - x, b.p.z - z) < 1);
+  karga.tame = true;
+  const d = [R[0] * 0.72 - F[0] * 0.69, R[1] * 0.72 - F[1] * 0.69], yol = (15 * kare) / 60, s = V(0.85, 0.1, 0.5);
+  f.place(new B.THREE.Vector3(s.x - d[0] * yol, s.y, s.z - d[1] * yol), Math.atan2(d[0], -d[1]), 0.02, 15);
+  for (let i = 0; i < kare; i++) {
+    if (i === kare - 5) karga.tame = false;
+    g.simulate(1 / 60);
+    g.fade = 0;
+    g.cam.fov = 44;
+    g.cam.updateProjectionMatrix();
+    g.cam.position.copy(V(0.55, -0.55, -3.9));
+    g.cam.lookAt(V(0.72, -0.3, 0));
     g.cam.updateMatrixWorld();
     if (i > kare - 10) g.render(i === kare - 9 ? 1.2 : 1 / 60);
   }

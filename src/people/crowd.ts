@@ -358,7 +358,7 @@ export class Crowd {
         const koy = c >= 0.6 && c < 0.86;
         const want = near ? Math.atan2(bx, bz) : w.role === Role.sabit ? w.yaw0 + (topla ? (w.h < 0.5 ? -1.15 : 1.15) : 0) : w.yaw;
         w.yaw += Math.atan2(Math.sin(want - w.yaw), Math.cos(want - w.yaw)) * Math.min(1, dt * 2.6);
-        w.wave = damp(w.wave, near && !w.cloak && (w.s < 0.85 || w.v0 > 1.3) ? 1 : topla ? -1.0 - 0.3 * Math.sin(t * 3.1 + w.h * 20) : koy ? -1.05 : 0, 5, dt);
+        w.wave = damp(w.wave, near && !w.cloak && (w.s < 0.85 || w.v0 > 1.3 || (w.is && w.h > 0.4)) ? 1 : topla ? -1.0 - 0.3 * Math.sin(t * 3.1 + w.h * 20) : koy ? -1.05 : 0, 5, dt);
         w.egil = damp(w.egil, topla ? 1.12 + 0.1 * Math.sin(t * 1.55 + w.h * 20) : koy ? 0.72 : 0, 3.2, dt);
       }
       w.v = damp(w.v, w.stop > 0 ? 0 : w.v0, 3, dt);

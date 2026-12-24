@@ -16,6 +16,7 @@ Metinler Türkçe ve İngilizce. Masaüstünde klavye, fare ve oyun koluyla, tel
 | ![Damların üstünde akşam dumanı](docs/ekran/damlar.jpg) | ![Anızda koyun sürüsünün içinden alçak uçuş](docs/ekran/suru.jpg) |
 | ![Fırtına gecesi Boran, keleğin fener direğine konmuş](docs/ekran/fener.jpg) | ![Fırtına bulutlarının üstünde ay ışığı](docs/ekran/bulut.jpg) |
 | ![Boran ile saksağan, On Gözlü Köprü'ye doğru yarışıyor](docs/ekran/yaris.jpg) | ![Surların önünde çift süren öküzler ve ardından yürüyen kargalar](docs/ekran/cift.jpg) |
+| ![Boran, Hevsel'de lahana sıralarının üstünden boranhaneye doğru alçaktan uçuyor](docs/ekran/bahce.jpg) | ![Bostan korkuluğunun tepesinden bir karga havalanıyor, Boran yanından geçiyor](docs/ekran/korkuluk.jpg) |
 | ![Boran, damlardan uçurulan kâğıt bir uçurtmanın yanından geçiyor](docs/ekran/ucurtma.jpg) | ![Boran sabah sürüsüyle Hevsel'in üstünde; ileride Dicle ve On Gözlü Köprü](docs/ekran/final.jpg) |
 
 ## Çalıştırma
