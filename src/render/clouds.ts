@@ -94,7 +94,7 @@ export class Clouds {
              vec3 L=uSunColor*sct*powder*6.0*(1.0-uC2.x*0.55)+mix(ambB,ambT,h)*(0.75+0.25*h);
              if(uC2.y>0.01){ // fırtına bulutu: kabaran karın, koyu yarıklar, ay ışığıyla kenarlar
                vec2 sq=(p.xz+uDrift*1.6)*0.00062; float s1=texture(uNoise,sq).r, s2=texture(uNoise,sq*2.9+s1*0.35).g, s3=texture(uNoise,sq*7.3+s2*0.2).b; float lump=smoothstep(0.30,0.74,s1*0.5+s2*0.33+s3*0.17);
-               float ed=1.0-smoothstep(0.0,0.42,d); L*=mix(1.0,0.14+3.1*lump*lump,uC2.y*(1.0-0.7*h)); L+=uSunColor*(0.05+0.55*ed*ed)*beer*uC2.y*(0.35+0.65*lump); }
+               float ed=1.0-smoothstep(0.0,0.42,d); L*=mix(1.0,0.14+3.1*lump*lump,uC2.y*(1.0-0.7*h)*smoothstep(40.0,420.0,length(p-uCam))); L+=uSunColor*(0.05+0.55*ed*ed)*beer*uC2.y*(0.35+0.65*lump); }
              if(uFlash>0.001){ float fd=length(p-uFlashPos); L+=vec3(0.62,0.70,1.0)*uFlash*(2.6*exp(-fd*0.0040)+0.10)*(0.45+0.9*smoothstep(0.3,0.75,texture(uNoise,(p.xz+uDrift)*0.0021).g)); }
          return L; }
        void main(){
