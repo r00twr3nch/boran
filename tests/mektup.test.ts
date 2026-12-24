@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ALTINCI, HAL, IZ_AD, MEKTUPLAR, TASINAN, enAgir, izle, postaOku } from '../src/story/mektup';
-import { VERSES } from '../src/story/script';
+import { ALTINCI, HAL, IZ_AD, MEKTUPLAR, TASINAN, VARIS, YOL, durum, enAgir, izle, postaOku } from '../src/story/mektup';
+import { NAMES, VERSES } from '../src/story/script';
+import { PLACES } from '../src/world/layout';
 
 const hece = (s: string) => (s.match(/[aeıioöuüâîûAEIİOÖUÜ]/g) ?? []).length;
 
@@ -21,6 +22,24 @@ describe('mektup zinciri', () => {
   });
   it('altıncı kıta öbürleriyle aynı ölçüdedir', () => {
     for (const d of [...VERSES.flat(), ...ALTINCI]) expect([d.tr, hece(d.tr)]).toEqual([d.tr, 11]);
+  });
+});
+
+describe('defterdeki mektuplar', () => {
+  it('her satır yazanı ve alıcıyı adıyla söyler, yeri haritadadır', () => {
+    expect([YOL.length, VARIS.length]).toEqual([MEKTUPLAR.length, MEKTUPLAR.length]);
+    MEKTUPLAR.forEach((m, i) => {
+      const alan = m.to === 'boran' ? { tr: 'Boran', en: 'Boran' } : NAMES[m.to];
+      for (const l of ['tr', 'en'] as const) {
+        expect(YOL[i][l].startsWith(NAMES[m.from][l])).toBe(true);
+        expect(YOL[i][l].slice(NAMES[m.from][l].length)).toContain(alan[l]);
+      }
+      expect(PLACES[VARIS[i]]).toBeDefined();
+    });
+  });
+  it('izler cümle olur', () => {
+    expect(['', 'i', 'bi', 'big'].map((h) => durum(h).tr)).toEqual(['Tertemiz ulaştı', 'Islak ulaştı', 'Buruşuk ve ıslak ulaştı', 'Buruşuk, ıslak ve gagalı ulaştı']);
+    expect(durum('bg').en).toBe('Arrived creased and pecked');
   });
 });
 

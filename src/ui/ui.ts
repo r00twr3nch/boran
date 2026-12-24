@@ -8,7 +8,7 @@ import './style.css';
 import { LOAD, M, T, i18n, tx, type Lang } from './i18n';
 import { logo } from './logo';
 import { mektupKarti, type Kart } from './mektup';
-import { bosPosta } from '../story/mektup';
+import { TASINAN, bosPosta } from '../story/mektup';
 import { defterKur, type Defter, type Sekme } from './defter';
 import { esc, h, type El } from './el';
 
@@ -299,9 +299,13 @@ export class UI {
     list.append(this.btn(M.controls, () => this.openControls()), this.btn(M.settings, () => this.openSettings()));
     const foot = h('div', 'alt', `<span class="kulak">${tx(M.sound)}</span>`);
     foot.append(this.langPick());
-    this.menuEl.replaceChildren(h('div', '', logo()), h('p', 'yer', tx(d.done && d.posta.n === 0 ? M.zelalWaits : M.place)), list, foot);
+    this.menuEl.replaceChildren(h('div', '', logo()), h('p', 'yer', tx(d.done ? this.postaSozu(d.posta.n) : M.place)), list, foot);
     this.menuEl.classList.remove('gizli');
     this.focusSoon(() => list.querySelector<El>('button'));
+  }
+  /** Menüdeki söz: posta sürüyorsa nerede kaldığını söyler */
+  private postaSozu(n: number) {
+    return n === 0 ? M.zelalWaits : n < TASINAN ? M.undelivered : n === TASINAN ? M.gathering : M.place;
   }
   private langPick() {
     const w = h('div', 'dil');

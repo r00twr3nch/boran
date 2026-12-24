@@ -366,21 +366,23 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     });
     if (d.n !== i || P.mesgul) return;
     const vurdu = await saldiri();
-    if (P.mesgul) M.hidden = true;
-    else {
-      if (vurdu) isaretle('g', T('Saksağan mektubun köşesini kopardı', 'The magpie bit a corner off the letter'));
-      else ui.toast(T('Saksağan boşa daldı', 'The magpie missed'), 2);
-      await uzaklas();
-    }
     P.saksagan = false;
+    if (P.mesgul) {
+      M.hidden = true;
+      return;
+    }
+    if (vurdu) isaretle('g', T('Saksağan mektubun köşesini kopardı', 'The magpie bit a corner off the letter'));
+    else ui.toast(T('Saksağan boşa daldı', 'The magpie missed'), 2);
+    await uzaklas();
   };
 
   /** Gülistan'ın mektubu: saksağan kâğıdı gümüş sanır. */
   const kapkac = async (i: number) => {
     const han = DURAK.gulistan.yer();
     const varis = DURAK.havva.yer();
-    const yol = () => uygun() && f.pos.distanceTo(han) > 125 && f.pos.distanceTo(varis) > 270;
-    await c.until(yol);
+    // dalacak yer bulamazsa mektup kazasız varır
+    await c.until(() => P.mesgul || (uygun() && f.pos.distanceTo(han) > 125 && f.pos.distanceTo(varis) > 270));
+    if (P.mesgul) return;
     let vurdu = await saldiri();
     if (!vurdu) {
       ui.toast(T('Boşa daldı! Dönüp yine gelecek', 'Missed! It is turning for another try'), 2.6);
@@ -391,8 +393,8 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     }
     if (!vurdu) {
       ui.toast(T('Saksağan pes etti', 'The magpie gave up'), 2.6);
-      await uzaklas();
       P.saksagan = false;
+      await uzaklas();
       return;
     }
     // --- kaptı
@@ -513,6 +515,7 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
     elde = true;
     c.music(CALM, 3);
     P.gorev = GOREV[i];
+    P.hedef = { p: varis, label: NAMES.havva };
     P.saksagan = false;
     dis.yaz();
   };
@@ -650,17 +653,16 @@ export function posta(c: Ctx, save: Save, dis: Saatci): Posta {
       bitir = yel();
       void c.wait(1.5).then(() => c.call('haydar', T('Akşam yeli eve eser. Bin sırtına!', 'The evening wind blows toward home. Ride it!'))).catch(() => {});
     }
-    if (i === CALINAN) await kapkac(i);
-    else void oyalanma(i).catch(() => {});
+    void (i === CALINAN ? kapkac(i) : oyalanma(i)).catch(() => {});
     if (s.ust && f.pos.distanceTo(p) > s.r) {
       // avluya üstünden inilir
       const u = s.ust;
       P.hedef = { p: u, label };
       await c.until(() => !dis.yarista() && ((Math.hypot(f.pos.x - u.x, f.pos.z - u.z) < 13 && f.pos.y > u.y - 9) || f.pos.distanceTo(p) < s.r));
     }
-    P.hedef = { p, label };
+    if (!P.saksagan) P.hedef = { p, label };
     // kelek yürüdüğü için konulacak yer her karede yenilenir
-    await c.until(() => !dis.yarista() && !(f.perched && konuk) && f.pos.distanceTo(kim === 'haydar' ? kolda() : p) < s.r);
+    await c.until(() => !dis.yarista() && !P.saksagan && !(f.perched && konuk) && f.pos.distanceTo(kim === 'haydar' ? kolda() : p) < s.r);
     P.mesgul = true;
     P.hedef = P.gorev = null;
     elde = false;

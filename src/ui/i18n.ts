@@ -29,6 +29,7 @@ export const M = {
   toYou: T('Sana yazıldı', 'Written to you'),
   onLeg: T('Boran’ın ayağında', 'Tied to Boran’s leg'),
   zelalWaits: T('Zelal damda, elinde bir kâğıtla seni bekliyor.', 'Zelal is waiting for you on the roof with a piece of paper in her hand.'),
+  undelivered: T('Boran’ın ayağında, yerine ulaşmamış bir mektup var.', 'There is a letter on Boran’s leg that has not reached its door yet.'),
   gathering: T('Akşam oluyor. Herkes Mirza Dede’nin damında toplanıyor.', 'Evening is coming. Everyone is gathering on Grandpa Mirza’s roof.'),
   carryAgain: T('Mektupları yeniden taşı', 'Carry the letters again'),
   carrySure: T('Kâğıtlardaki izler silinir. Yine de taşı', 'The marks on the paper will be cleared. Carry them anyway'),

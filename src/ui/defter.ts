@@ -1,7 +1,7 @@
 import type { Save } from '../core/save';
 import type { Game } from '../game/game';
 import type { PersonId } from '../people/people';
-import { IZ_AD, MEKTUPLAR, TASINAN, VARIS, YOL, type Iz } from '../story/mektup';
+import { MEKTUPLAR, TASINAN, VARIS, YOL, durum } from '../story/mektup';
 import { NOTES, PLACE_IDS, placeName, whereabouts } from '../story/places';
 import { RACES, RANKS, clock, rankOf, track } from '../story/races';
 import type { PlaceId } from '../world/layout';
@@ -34,14 +34,6 @@ export interface Defter {
   el: El;
   /** Yan sekmeye geç (oyun kolunun omuz tuşları) */
   kay(yon: number): void;
-}
-
-/** Kâğıdın yolda aldığı izler, cümle olarak */
-export function durum(hal: string): T {
-  const k = (hal ? [...hal] : ['temiz']) as (Iz | 'temiz')[];
-  const dizi = (l: 'tr' | 'en', ve: string) => k.map((q) => IZ_AD[q][l]).join(', ').replace(/, ([^,]*)$/, ` ${ve} $1`);
-  const tr = dizi('tr', 've');
-  return T(`${tr[0].toLocaleUpperCase('tr')}${tr.slice(1)} ulaştı`, `Arrived ${dizi('en', 'and')}`);
 }
 
 const MUREKKEP: Partial<Record<PersonId, string>> = { zelal: '#3a4568', hanna: '#2a2320', gulistan: '#362a55', bekir: '#22435f', haydar: '#4b2c61' };

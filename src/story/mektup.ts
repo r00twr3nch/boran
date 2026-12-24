@@ -159,6 +159,14 @@ export const IZ_AD: Record<Iz | 'temiz', T> = {
   temiz: T('tertemiz', 'spotless'),
 };
 
+/** Kâğıdın yolda aldığı izler, cümle olarak */
+export function durum(hal: string): T {
+  const k = (hal ? [...hal] : ['temiz']) as (Iz | 'temiz')[];
+  const dizi = (l: 'tr' | 'en', ve: string) => k.map((q) => IZ_AD[q][l]).join(', ').replace(/, ([^,]*)$/, ` ${ve} $1`);
+  const tr = dizi('tr', 've');
+  return T(`${tr[0].toLocaleUpperCase('tr')}${tr.slice(1)} ulaştı`, `Arrived ${dizi('en', 'and')}`);
+}
+
 /** Mektuplaşmadan doğan altıncı kıta, 11'li hece. */
 export const ALTINCI: T[] = [
   T('Altı mektup taşır bir küçük kanat;', 'Six letters ride upon one little wing;'),
