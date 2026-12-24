@@ -23,6 +23,7 @@ const one = async (ch) => {
     const r = await p.evaluate(([c, m]) => window.B.through(c, m), [ch, +(o.ust ?? 480)]);
     const late = (await prog()) - n0;
     if (late > 0) err.push(`${late} gölgelendirici oynarken derlendi`);
+    if (r.tasan) err.push(`${r.tasan} kuş yer kalmadığı için çizilmedi`);
     if (!r.done || err.length) bad++;
     console.log(`${r.done ? 'TAMAM ' : 'TAKILDI'} bölüm ${ch}: ${r.sec} sn oyun süresi${r.done ? '' : '\n  ' + JSON.stringify(r.end)}`);
     if (!r.done || o.log) console.log('  ' + r.log.join('\n  '));

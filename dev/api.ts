@@ -208,7 +208,9 @@ export function install(a: App) {
       await api.play(ch);
       const log: string[] = [];
       let last = '';
+      let tasan = 0;
       const sec = await api.run(max, () => {
+        tasan = Math.max(tasan, g.life.flock.tasan);
         const s = api.state();
         if (s.gorev !== last) {
           last = s.gorev;
@@ -216,7 +218,7 @@ export function install(a: App) {
         }
         return a.story.index !== ch || a.story.mode !== 'story';
       });
-      return { ch, sec: +sec.toFixed(1), done: a.story.index !== ch || a.story.mode !== 'story', end: api.state(), log };
+      return { ch, sec: +sec.toFixed(1), done: a.story.index !== ch || a.story.mode !== 'story', end: api.state(), log, tasan };
     },
   };
   (window as unknown as { B: typeof api }).B = api;

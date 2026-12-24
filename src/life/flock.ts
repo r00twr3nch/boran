@@ -325,12 +325,19 @@ export class Flock {
   private S = new THREE.Vector3();
   /** Ayrıntı bu noktaya göre seçilir (kamera) */
   readonly eye = new THREE.Vector3();
+  /** Son karede yer kalmadığı için çizilmeyen kuş sayısı; hep 0 olmalı */
+  tasan = 0;
   private write() {
     let n = 0;
     let f = 0;
+    this.tasan = 0;
     const cap = this.mesh.instanceMatrix.count;
     for (const b of this.birds) {
-      if (b.hidden || b.own || n + f >= this.max) continue;
+      if (b.hidden || b.own) continue;
+      if (n + f >= this.max) {
+        this.tasan++;
+        continue;
+      }
       const near = n < cap && b.p.distanceToSquared(this.eye) < 2700;
       const i = near ? n++ : f++;
       this.E.set(b.pitch, -b.yaw, -b.roll);

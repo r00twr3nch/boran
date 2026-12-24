@@ -24,7 +24,7 @@ export class Life implements System {
   constructor(private g: Game) {
     const w = g.world;
     const q = g.q;
-    this.flock = new Flock(Math.max(700, q.flock), w.col);
+    this.flock = new Flock(Math.max(1100, q.flock), w.col);
     this.ucurtmalar = new Ucurtmalar(g, ucurtmaYerleri(w));
     this.crowd = new Crowd(w, { low: 90, medium: 160, high: 240, ultra: 320 }[q.tier], this.ucurtmalar.list);
     this.herds = new Herds(w, { low: 16, medium: 24, high: 34, ultra: 48 }[q.tier]);
