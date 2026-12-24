@@ -4,9 +4,9 @@ import { Rng, clamp, noise2, segDist, smooth } from '../core/math';
 import { GLSL_KABART, applyWorld, depthMaterial } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { TreeSpot } from './city';
-import { WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
+import { HOYUK, WATER_Y, cityDist, edgeDist, riverAt, roadDist } from './layout';
 import { CROP, GLSL_BAHCE, cropOf, parcel } from './parcel';
-import { REGION, type Terrain } from './terrain';
+import { GLSL_HOYUK, REGION, type Terrain } from './terrain';
 
 type Kind = TreeSpot['kind'];
 interface Spec { h: number; trunk: number; blobs: [number, number, number, number, number][]; tile: number; cards: number; size: number; tint: [number, number, number] }
@@ -401,6 +401,7 @@ export class Grass {
       uniforms: { tH: { value: t.heightTex }, tM: { value: t.maskTex } },
       vertexPars: `uniform sampler2D tH; uniform sampler2D tM; uniform sampler2D uNoise; varying vec4 vG;
         ${GLSL_BAHCE}
+        ${GLSL_HOYUK}
         vec2 huv(vec2 p){ return ((p-vec2(${REGION.x0}.0,${REGION.z0}.0))/${REGION.step}.0+0.5)/vec2(textureSize(tH,0)); }`,
       vertex: `{
         vec2 o=instanceMatrix[3].xz; vec2 c=uFocus.xz; vec2 p=c+mod(o-c+${R}.0,${R * 2}.0)-${R}.0; iM=mat4(1.0);
@@ -408,7 +409,7 @@ export class Grass {
         vec4 mk=texture(tM,huv(p)); float h=texture(tH,huv(p)).r; float n=texture(uNoise,p*0.021).r, n2=texture(uNoise,p*0.13).g; float rnd=fract(sin(dot(o,vec2(12.98,78.23)))*43758.5);
         // ovada otun boyunu tarlanın hâli belirler: sürülmüşte yok, anızda kısa ve sıra sıra, sınırda uzun ve kuru
         float ova=1.0-mk.r, sap=0.0, kisa=1.0, sik=smoothstep(0.30,0.6,n)*0.85;
-        if(ova>0.5&&mk.a<0.5){ vec4 pc=parcel(p,150.0); float ks=smoothstep(3.0,1.6,pc.w);
+        if(ova>0.5&&mk.a<0.5){ vec4 pc=parcel(p,150.0); float ks=max(smoothstep(3.0,1.6,pc.w),HOYUKTE(p));
           if(ks<0.5){ sap=step(${CROP.surulu.toFixed(2)},pc.z)*step(pc.z,${CROP.aniz.toFixed(2)}); float ek=step(${CROP.nadas.toFixed(2)},pc.z); sik=pc.z<${CROP.surulu.toFixed(2)}?0.0:sap>0.5?0.95:ek>0.5?0.7:0.5;
             if(sap+ek>0.5){ float ry=dot(p,vec2(-pc.y,pc.x))/0.38; float fr=(floor(ry)+0.5-ry)*0.38*0.82; p+=vec2(-pc.y,pc.x)*fr; kisa=sap>0.5?0.62:0.36; } }
           else { sik=0.9; kisa=1.25; } }
@@ -450,7 +451,7 @@ export class Grass {
     this.mesh.count = Math.round(this.full * k);
   }
   update(f: THREE.Vector3, t: Terrain) {
-    // sur içinde ot bitmez; yüksekten de görünmez
-    this.mesh.visible = f.y - t.height(f.x, f.z) < 26 && cityDist(f.x, f.z) < 30;
+    // sur içinde ot yalnız höyükte biter; yüksekten de görünmez
+    this.mesh.visible = f.y - t.height(f.x, f.z) < 26 && (cityDist(f.x, f.z) < 30 || Math.hypot(f.x - HOYUK.x, f.z - HOYUK.z) < HOYUK.r + 30);
   }
 }

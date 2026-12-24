@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type P2, clamp, fbm2, lerp, noise2, ridge2, sat, smooth } from '../core/math';
-import { RESERVED, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, hevselMask, riverAt } from './layout';
+import { HOYUK, RESERVED, RIVER_F, ROADS, WATER_Y, cityDist, edgeDist, hevselMask, hoyuk, riverAt } from './layout';
 import { applyWorld } from '../render/materials';
 import { LAYER, U } from '../render/shared';
 import type { SurfaceTextures } from '../render/textures';
@@ -10,6 +10,8 @@ import { CROP, GLSL_BAHCE, SIRA } from './parcel';
 export const REGION = { x0: -1000, z0: -1100, x1: 1300, z1: 1900, step: 4 };
 const NX = (REGION.x1 - REGION.x0) / REGION.step + 1;
 const NZ = (REGION.z1 - REGION.z0) / REGION.step + 1;
+/** Höyüğün çevresinde arazi örgüsü iki kat sıktır; çerçevesi 8 m'lik ızgaraya oturur */
+const SIK = { x0: 304, z0: -372, nx: 30, nz: 28 };
 
 function plateau(x: number, z: number, c: number) {
   const calm = smooth(-160, 10, c);
@@ -60,7 +62,7 @@ export function rawHeight(x: number, z: number): number {
   h += far * (ridge2(x * 0.00042 + 2, z * 0.00042 + 5, 5) - 0.32) * 260 * smooth(120, 900, r.d);
   // Batıda Karacadağ
   h += 210 * Math.exp(-(((x + 7200) / 2600) ** 2) - ((z + 200) / 2600) ** 2);
-  return h;
+  return c > 0 ? h + hoyuk(x, z) : h;
 }
 /** Nehrin hangi yakası: + doğu. */
 function riverSide(x: number, z: number, t: number) {
@@ -100,7 +102,10 @@ export class Terrain {
         t.road[k * 4] = 128;
         t.road[k * 4 + 3] = 255 * smooth(-13, -5, c) * smooth(16, 8, c) * 0.9;
         t.mask[k * 4 + 2] = t.road[k * 4 + 3];
-        t.mask[k * 4 + 3] = 255 * smooth(4, 9, c);
+        // höyükte taş döşeme yoktur: kuru ot ve toprak
+        const hy = c > 0 ? hoyuk(x, z) : 0;
+        t.mask[k * 4 + 3] = 255 * smooth(4, 9, c) * smooth(0.5, 0.05, hy);
+        if (hy > 0) t.mask[k * 4 + 2] = t.road[k * 4 + 3] = 235 * smooth(2.6, 0.7, hy + (noise2(x * 0.19, z * 0.19) - 0.5) * 2);
       }
       if (j % 40 === 0) await tick(j / NZ);
     }
@@ -211,8 +216,9 @@ export class Terrain {
       for (let cx = REGION.x0; cx < REGION.x1 - 8; cx += W) {
         const nx = Math.min(CH, Math.floor((REGION.x1 - cx) / S));
         const nz = Math.min(CH, Math.floor((REGION.z1 - cz) / S));
-        this.add(this.grid(cx, cz, nx, nz, S, 0), mat, true);
+        this.add(this.grid(cx, cz, nx, nz, S), mat, true);
       }
+    this.add(this.grid(SIK.x0, SIK.z0, SIK.nx, SIK.nz, REGION.step), mat, true);
     // Uzak halka
     const F = 125;
     const R = 9000;
@@ -268,7 +274,7 @@ export class Terrain {
     this.group.add(m);
     return m;
   }
-  private grid(x0: number, z0: number, nx: number, nz: number, s: number, dy: number) {
+  private grid(x0: number, z0: number, nx: number, nz: number, s: number) {
     const pos = new Float32Array((nx + 1) * (nz + 1) * 3);
     const nor = new Float32Array(pos.length);
     const idx = new Uint32Array(nx * nz * 6);
@@ -280,13 +286,15 @@ export class Terrain {
         const dx = this.height(x + 4, z) - this.height(x - 4, z);
         const dz = this.height(x, z + 4) - this.height(x, z - 4);
         const l = Math.hypot(dx, 8, dz);
-        pos.set([x, this.height(x, z) + dy, z], k);
+        pos.set([x, this.height(x, z), z], k);
         nor.set([-dx / l, 8 / l, -dz / l], k);
         k += 3;
       }
     k = 0;
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
+        const [dx, dz] = [x0 + i * s - SIK.x0, z0 + j * s - SIK.z0];
+        if (s > REGION.step && dx >= 0 && dz >= 0 && dx < SIK.nx * REGION.step && dz < SIK.nz * REGION.step) continue;
         const a = j * (nx + 1) + i;
         const b = a + 1;
         const c = a + nx + 1;
@@ -296,10 +304,13 @@ export class Terrain {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, k), 1));
     return g;
   }
 }
+
+/** İçkale höyüğü ekilmez: tarla deseni yerine baştan başa kuru ot */
+export const GLSL_HOYUK = `#define HOYUKTE(p) step(distance(p,vec2(${HOYUK.x.toFixed(1)},${HOYUK.z.toFixed(1)})),${(HOYUK.r + 14).toFixed(1)})`;
 
 function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.Texture, uEv: { value: THREE.Vector4[] }) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
@@ -311,6 +322,7 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
       uniform highp sampler2DArray tA; uniform highp sampler2DArray tN; uniform sampler2D tMask; uniform sampler2D tYol; uniform vec4 uEv[3];
       ${GLSL_DETAIL}
       ${GLSL_BAHCE}
+      ${GLSL_HOYUK}
       vec3 gA; vec4 gN; float gW; float gH;
       void lay(float id, vec2 uv, vec3 tint, float w, vec2 dx, vec2 dy, float k){
         if(w<0.012) return; vec4 a=textureGrad(tA,vec3(uv,id),dx,dy); vec4 n=textureGrad(tN,vec3(uv,id),dx,dy);
@@ -340,7 +352,7 @@ function terrainMaterial(tex: SurfaceTextures, mask: THREE.Texture, road: THREE.
         if(dry>0.012){
           float pid=pc.z, tone=fract(pid*13.0); mat2 rm=mat2(pc.x,-pc.y,pc.y,pc.x); vec2 ruv=rm*xz, rdx=rm*ddx, rdy=rm*ddy;
           float band=0.84+0.34*texture(uNoise,vec2(ruv.y*0.019+pid*7.0,ruv.x*0.0011)).r+0.10*(nz2.b-0.5);
-          float edge=smoothstep(3.2,1.3,pc.w+(nz.b-0.5)*2.0);
+          float edge=max(smoothstep(3.2,1.3,pc.w+(nz.b-0.5)*2.0),HOYUKTE(xz));
           float tasli=smoothstep(0.62,0.74,nz2.r+(nz.r-0.5)*0.35);
           float body=dry*(1.0-edge)*(1.0-tasli);
           float sur=step(pid,${CROP.surulu.toFixed(2)}), ekin=step(${CROP.nadas.toFixed(2)},pid), nad=step(${CROP.aniz.toFixed(2)},pid)*(1.0-ekin), an=1.0-sur-ekin-nad;

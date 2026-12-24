@@ -1,4 +1,4 @@
-import { type P2, polyDist, segDist, smooth } from '../core/math';
+import { type P2, noise2, polyDist, segDist, smooth } from '../core/math';
 
 /**
  * Sur içi yerleşim planı. Gerçek coğrafyanın ~0.6 ölçekli, oynanışa göre sıkıştırılmış hâli.
@@ -61,7 +61,30 @@ export const RESERVED: { id: string; x: number; z: number; hx: number; hz: numbe
   { id: 'dam', x: PLACES.dam.x, z: PLACES.dam.z, hx: 13, hz: 12 },
 ];
 
-
+/** İçkale'nin höyüğü: şehrin ilk kurulduğu yer. Tepesindeki saray iç surun kapısına dönüktür (yaw). */
+export const HOYUK = { x: 362, z: -314, r: 45, y: 10.4, yaw: -0.134 };
+/** Höyüğün düzlüğe kattığı yükseklik; eteğinin dışında 0 */
+export function hoyuk(x: number, z: number) {
+  const X = x - HOYUK.x;
+  const Z = z - HOYUK.z;
+  const d = Math.hypot(X, Z);
+  if (d > HOYUK.r + 9) return 0;
+  const a = Math.atan2(Z, X);
+  // eteği düzgün bir daire değildir: yıkıntı dilleri, sel yatakları
+  const R = HOYUK.r + 2 * Math.sin(a * 2 + 2.6) + 1.2 * Math.sin(a * 5 + 0.4) + (noise2(X * 0.09 + 31, Z * 0.09 + 7) - 0.5) * 5;
+  let h = smooth(1, 0.49, d / R);
+  const k = 4 * h * (1 - h);
+  // üst üste kurulmuş mahallelerin basamakları, aralarında yağmurun oyduğu çukurlar
+  h += k * (0.032 * Math.sin(h * 15.7 + a) + (noise2(X * 0.16 + 5, Z * 0.16 + 3) - 0.5) * 0.17);
+  return h * HOYUK.y;
+}
+/** Artuklu Kemeri: iç surun şehre açılan kapısı (yüzü güneye) */
+export const KEMER = { x: 352, z: -240, w: 13.2, ow: 8 };
+/** İç sur, Yeni Kapı yanından Dağ Kapı yanına: x, z ve düğümün türü (0 burç, 1 burçsuz uç, 2 burçsuz ve ardı boş) */
+export const IC_SUR: readonly [number, number, 0 | 1 | 2][] = [
+  [441, -238.5, 1], [417, -239.6, 0], [391, -240.2, 0], [KEMER.x + 13.4, KEMER.z, 0], [KEMER.x + 6.2, KEMER.z, 2], [KEMER.x - 6.2, KEMER.z, 1], [KEMER.x - 13.4, KEMER.z, 0],
+  [314, -240.4, 0], [296, -241.5, 0], [286.8, -254, 0], [286.6, -279, 0], [286.8, -304, 0], [286.4, -329, 0], [284.6, -353, 0], [270.8, -379, 1],
+];
 
 /** Dicle'nin orta çizgisi (x, z) ve yarı genişliği. */
 export const RIVER: [number, number, number][] = [
