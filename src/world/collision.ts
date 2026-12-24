@@ -8,8 +8,10 @@ export interface Hit {
   kind: 'ground' | 'solid' | 'water';
 }
 
-interface Box { t: 0; x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number }
-interface Cyl { t: 1; x: number; z: number; r: number; y0: number; y1: number; r1: number }
+/** sirt: mazgal dişi. Kuş ortasına konar; sayı, üstündeki beşik örtünün yüksekliğidir (düzse 0) */
+interface Box { t: 0; x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; sirt?: number }
+/** kor: ateş çanağı, üstüne konulmaz */
+interface Cyl { t: 1; x: number; z: number; r: number; y0: number; y1: number; r1: number; kor?: boolean }
 interface Sph { t: 2; x: number; y: number; z: number; r: number }
 type Prim = Box | Cyl | Sph;
 
@@ -18,6 +20,8 @@ const Z0 = -440;
 const W = 1010;
 const D = 860;
 const CELL = 16;
+/** pay değeri: zemin ızgaradan değil, surun kesin kesitinden okunur */
+const KESIN = 255;
 
 /**
  * Çarpışma dünyası: arazi + şehir yükseklik alanı (1 m) + boşluklu yapılar için temel şekiller.
@@ -27,6 +31,8 @@ export class Collision {
   readonly roof = new Float32Array(W * D).fill(-1e3);
   /** Uçuş yüzeyinin görünen damdan kaç cm yukarıda olduğu: konan kuş gerçek zemine basar */
   private pay = new Uint8Array(W * D);
+  /** Sur yolunun, korkuluğun ve burç döşemesinin kesin yüksekliği */
+  sur: (x: number, z: number) => number = () => -1e3;
   private cells = new Map<number, Prim[]>();
   waterY = -46;
   constructor(private terrain: Terrain) {}
@@ -43,15 +49,15 @@ export class Collision {
         else this.cells.set(k, [p]);
       }
   }
-  box(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0) {
+  box(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw = 0, sirt?: number) {
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const r = Math.hypot(sx, sz) / 2 + 1;
-    this.insert({ t: 0, x, y: y + sy / 2, z, hx: sx / 2, hy: sy / 2, hz: sz / 2, c, s }, x - r, z - r, x + r, z + r);
+    this.insert({ t: 0, x, y: y + sy / 2, z, hx: sx / 2, hy: sy / 2, hz: sz / 2, c, s, sirt }, x - r, z - r, x + r, z + r);
   }
-  cyl(x: number, z: number, r: number, y0: number, y1: number, r1 = r) {
+  cyl(x: number, z: number, r: number, y0: number, y1: number, r1 = r, kor = false) {
     const m = Math.max(r, r1) + 1;
-    this.insert({ t: 1, x, z, r, y0, y1, r1 }, x - m, z - m, x + m, z + m);
+    this.insert({ t: 1, x, z, r, y0, y1, r1, kor }, x - m, z - m, x + m, z + m);
   }
   sphere(x: number, y: number, z: number, r: number) {
     this.insert({ t: 2, x, y, z, r }, x - r - 1, z - r - 1, x + r + 1, z + r + 1);
@@ -68,13 +74,20 @@ export class Collision {
       z0 = Math.min(z0, q[1]);
       z1 = Math.max(z1, q[1]);
     }
+    this.tara(x0, z0, x1, z1, (x, z) => (inPoly(x, z, p) ? y : -1e3), Math.round(pay * 100));
+  }
+  /** Sur ve burç: f hücre ortasındaki uçuş yüzeyini verir, konulan zemin `sur` ile kesin okunur. */
+  isle(x0: number, z0: number, x1: number, z1: number, f: (x: number, z: number) => number) {
+    this.tara(x0, z0, x1, z1, f, KESIN);
+  }
+  private tara(x0: number, z0: number, x1: number, z1: number, f: (x: number, z: number) => number, pay: number) {
     for (let j = Math.max(0, Math.floor(z0 - Z0)); j <= Math.min(D - 1, Math.ceil(z1 - Z0)); j++)
       for (let i = Math.max(0, Math.floor(x0 - X0)); i <= Math.min(W - 1, Math.ceil(x1 - X0)); i++) {
-        if (!inPoly(i + X0 + 0.5, j + Z0 + 0.5, p)) continue;
+        const y = f(i + X0 + 0.5, j + Z0 + 0.5);
         const k = j * W + i;
         if (this.roof[k] >= y) continue;
         this.roof[k] = y;
-        this.pay[k] = Math.round(pay * 100);
+        this.pay[k] = pay;
       }
   }
   /** Yükseklik alanında daire (kule) */
@@ -93,7 +106,10 @@ export class Collision {
   floorAt(x: number, y: number, z: number) {
     let h = Math.max(this.terrain.floor(x, z), this.waterY);
     const r = this.roofAt(x, z);
-    if (r > h) h = Math.max(h, r - this.pay[Math.floor(z - Z0) * W + Math.floor(x - X0)] * 0.01);
+    if (r > h) {
+      const pay = this.pay[Math.floor(z - Z0) * W + Math.floor(x - X0)];
+      h = Math.max(h, pay === KESIN ? this.sur(x, z) : r - pay * 0.01);
+    }
     const c = this.cells.get(this.key(x, z));
     if (c)
       for (const p of c) {
@@ -101,7 +117,8 @@ export class Collision {
         if (p.t === 0) {
           const dx = x - p.x;
           const dz = z - p.z;
-          if (Math.abs(dx * p.c - dz * p.s) <= p.hx && Math.abs(dx * p.s + dz * p.c) <= p.hz) top = p.y + p.hy;
+          const lz = Math.abs(dx * p.s + dz * p.c);
+          if (Math.abs(dx * p.c - dz * p.s) <= p.hx && lz <= p.hz) top = p.y + p.hy + (p.sirt ? p.sirt * (1 - lz / p.hz) : 0);
         } else if (p.t === 1) {
           if (Math.hypot(x - p.x, z - p.z) <= p.r) top = p.y1;
         } else {
@@ -111,6 +128,35 @@ export class Collision {
         if (top > h && top <= y + 0.6) h = top;
       }
     return h;
+  }
+  /**
+   * Tüneğe oturtur: mazgal dişinin üstünde yeri sırtın ortasına çeker, ateş çanağının çevresini kapatır (null).
+   * undefined: burada özel bir şey yok, düz zemin kuralı geçerli.
+   */
+  tunek(x: number, y: number, z: number): THREE.Vector3 | null | undefined {
+    const c = this.cells.get(this.key(x, z));
+    if (!c) return undefined;
+    let out: THREE.Vector3 | undefined;
+    for (const p of c) {
+      if (p.t === 1 && p.kor && Math.hypot(x - p.x, z - p.z) < Math.max(p.r, p.r1) + 0.4 && Math.abs(y - p.y1) < 12) return null;
+      if (p.t !== 0 || p.sirt === undefined || y < p.y + p.hy) continue;
+      const dx = x - p.x;
+      const dz = z - p.z;
+      let lx = dx * p.c - dz * p.s;
+      let lz = dx * p.s + dz * p.c;
+      if (Math.abs(lx) > p.hx || Math.abs(lz) > p.hz) continue;
+      // kısa yönde ortala, uzun yönde kenardan çek
+      if (p.hx > p.hz) {
+        lx = Math.max(-p.hx + 0.25, Math.min(p.hx - 0.25, lx));
+        lz = 0;
+      } else {
+        lz = Math.max(-p.hz + 0.25, Math.min(p.hz - 0.25, lz));
+        lx = 0;
+      }
+      out = new THREE.Vector3(p.x + lx * p.c + lz * p.s, 0, p.z - lx * p.s + lz * p.c);
+      out.y = this.floorAt(out.x, y, out.z);
+    }
+    return out;
   }
   /** Katı mı? (kamera ve sürü kaçınması için ucuz test) */
   solid(x: number, y: number, z: number, pad = 0) {

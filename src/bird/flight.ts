@@ -8,6 +8,8 @@ export interface Air {
   test(p: THREE.Vector3, r: number, out: Hit): Hit | null;
   cast(o: THREE.Vector3, d: THREE.Vector3, max: number, pad?: number): number;
   floorAt(x: number, y: number, z: number): number;
+  /** Dar tüneğe ortalar; null: buraya konulmaz, undefined: düz zemin */
+  tunek?(x: number, y: number, z: number): THREE.Vector3 | null | undefined;
 }
 export interface Stick {
   turn: number;

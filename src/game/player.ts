@@ -57,8 +57,11 @@ export class Player {
     for (const ahead of [clamp(f.speed * 0.42, 3, 9), 2, 0]) {
       const x = p.x + f.dir.x * ahead;
       const z = p.z + f.dir.z * ahead;
-      const y = this.air.floorAt(x, p.y, z);
+      const dar = this.air.tunek?.(x, p.y, z);
+      if (dar === null) continue;
+      const y = dar ? dar.y : this.air.floorAt(x, p.y, z);
       if (y <= this.air.waterY + 0.2 || p.y - y > 11 || p.y - y < 0.2) continue;
+      if (dar) return dar;
       // çevresi düz mü?
       let ok = true;
       for (const [dx, dz] of [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) if (Math.abs(this.air.floorAt(x + dx, p.y, z + dz) - y) > 0.35) ok = false;
@@ -73,6 +76,10 @@ export class Player {
     const y1 = yaw ?? f.yaw;
     const mid = f.pos.clone().addScaledVector(f.dir, L * 0.42);
     mid.y = Math.max(mid.y, to.y + 0.9);
+    // arada mazgal ya da korkuluk varsa üstünden aşıp iner
+    const d = to.clone().setY(to.y + 0.5).sub(f.pos);
+    const l = d.length() - 0.8;
+    if (l > 1.5 && this.air.cast(f.pos, d.normalize(), l, 0.12) < l) mid.y = Math.max(mid.y, Math.max(f.pos.y, to.y + 2.4) + 1.8);
     this.landing = { t: 0, dur: clamp(0.55 + L / Math.max(9, f.speed), 0.7, 1.7), a: f.pos.clone(), b: mid, c: to, yaw: y1, yaw0: f.yaw };
   }
   setPuppet(p: Player['puppet']) {

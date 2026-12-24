@@ -312,15 +312,18 @@ const tas: Chapter = async (c) => {
   await c.course(run, { r: 4.6, count: (k, a) => c.ui.objective(T('Yankıyı sur boyunca kovala', 'Chase the echo along the walls'), [k, a]), each: (i) => { oi = i + 1; c.au.play('s_tas', { g: 0.4, rate: 0.8 + i * 0.03, rev: 0.9 }); } });
   // --- kıta
   const K = W[37];
-  const seat = V(K.x + 3, st.ground(K.x + 3, K.z, 40), K.z);
+  // ovaya bakan mazgal dişine konar
+  const bak = 2;
+  const seat = g.world.walls.dis(37, bak);
+  const yer = (ileri: number, yan: number, y: number) => V(seat.x + Math.sin(bak) * ileri + Math.cos(bak) * yan, seat.y + y, seat.z - Math.cos(bak) * ileri + Math.sin(bak) * yan);
   g.control = false;
   if (f.pos.distanceTo(seat) < 60) {
-    g.player.land(seat, 1.2);
-    c.shot(shots.dolly(V(K.x + 22, K.top + 7, K.z + 18), V(K.x + 13, K.top + 4, K.z + 12), seat, seat, 4, 46, 36), 0.7);
+    g.player.land(seat, bak);
+    c.shot(shots.dolly(yer(9, 5, 1.6), yer(5.2, 3.4, 0.7), yer(0, 0, 0.3), yer(0, 0, 0.15), 3, 44, 36), 0.7);
     await c.until(() => f.perched);
   }
   const eye = V(K.x, K.top + 2, K.z);
-  await c.verse(0, [shots.orbit(eye, 34, 9, 0.9, 0.05, 44), glide([m.x + 14, 3, m.z + 17], [m.x + 10, 3.4, m.z + 14], [m.x, 9, m.z], [m.x, 12, m.z], 5, 50, 46), c.frame('hanna', 'yuz', -1), shots.orbit(eye, 58, 20, 2.1, 0.05, 46)], 'hanna', { dem: 0.9, erbane: 1, baglama: 0.0 });
+  await c.verse(0, [shots.dolly(yer(-2.1, 0.95, 0.5), yer(-3.6, 1.7, 1.15), yer(6, -0.6, -0.2), yer(6, -0.6, -0.5), 6, 40, 46), glide([m.x + 14, 3, m.z + 17], [m.x + 10, 3.4, m.z + 14], [m.x, 9, m.z], [m.x, 12, m.z], 5, 50, 46), c.frame('hanna', 'yuz', -1), shots.orbit(eye, 58, 20, 2.1, 0.05, 46)], 'hanna', { dem: 0.9, erbane: 1, baglama: 0.0 });
   c.ui.voices(1, 0);
   await c.fade(1, 1);
 };
@@ -546,8 +549,9 @@ const bahce: Chapter = async (c) => {
   const f = c.bird;
   const F = g.life.flock;
   const b = PLACES.boranhane;
+  // Keçi Burcu'nun komşusunda, bahçelere bakan mazgal dişinin üstünde
   const K = g.world.walls.towers[36];
-  const at = V(K.x + 2, st.ground(K.x + 2, K.z + 2, 40), K.z + 2);
+  const at = g.world.walls.dis(36, yawTo(V(K.x, 0, K.z), V(b.x, 0, b.z)));
   // önceki denemeden kalan sürüyü yuvalarına gönder
   const wild = g.life.wild;
   const homeGroups = wild.map((id) => F.groups[id]);

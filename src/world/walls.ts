@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Rng, lerp, type P2 } from '../core/math';
+import { Rng, inPoly, lerp, type P2 } from '../core/math';
 import { TEX } from '../render/textures';
 import { ABLAK, KITABE, MeshBuilder, type FaceOpt } from './builder';
 import type { Collision } from './collision';
@@ -18,11 +18,20 @@ export interface Tower {
   kind: 'round' | 'square' | 'poly' | 'big';
   name?: string;
   beacon: THREE.Vector3;
+  /** Ayak basılan döşeme ve korkuluğun üstü */
+  taban: number;
+  ust: number;
+  yaw: number;
+  /** Çokgen burcun kenar sayısı, yuvarlaksa 0 */
+  kenar: number;
 }
-export interface WallPt { x: number; z: number; top: number; nx: number; nz: number }
+/** İki burç arasındaki duvar: başlangıcı, yönü, dışa bakan normali, iki ucunun yüksekliği */
+interface Kesit { x: number; z: number; dx: number; dz: number; nx: number; nz: number; len: number; a: number; b: number }
 
 const H = 11.5;
 const TH = 4.4;
+/** Burç korkuluğunun kalınlığı */
+const KORKULUK = 0.85;
 export const TOWER_COUNT = 82;
 /** Leylek yuvası olan burçlar */
 const YUVA = [6, 19, 33, 47, 58, 71];
@@ -30,11 +39,55 @@ const YUVA = [6, 19, 33, 47, 58, 71];
 /** Surlar: 82 burç, mazgallar, dört kapı. Ayrı parçalara bölünür ki görünmeyenler elensin. */
 export class CityWalls {
   towers: Tower[] = [];
-  path: WallPt[] = []; // sur üstü yürüyüş hattı (hayvanlar, bayraklar, kamera rotaları için)
+  private kesit: Kesit[] = [];
+  /** Ayakta kalmış mazgal dişlerinin üstü, burç burç */
+  private disler: THREE.Vector3[][] = [];
   builders: MeshBuilder[] = [];
 
   constructor(private t: Terrain, private col: Collision) {
     this.build();
+    col.sur = (x, z) => this.yuzey(x, z);
+  }
+
+  /** Burcun kenarından içeriye uzaklık (m); dışarıda eksi. */
+  private icerde(t: Tower, x: number, z: number) {
+    const X = x - t.x;
+    const Z = z - t.z;
+    const c = Math.cos(t.yaw);
+    const s = Math.sin(t.yaw);
+    const lx = X * c - Z * s;
+    const lz = X * s + Z * c;
+    if (t.kind === 'square') return t.r * 0.825 - Math.max(Math.abs(lx), Math.abs(lz));
+    if (!t.kenar) return t.r - Math.hypot(X, Z);
+    const w = (Math.PI * 2) / t.kenar;
+    const a = Math.atan2(lz, lx) / w;
+    return t.r - (Math.hypot(X, Z) * Math.cos((a - Math.floor(a) - 0.5) * w)) / Math.cos(w / 2);
+  }
+  /** Sur yolunun, korkuluğun ve burç döşemesinin verilen noktada görünen yüksekliği (dişler hariç). */
+  yuzey(x: number, z: number) {
+    let h = -1e3;
+    for (const t of this.towers) {
+      if (Math.abs(x - t.x) > 17 || Math.abs(z - t.z) > 17) continue;
+      const e = this.icerde(t, x, z);
+      if (e >= 0) h = Math.max(h, e > KORKULUK ? t.taban : t.ust);
+    }
+    if (h > -1e3) return h;
+    for (const k of this.kesit) {
+      const X = x - k.x;
+      const Z = z - k.z;
+      const s = X * k.dx + Z * k.dz;
+      const o = X * k.nx + Z * k.nz;
+      if (s < 0 || s > k.len || Math.abs(o) > TH / 2) continue;
+      const T = lerp(k.a, k.b, s / k.len);
+      h = Math.max(h, o > TH / 2 - 0.8 ? T + 0.15 : o < 0.45 - TH / 2 ? T - 0.8 : T - 1.25);
+    }
+    return h;
+  }
+  /** i. burcun, verilen yöne (uçuş açısı) en çok bakan dişinin üstü */
+  dis(i: number, yaw: number) {
+    const t = this.towers[i];
+    const d = (p: THREE.Vector3) => (p.x - t.x) * Math.sin(yaw) - (p.z - t.z) * Math.cos(yaw);
+    return this.disler[i].reduce((m, p) => (d(p) > d(m) ? p : m)).clone();
   }
 
   private build() {
@@ -112,6 +165,7 @@ export class CityWalls {
     const seg = Math.max(2, Math.round(len / 7));
     const P = (t: number, off: number): P2 => [a.x + dx * len * t + nx * off, a.z + dz * len * t + nz * off];
     const T = (t: number) => lerp(a.top, b.top, t);
+    this.kesit.push({ x: a.x, z: a.z, dx, dz, nx, nz, len, a: a.top, b: b.top });
     const gw = gate ? 7 : 0;
     const gc = 0.5;
     const gh = 8.6;
@@ -155,12 +209,19 @@ export class CityWalls {
       mb.quad([v1[0], T(t1) - 1.25, v1[1]], [v0[0], T(t0) - 1.25, v0[1]], [v0[0], T(t0) - 0.8, v0[1]], [v1[0], T(t1) - 0.8, v1[1]], TEX.BAZALT, { ao: 0.8 });
       mb.quad([p0[0], T(t0) - 0.8, p0[1]], [p1[0], T(t1) - 0.8, p1[1]], [v1[0], T(t1) - 0.8, v1[1]], [v0[0], T(t0) - 0.8, v0[1]], TEX.BAZALT, {});
       mb.quad([p0[0], T(t0) - 1.1, p0[1]], [p1[0], T(t1) - 1.1, p1[1]], [p1[0], T(t1) - 0.8, p1[1]], [p0[0], T(t0) - 0.8, p0[1]], TEX.BAZALT, {});
-      if (isGate) this.gate(mb, P(gc, 0), Math.atan2(nx, nz), gw, gh, Math.max(y0, y1) + 1.6, base);
-      else {
-        const poly: P2[] = [P(t0, O + 0.2), P(t0, -O), P(t1, -O), P(t1, O + 0.2)];
-        this.col.raster(poly, (T(t0) + T(t1)) / 2);
+      if (isGate) {
+        this.gate(mb, P(gc, 0), Math.atan2(nx, nz), gw, gh, Math.max(y0, y1) + 1.6, T(gc));
+        continue;
       }
-      this.path.push({ x: P(t0, 0)[0], z: P(t0, 0)[1], top: T(t0) - 1.25, nx, nz });
+      // çarpışma: yürüyüş yolu ile dış korkuluk ayrı yükseklikte
+      const poly: P2[] = [P(t0, O + 0.2), P(t0, -O), P(t1, -O), P(t1, O + 0.2)];
+      const xs = poly.map((p) => p[0]);
+      const zs = poly.map((p) => p[1]);
+      const Tm = (T(t0) + T(t1)) / 2;
+      this.col.isle(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), (x, z) => {
+        if (!inPoly(x, z, poly)) return -1e3;
+        return (x - a.x) * nx + (z - a.z) * nz > O - 0.8 ? Tm + 0.15 : Tm - 1.25;
+      });
     }
     // mazgal dişleri
     const yaw = Math.atan2(-dz, dx);
@@ -172,6 +233,7 @@ export class CityWalls {
       const hgt = rng.chance(0.12) ? rng.range(0.4, 0.9) : 1.25;
       mb.push(p[0], T(t) + 0.15, p[1], yaw);
       mb.box(0, 0, 0, 1.45, hgt, 0.8, TEX.BAZALT, { uv: [k * 1.3, k * 0.7] });
+      this.col.box(p[0], T(t) + 0.15, p[1], 1.45, hgt, 0.8, yaw, 0.28);
       mb.quad([-0.78, hgt, 0.45], [0.78, hgt, 0.45], [0.5, hgt + 0.28, 0], [-0.5, hgt + 0.28, 0], TEX.BAZALT, {});
       mb.quad([0.78, hgt, -0.45], [-0.78, hgt, -0.45], [-0.5, hgt + 0.28, 0], [0.5, hgt + 0.28, 0], TEX.BAZALT, {});
       mb.pop();
@@ -193,7 +255,7 @@ export class CityWalls {
     }
   }
 
-  private gate(mb: MeshBuilder, c: P2, yaw: number, w: number, h: number, y: number, top: number) {
+  private gate(mb: MeshBuilder, c: P2, yaw: number, w: number, h: number, y: number, T: number) {
     const D = TH + 2.2;
     mb.push(c[0], y - 1.4, c[1], yaw);
     mb.push(0, 0, D / 2);
@@ -211,15 +273,17 @@ export class CityWalls {
       mb.box(s * (w / 2 - 0.1), 4.6, D / 2 + 0.05, 0.8, 0.4, 0.8, TEX.KALKER);
     }
     mb.pop();
-    // çarpışma: ayaklar + kemer üstü
+    // çarpışma: ayaklar, kemer üstü, onun da üstünde sur yolu ve korkuluğu
     const cs = Math.cos(yaw);
     const sn = Math.sin(yaw);
     const add = (lx: number, ly: number, sx: number, sy: number) => this.col.box(c[0] + lx * cs, y - 1.4 + ly, c[1] - lx * sn, sx, sy, D, yaw);
     add(-(w / 2 - 0.05), 0, 1.4, h + 1.6);
     add(w / 2 - 0.05, 0, 1.4, h + 1.6);
-    add(0, 7.7, w + 1.4, top - y + 4);
+    add(0, 7.7, w + 1.4, 3);
     add(-2.1, 6.4, 1.6, 2);
     add(2.1, 6.4, 1.6, 2);
+    this.col.box(c[0], y + 6.4, c[1], w + 0.4, T - 1.25 - y - 6.4, TH, yaw);
+    this.col.box(c[0] + sn * (TH / 2 - 0.4), T - 1.25, c[1] + cs * (TH / 2 - 0.4), w + 0.4, 1.4, 0.8, yaw);
   }
 
   private tower(mb: MeshBuilder, i: number, n: { x: number; z: number; nx: number; nz: number; top: number }, rng: Rng) {
@@ -250,6 +314,21 @@ export class CityWalls {
     const flat = kind === 'poly' || named?.[0] === 'Keçi Burcu';
     const hh = top - y0;
     const isK = named?.[0] === 'Keçi Burcu';
+    // Keçi Burcu'nun döşemesi yüksektir: ateşin çevresinde oturan, korkuluğun üstünden ovayı görür
+    const taban = top - (kind === 'square' ? 1.25 : isK ? 0.6 : 1.35);
+    const T: Tower = { i, x: cx, z: cz, top: top - 1.35, r, nx: n.nx, nz: n.nz, kind, name: named?.[0], beacon: new THREE.Vector3(), taban, ust: top + (kind === 'square' ? 0.05 : 0), yaw, kenar: flat ? segs : 0 };
+    this.col.isle(cx - r - 2, cz - r - 2, cx + r + 2, cz + r + 2, (x, z) => {
+      const e = this.icerde(T, x, z);
+      return e < -0.2 ? -1e3 : e > KORKULUK ? T.taban : T.ust;
+    });
+    const disler: THREE.Vector3[] = [];
+    this.disler.push(disler);
+    // mazgal dişi: yerel eksende, tabanı y'de
+    const diz = (y: number, sx: number, sy: number, sz: number) => {
+      const p = mb.world(0, y, 0);
+      this.col.box(p.x, p.y, p.z, sx, sy, sz, mb.yaw, 0);
+      disler.push(p.setY(p.y + sy));
+    };
     // şehre bakan en yakın mazgal dişi (leylek yuvası onun üstüne kurulur)
     let dis: P2 = [0, 0];
     const aday = (x: number, z: number) => {
@@ -275,19 +354,19 @@ export class CityWalls {
           if (rng.chance(0.1)) continue;
           aday(ax ? ax * (e - 0.4) : u, ax ? u : az * (e - 0.4));
           mb.box(ax ? ax * (e - 0.4) : u, hh, ax ? u : az * (e - 0.4), ry ? 1.35 : 0.8, 1.3, ry ? 0.8 : 1.35, TEX.BAZALT, { uv: [k, 0] });
+          mb.push(ax ? ax * (e - 0.4) : u, hh, ax ? u : az * (e - 0.4));
+          diz(0, ry ? 1.35 : 0.8, 1.3, ry ? 0.8 : 1.35);
+          mb.pop();
         }
       this.slits(mb, 'square', e + 0.25, hh);
       mb.pop();
-      const cs = Math.cos(yaw) * e;
-      const sn = Math.sin(yaw) * e;
-      this.col.raster([[cx - cs - sn, cz + sn - cs], [cx + cs - sn, cz - sn - cs], [cx + cs + sn, cz - sn + cs], [cx - cs + sn, cz + sn + cs]], top - 0.2);
     } else {
       mb.push(cx, 0, cz, yaw);
       const o = { flat, a0: 0, a1: Math.PI * 2 };
       mb.lathe(0, 0, [[r + (named ? 1.5 : 0.9), y0], [r + 0.25, y0 + hh * 0.3], [r, top - 3.2]], segs, TEX.BAZALT, { ...o, ao: 0.92 });
       mb.lathe(0, 0, [[r, top - 3.2], [r + 0.22, top - 3.1], [r + 0.22, top - 2.65], [r, top - 2.55]], segs, TEX.KALKER, o);
       mb.lathe(0, 0, [[r, top - 2.55], [r, top], [r - 0.85, top], [r - 0.85, top - 1.35]], segs, TEX.BAZALT, o);
-      mb.disc(0, top - 1.35, 0, r - 0.8, segs, TEX.KALDIRIM, { ao: 0.82 });
+      mb.disc(0, taban, 0, r - 0.8, segs, TEX.KALDIRIM, { ao: 0.82 });
       const m = Math.round((r * 6.2832) / 2.5);
       for (let k = 0; k < m; k++) {
         if (rng.chance(named ? 0.05 : 0.12)) continue;
@@ -295,6 +374,7 @@ export class CityWalls {
         aday(Math.cos(a) * (r - 0.42), Math.sin(a) * (r - 0.42));
         mb.push(Math.cos(a) * (r - 0.42), top, Math.sin(a) * (r - 0.42), -a);
         mb.box(0, 0, 0, 0.8, 1.35, 1.35, TEX.BAZALT, { uv: [k * 0.9, 0] });
+        diz(0, 0.8, 1.35, 1.35);
         mb.pop();
       }
       if (named) {
@@ -322,20 +402,25 @@ export class CityWalls {
       }
       this.slits(mb, 'round', r + 0.12, top - 3);
       mb.pop();
-      this.col.rasterDisc(cx, cz, r + 0.2, top - 0.2);
     }
     if (!named && YUVA.includes(i)) {
       mb.push(cx, top + (kind === 'square' ? 1.3 : 1.35), cz, yaw);
+      const p = mb.world(dis[0], 0, dis[1]);
+      this.col.cyl(p.x, p.z, 0.86, p.y - 0.04, p.y + 0.46);
       this.yuva(mb, dis[0], dis[1], i);
       mb.pop();
     }
-    // meşale mangalı
-    const by = top - 1.3;
+    // meşale mangalı; Keçi Burcu'ndaki alçaktır, çevresine oturulur
+    const by = taban + 0.02;
+    const ag = isK ? 1.06 : 2.2;
     mb.push(cx, by, cz);
-    mb.lathe(0, 0, [[0.55, 0], [0.4, 0.25], [0.32, 1.5], [0.75, 1.9], [0.95, 2.2]], 10, TEX.BAZALT, {});
-    mb.lathe(0, 0, [[0.95, 2.2], [0.85, 2.2], [0.5, 2.02], [0.01, 2]], 10, TEX.BAZALT, { tint: [0.5, 0.45, 0.4] });
+    mb.lathe(0, 0, isK ? [[0.55, 0], [0.42, 0.14], [0.36, 0.36], [0.75, 0.76], [0.95, ag]] : [[0.55, 0], [0.4, 0.25], [0.32, 1.5], [0.75, 1.9], [0.95, ag]], 10, TEX.BAZALT, {});
+    mb.lathe(0, 0, [[0.95, ag], [0.85, ag], [0.5, ag - 0.18], [0.01, ag - 0.2]], 10, TEX.BAZALT, { tint: [0.5, 0.45, 0.4] });
     mb.pop();
-    this.towers.push({ i, x: cx, z: cz, top: top - 1.35, r, nx: n.nx, nz: n.nz, kind, name: named?.[0], beacon: new THREE.Vector3(cx, by + 2.3, cz) });
+    this.col.cyl(cx, cz, 0.42, by, by + ag - 0.7);
+    this.col.cyl(cx, cz, 0.36, by + ag - 0.7, by + ag, 0.95, true);
+    T.beacon.set(cx, by + ag + 0.1, cz);
+    this.towers.push(T);
   }
 
   /** Leylekler güzle göçmüş; mazgal dişinin üstünde yuvaları duruyor */
