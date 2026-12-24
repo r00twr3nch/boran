@@ -555,8 +555,6 @@ export class Landmarks {
     this.trees.push({ x: x - 14, y: this.t.height(x - 14, z + 9), z: z + 9, s: 1, kind: 'dut' });
   }
 
-  /** İçkale: höyük üstünde Artuklu Sarayı kalıntısı, Saint George, burçlu iç avlu. */
-
   /** On Gözlü Köprü (1065): farklı açıklıkta on kemer, mahmuzlar, kitabe. */
   private bridge() {
     const c = PLACES.kopru;
