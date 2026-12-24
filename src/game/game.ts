@@ -380,6 +380,7 @@ export class Game {
     if (this.rig.cinematic) this.focus.copy(c.position).addScaledVector(c.getWorldDirection(new THREE.Vector3()), 9);
     else this.focus.copy(this.player.flight.pos);
     U.uFocus.value.copy(this.rig.cinematic ? this.focus : this.player.flight.pos);
+    U.uYak.value = this.rig.cinematic || this.paused ? 0 : 1;
     this.world.update(c.position, this.focus);
     this.pipe.post.fade = clamp(this.fade, 0, 1);
     this.r.info.reset();

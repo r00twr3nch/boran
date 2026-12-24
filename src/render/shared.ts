@@ -35,6 +35,7 @@ export const U = {
   uNight: { value: 0 }, // pencere ışıkları
   uFill: { value: new THREE.Vector3() }, // yakın planda yüzlere vuran yumuşak dolgu ışığı
   uFocus: { value: new THREE.Vector3() }, // kuşun yeri (ot, su izi)
+  uYak: { value: 1 }, // 1 uçarken: kameraya değen yapraklar silinir; çekimlerde 0
   uEye: { value: new THREE.Vector3() }, // ana kamera (yansıma/gölge geçişlerinde de)
   uLodR: { value: 170 }, // bitki LOD yarıçapı; yansıma geçişinde 0
 

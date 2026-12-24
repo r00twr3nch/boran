@@ -220,8 +220,9 @@ export class Foliage {
         key: `leaf${kind === 'kamis'}${lod}`,
         vertexPars: VPARS + 'varying float vTone; uniform vec3 uEye; uniform float uLodR;',
         vertex: `${VERT} vTone=fract(sin(dot(iM[3].xz,vec2(12.98,78.23)))*43758.5); { float de=distance(iM[3].xyz,uEye); if(${lod ? 'de<uLodR' : 'de>=uLodR'}) transformed*=0.0; }`,
-        fragPars: 'varying vec4 vDat; varying float vTone;',
+        fragPars: 'varying vec4 vDat; varying float vTone; uniform float uYak;',
         surface: `
+          ${lod ? '' : `{ float k=mix(1.0,smoothstep(0.7,2.5,distance(vWPos,cameraPosition)),uYak); ${m.alphaToCoverage ? 'diffuseColor.a*=clamp(k*1.25-0.125+(ign(gl_FragCoord.xy)-0.5)*0.25,0.0,1.0); if(k<0.02) discard;' : 'if(k<ign(gl_FragCoord.xy)) discard;'} } // ağacın içinden geçerken kuş görünür kalır`}
           if(vDat.z>0.5){ float bk=texture(uNoise,vec2(vDat.w*0.6,vWPos.y*0.22)).b; diffuseColor=vec4(mix(vec3(0.085,0.066,0.052),vec3(0.22,0.185,0.15),bk),1.0); roughnessFactor=0.95; }
           else { vec3 au=mix(vec3(1.0),mix(vec3(1.55,1.12,0.42),vec3(1.7,0.80,0.34),fract(vTone*7.0)),smoothstep(0.66,1.0,vTone)*0.75); diffuseColor.rgb*=mix(0.70,1.25,vDat.w)*mix(0.82,1.18,vTone)*au*1.2; }
           boranAO=vDat.y; if(!gl_FrontFacing&&vDat.z<0.5){ normal=-normal; }`,
