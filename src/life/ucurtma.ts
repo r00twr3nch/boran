@@ -258,6 +258,10 @@ export class Ucurtmalar {
     let n = 0;
     for (const o of this.list) {
       o.a = kesme ? (acik ? 1 : 0) : clamp(o.a + (acik ? 0.11 : -0.16) * dt, 0, 1);
+      if (kesme) {
+        o.k.set(0, 0, 0);
+        o.v.set(0, 0, 0);
+      }
       if (o.a <= 0) continue;
       const a = o.a * o.a * (3 - 2 * o.a);
       const q = t * 0.4 + o.ph;
