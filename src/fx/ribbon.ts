@@ -70,30 +70,53 @@ export class Strip {
   }
 }
 
-/** Kanat ucunun ardında bıraktığı buğu. */
+const ARA = 1 / 60;
+
+/** Kanat ucunun ardında bıraktığı buğu. Noktalar süreyle bırakılıp yaşla söner, araları eğriyle doldurulur: izin boyu ve biçimi kare hızına bağlı değildir. */
 export class Trail {
   readonly strip: Strip;
   private pts: THREE.Vector3[] = [];
   private al: number[] = [];
-  constructor(private n = 40, width = 0.0042) {
-    this.strip = new Strip(n, `void main(){ float e=1.0-abs(vU.x); float a=vA*smoothstep(0.0,0.7,e)*pow(1.0-vU.y,1.4); vec3 c=(uSunColor*0.10+skyRadiance(vec3(0.0,1.0,0.0),4.0)*1.6); a*=0.5*smoothstep(1.1,3.4,length(vW-cameraPosition)); gl_FragColor=vec4(c*a,a*0.5); }`, {}, width);
+  private yas: number[] = [];
+  private q: THREE.Vector3[];
+  constructor(private n = 40, width = 0.0042, private omur = 0.66) {
+    this.q = Array.from({ length: n * 2 - 1 }, () => new THREE.Vector3());
+    this.strip = new Strip(this.q.length, `void main(){ float e=1.0-abs(vU.x); float a=vA*smoothstep(0.0,0.7,e)*pow(1.0-vU.y,1.4); vec3 c=(uSunColor*0.10+skyRadiance(vec3(0.0,1.0,0.0),4.0)*1.6); a*=0.5*smoothstep(1.1,3.4,length(vW-cameraPosition)); gl_FragColor=vec4(c*a,a*0.5); }`, {}, width);
   }
-  push(p: THREE.Vector3, a: number) {
-    if (this.pts.length && this.pts[0].distanceToSquared(p) > 400) this.reset();
-    this.pts.unshift(p.clone());
-    this.al.unshift(a);
-    if (this.pts.length > this.n) {
-      this.pts.pop();
-      this.al.pop();
+  push(p: THREE.Vector3, a: number, dt: number) {
+    const { pts, al, yas, q } = this;
+    if (pts.length && pts[0].distanceToSquared(p) > 400) this.reset();
+    for (let i = 0; i < yas.length; i++) yas[i] += dt;
+    // son bırakılan nokta henüz tazeyse baş, kanatla birlikte taşınır
+    if (pts.length > 1 && yas[1] < ARA * 0.98) pts[0].copy(p);
+    else {
+      pts.unshift(p.clone());
+      al.unshift(a);
+      yas.unshift(0);
     }
-    const L = this.pts.length;
-    for (let i = 0; i < this.n; i++) {
-      const k = Math.min(i, L - 1);
-      this.strip.set(i, this.pts[k], this.pts[Math.min(L - 1, k + 1)], this.pts[Math.max(0, k - 1)], i / (this.n - 1), i < L ? this.al[k] : 0, 1 + i * 0.09);
+    al[0] = a;
+    yas[0] = 0;
+    while (pts.length > this.n || (pts.length > 2 && yas[pts.length - 2] > this.omur)) {
+      pts.pop();
+      al.pop();
+      yas.pop();
+    }
+    const L = pts.length - 1;
+    const P = (i: number) => pts[Math.max(0, Math.min(L, i))];
+    for (let i = 0; i <= L * 2; i++) {
+      const k = i >> 1;
+      if (i & 1) q[i].copy(P(k)).add(P(k + 1)).multiplyScalar(9 / 16).addScaledVector(P(k - 1), -1 / 16).addScaledVector(P(k + 2), -1 / 16);
+      else q[i].copy(P(k));
+    }
+    for (let i = 0; i < q.length; i++) {
+      const k = Math.min(i, L * 2);
+      const [m, o] = [k >> 1, (k + 1) >> 1];
+      const u = Math.min(1, (yas[m] + yas[o]) / 2 / this.omur);
+      this.strip.set(i, q[k], q[Math.max(0, k - 1)], q[Math.min(L * 2, k + 1)], u, i <= L * 2 ? (al[m] + al[o]) / 2 : 0, 1 + u * 3.5);
     }
     this.strip.flush();
   }
   reset() {
-    this.pts.length = this.al.length = 0;
+    this.pts.length = this.al.length = this.yas.length = 0;
   }
 }

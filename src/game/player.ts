@@ -207,8 +207,8 @@ export class Player {
     // --- kanat ucu buğusu
     const vap = f.perched ? 0 : sat(smooth(23, 38, f.speed) * 0.55 + smooth(0.75, 1.2, Math.abs(f.roll)) * smooth(17, 26, f.speed) * 0.5 + (f.taklaT >= 0 ? 0.7 : 0) + f.rush * 0.25);
     const mw = this.bird.root.matrixWorld;
-    this.trails[0].push(this.bird.tipL.clone().applyMatrix4(mw), vap);
-    this.trails[1].push(this.bird.tipR.clone().applyMatrix4(mw), vap);
+    this.trails[0].push(this.bird.tipL.clone().applyMatrix4(mw), vap, dt);
+    this.trails[1].push(this.bird.tipR.clone().applyMatrix4(mw), vap, dt);
 
     // --- olaylar ve izler
     for (const e of f.drain()) {

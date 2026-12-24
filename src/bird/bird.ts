@@ -503,6 +503,7 @@ class Ribbon {
   private seg = 0.034;
   private yat = new Float32Array(11);
   private konali = 0;
+  private adim = 1 / 60;
   private pos: THREE.BufferAttribute;
   private nor: THREE.BufferAttribute;
   /** faz: iki kurdele birbirinin eşi gibi savrulmasın */
@@ -546,15 +547,19 @@ class Ribbon {
     if (dt > 0) {
       const h = Math.min(dt, 1 / 30);
       this.t += h;
-      const drag = Math.exp(-h * 6.5);
+      // adım boyu değişince hız da çırpınış da aynı kalsın: 60 ile 144 karede kurdele bir dalgalanır
+      const drag = Math.exp(-h * 6.5) * (h / this.adim);
+      const kare = (h * 60) ** 2;
+      this.adim = h;
       for (let i = 1; i < n; i++) {
         const v = p[i].clone().sub(q[i]).multiplyScalar(drag);
+        const hiz = Math.min(1, (v.length() / h / 60) * 26) * kare;
         q[i].copy(p[i]);
         const f = i / n;
         const fl = Math.sin(this.t * 21 + i * 1.1) * 0.5 + Math.sin(this.t * 13.3 + i * 0.7) * 0.5;
         p[i].add(v);
-        p[i].y += -5.5 * h * h + fl * f * 0.0032 * Math.min(1, v.length() * 26);
-        p[i].x += Math.cos(this.t * 16.7 + i * 0.9) * f * 0.0026 * Math.min(1, v.length() * 26);
+        p[i].y += -5.5 * h * h + fl * f * 0.0032 * hiz;
+        p[i].x += Math.cos(this.t * 16.7 + i * 0.9) * f * 0.0026 * hiz;
       }
       p[0].copy(a);
       for (let k = 0; k < 5; k++)
