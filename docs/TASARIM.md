@@ -48,15 +48,19 @@ Doygun kırmızı yalnız Boran'ın kurdelesinindir; öteki kırmızılar soldur
 - **Defter:** 21 yer. Yakınından alçak geçilince yazılır; bulunmamış yer yalnız yönünü söyler. Harita kodla çizilir,
   tarla sınırları oyundaki bölünmeyle aynı işlevden gelir.
 - **Serbest uçuş:** Yedi bölüm bitince açılır. Gün döner, 82 burcun mangalı yakılabilir, üç yarış uçulur.
+- **Rakip:** Yarış halkasının çevresinde saksağan bekler; önce orta derecenin, sonra en üst derecenin süresiyle uçar. O da geçilince
+  oyuncunun kendi en iyi uçuşu ak bir güvercin olarak yanında uçar. Her halkada aradaki fark yazılır.
 - **Fotoğraf modu:** Kare donar; kamera, açı, alan derinliği ve ışık değişir, yüksek çözünürlüklü kare kaydedilir.
 - **Yakından geçince:** Sürüler ürküp açılır ve toplanır, köpek kuşu izler, köylüler başını çevirir, çocuklar el sallar.
   Gece ve fırtınada sokaklar tenhalaşır, sürü ağıla çekilir.
+- **Tarlada:** Üç çift öküz ovayı sürer; ardında toprak koyulaşır, kargalar sabanın açtığı evleğe iner.
+- **Elde:** Kanat, konma, sürtünüp geçme ve yakın gök gürültüsü oyun kolunda ve telefonda titreşimle duyulur; Ayarlar'dan kapanır.
 
 ## Teknik
 TypeScript, Three.js (WebGL2) ve Vite. Gölge, gök, su ve son işleme hattı oyuna özeldir.
 
 **Işık.** Atmosfer saçılımı, zamansal birikimli hacimsel bulut, üç kademeli güneş gölgesi, düzlemsel su yansıması, ortam gölgesi,
-ışık huzmesi, alan derinliği. Pozlama sabit değildir: göz uyumu karenin ortalama parlaklığını izler, küçeden göğe çıkınca göz kısılır.
+ışık huzmesi, alan derinliği. Bulut ışını boşlukta uzun, bulutun içinde kısa adım atar; gövde kendi gölgesinde kalır, kenar parlar. Pozlama sabit değildir: göz uyumu karenin ortalama parlaklığını izler, küçeden göğe çıkınca göz kısılır.
 
 **Su.** Dicle'nin kırışığı açılışta pişirilen tek bir döşemedir: eğim, eğimin karesi ve yükseklik. Karesi ayrı saklanınca uzakta
 kaybolan pürüz hesaba katılır; su, titreşen noktalar yerine doğru genişleyen bir parıltı verir. Köprü ayakları, kayalar ve kelek

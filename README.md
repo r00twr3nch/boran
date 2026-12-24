@@ -15,6 +15,7 @@ Metinler Türkçe ve İngilizce. Masaüstünde klavye, fare ve oyun koluyla, tel
 | ![Çarşıda tezgâhlar ve yürüyen kalabalık](docs/ekran/carsi.jpg) | ![Boran, Hanna Usta'nın üstüne güvercin işlediği bazalt taşta](docs/ekran/tas.jpg) |
 | ![Damların üstünde akşam dumanı](docs/ekran/damlar.jpg) | ![Anızda koyun sürüsünün içinden alçak uçuş](docs/ekran/suru.jpg) |
 | ![Fırtına gecesi Boran, keleğin fener direğine konmuş](docs/ekran/fener.jpg) | ![Fırtına bulutlarının üstünde ay ışığı](docs/ekran/bulut.jpg) |
+| ![Boran ile saksağan, On Gözlü Köprü'ye doğru yarışıyor](docs/ekran/yaris.jpg) | ![Surların önünde çift süren öküzler ve ardından yürüyen kargalar](docs/ekran/cift.jpg) |
 
 ## Çalıştırma
 
@@ -51,7 +52,7 @@ Damlara, duvarlara ve suya yakın uçtukça hızın artar.
 - **Şehir:** Surlar 82 burcuyla, dört kapı, Dört Ayaklı Minare, Surp Giragos, Ulu Cami, Hasan Paşa Hanı, avlulu evler,
   çarşı, damlarda kuşluklar, çamaşır ipleri, kuruyan biberler. Plan gerçek coğrafyaya dayanır, ölçek küçültülmüştür.
 - **Sur dışı:** Hevsel Bahçeleri, boranhaneler, Dicle ve tulumlu keleği, On Gözlü Köprü, Kırklar Dağı; sürülmüş ve biçilmiş tarlalar, kerpiç köyler,
-  kıl çadır obası, bostan, otlayan sürüler, yolda kervanlar. Alçaktan geçersen koyunlar ürker, köylüler el sallar.
+  kıl çadır obası, bostan, otlayan sürüler, çift süren öküzler, yolda kervanlar. Alçaktan geçersen koyunlar ürker, köylüler el sallar.
 - **Türkü:** Oyun için yazılmış beş kıtalık, on bir heceli bir türkü. Müzik tek bir ezginin eşzamanlı katmanlarından oluşur;
   her dost bir çalgıyı geri getirir.
 - **Uçuş:** Kaldırma, sürükleme, soluk, yüzeye yakın uçuş, dalış, takla ve sürüyle uçma.
