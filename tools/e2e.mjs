@@ -1,11 +1,12 @@
 // Hikâyeyi otomatik pilotla oynar. node tools/e2e.mjs [bölüm,bölüm...] [ust=sn]
+// 7: Güvercin Postası (saksağan mektubu kapar), 8: aynısı, saksağandan sıyrılarak.
 // Her bölüm ayrı sayfada; kol=2 aynı anda kaç bölüm. Oynarken yeni gölgelendirici derlenirse (kare takılır) hata sayılır.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright')); }
 const a = process.argv.slice(2);
-const list = (a[0] && !a[0].includes('=') ? a[0] : '0,1,2,3,4,5,6').split(',').map(Number);
+const list = (a[0] && !a[0].includes('=') ? a[0] : '0,1,2,3,4,5,6,7,8').split(',').map(Number);
 const o = Object.fromEntries(a.filter((x) => x.includes('=')).map((x) => x.split('=')));
 const url = o.url ?? 'http://localhost:5173/';
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -20,7 +21,7 @@ const one = async (ch) => {
     await p.waitForFunction('window.B', null, { timeout: 120000 });
     const prog = () => p.evaluate('B.g.r.info.programs.length');
     const n0 = await prog();
-    const r = await p.evaluate(([c, m]) => window.B.through(c, m), [ch, +(o.ust ?? 480)]);
+    const r = await p.evaluate(([c, m]) => (c < 7 ? window.B.through(c, m) : window.B.posta({ max: m * 2, kac: c === 8 })), [ch, +(o.ust ?? 480)]);
     const late = (await prog()) - n0;
     if (late > 0) err.push(`${late} gölgelendirici oynarken derlendi`);
     if (r.tasan) err.push(`${r.tasan} kuş yer kalmadığı için çizilmedi`);

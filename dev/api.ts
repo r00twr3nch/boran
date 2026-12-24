@@ -35,6 +35,8 @@ export function install(a: App) {
   let stuck = 0;
   let away = 0;
   let best = 1e9;
+  /** Saksağan saldırırken takla atar mı */
+  let kacin = false;
   const pilot = (dt: number): Stick => {
     const f = g.player.flight;
     const s: Stick = { turn: 0, pitch: 0, lookX: 0, lookY: 0, flap: false, dive: false, takla: false };
@@ -44,7 +46,7 @@ export function install(a: App) {
       s.flap = true;
       return s;
     }
-    if (c.hint === 'takla') s.takla = f.taklaT < 0;
+    if (c.hint === 'takla' || (kacin && c.hint === 'kac')) s.takla = f.taklaT < 0;
     const col = g.world.col;
     const goal = c.goal?.clone();
     if (!goal) {
@@ -157,6 +159,7 @@ export function install(a: App) {
     async race(id: RaceId, max = 260, tut = false) {
       a.ui.hideMenu();
       a.save.data.done = true;
+      a.save.data.posta.n = 7;
       const eski = a.save.data.best[id];
       if (!tut) delete a.save.data.best[id];
       g.pilot = pilot;
@@ -184,6 +187,36 @@ export function install(a: App) {
       g.player.onEvent = old;
       return { id, sec: a.save.data.best[id] ?? null, sim: +sec.toFixed(1), hits, at: at.slice(0, 12), len: Math.round(pts.slice(1).reduce((s, p, i) => s + p.distanceTo(pts[i]), 0)), n: pts.length, state: api.state() };
     },
+    /** Güvercin Postası'nı n. mektuptan başlayıp sona dek taşır. kac: saksağandan her seferinde sıyrılır */
+    async posta(o: { n?: number; max?: number; kac?: boolean } = {}) {
+      a.ui.hideMenu();
+      a.save.data.done = true;
+      a.save.data.posta = { n: o.n ?? 0, hal: Array.from({ length: Math.min(o.n ?? 0, 6) }, () => '') };
+      kacin = !!o.kac;
+      g.pilot = pilot;
+      best = 1e9;
+      a.story.free();
+      const log: string[] = [];
+      let last = '';
+      let soz = '';
+      let tasan = 0;
+      let n = -1;
+      const d = a.save.data.posta;
+      const T0 = g.time;
+      const sec = await api.run(o.max ?? 900, () => {
+        tasan = Math.max(tasan, g.life.flock.tasan);
+        const s = api.state();
+        if (s.gorev !== last || s.soz !== soz || d.n !== n) {
+          log.push(`${(g.time - T0).toFixed(0)}s [${d.n}] ${s.gorev} | ${s.soz}`);
+          last = s.gorev;
+          soz = s.soz;
+          n = d.n;
+        }
+        return d.n >= 7 && a.story.mode === 'free' && g.control && !document.querySelector('#ui .hud.gizli') && s.gorev !== '';
+      });
+      kacin = false;
+      return { sec: +sec.toFixed(1), done: d.n >= 7 && sec < (o.max ?? 900), hal: d.hal.join('/'), end: api.state(), log, tasan };
+    },
     /** Çizmeden simülasyon. Mikro görevler çalışabilsin diye her adımda bırakır. */
     async run(sec: number, stop?: () => boolean) {
       const n = Math.round(sec * 30);
@@ -201,7 +234,12 @@ export function install(a: App) {
       const f = g.player.flight;
       const c = a.story.ctx;
       const el = (s: string) => document.querySelector(s)?.textContent ?? '';
-      return { ch: a.story.index, mode: a.story.mode, pos: f.pos.toArray().map((v) => +v.toFixed(1)), perched: f.perched, control: g.control, goal: c?.goal?.toArray().map((v) => +v.toFixed(1)) ?? null, hint: c?.hint, gorev: el('.gorev'), soz: document.querySelector('.replik')?.classList.contains('gizli') ? '' : el('.replik') };
+      // ekrandaki yazı gerçek zamanla değişir; hızlı koşuda asıl değere bakılır
+      const gorev = () => {
+        const q = (a.ui as unknown as { goalT: { t: { tr: string } | null; n?: number[] } }).goalT;
+        return q.t ? q.t.tr + (q.n ? ` ${q.n.join('/')}` : '') : '';
+      };
+      return { ch: a.story.index, mode: a.story.mode, pos: f.pos.toArray().map((v) => +v.toFixed(1)), perched: f.perched, control: g.control, goal: c?.goal?.toArray().map((v) => +v.toFixed(1)) ?? null, hint: c?.hint, gorev: gorev(), soz: document.querySelector('.replik')?.classList.contains('gizli') ? '' : el('.replik') };
     },
     /** Bir bölümü baştan sona oynar; bölüm değişince biter. */
     async through(ch: number, max = 420) {
