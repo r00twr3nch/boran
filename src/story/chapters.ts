@@ -1112,8 +1112,18 @@ const boran: Chapter = async (c) => {
   c.shot(c.frame('zelal', 'yuz', 1));
   await c.wait(1.2);
   await c.say('zelal', T('Dede! Konuştu! Dedem konuştu!', 'Grandpa! He spoke! Grandpa spoke!'));
-  c.shot(c.frame('mirza', 'iki', 1));
-  await c.say('mirza', T('Elli yıldır eksik sandığım kıta… Yalnız söylemeyi öğrenmekmiş eksik olan.', 'Fifty years I thought a verse was missing… When all along it was meant to be sung by all of us.'));
+  // önce ateşin önünde Mirza ile Boran, sonra dostları da aynı karede
+  const kule = (a: number, r: number, y: number) => V(K.x + Math.sin(a) * r, 0, K.z + Math.cos(a) * r).setY(E.y + y).toArray();
+  const isik = (s: Shot): Shot => (t, o) => {
+    s(t, o);
+    o.focus = o.p.distanceTo(M.root.position);
+    o.aperture = 0.22;
+    o.fill = 0.9;
+  };
+  c.shot(isik(glide(kule(1.58, 7.3, 0.56), kule(1.55, 6.8, 0.52), kule(1.45, 3.5, 0.53), kule(1.45, 3.5, 0.55), 6, 31, 29)));
+  await c.say('mirza', T('Elli yıldır bir kıta eksik sandım.', 'For fifty years I believed a verse was missing.'));
+  c.shot(isik(glide(kule(1.12, 6.5, 0.56), kule(1.15, 6.9, 0.6), kule(1.5, 3.9, 0.52), kule(1.52, 3.9, 0.54), 7, 32, 33)));
+  await c.say('mirza', T('Meğer eksik olan kıta değil, sizmişsiniz.', 'It was never the verse. It was all of you.'), { hold: 0.5 });
   await c.say('mirza', T('Hanna, tut. Gülistan, Havva, Bekir. Hep birlikte. Dicle duysun!', 'Hanna, keep the beat. Gülistan, Havva, Bekir. All together. Let the Tigris hear!'), { cam: 'yuz', side: -1, act: 'saz' });
   M.act = 'sing';
   main.s = 2.6;
@@ -1138,7 +1148,9 @@ const boran: Chapter = async (c) => {
   c.au.play('ates', { g: 0.8, rev: 0.5 });
   await c.verse(4, [c.frame('mirza', 'yuz', 1), shots.dolly(V(K.x + 95, 34, K.z + 74), V(K.x + 135, 52, K.z + 100), V(K.x, 15, K.z), wide, 6, 48, 54), beside(4.6, 1.9, 4.4, 42), glide([640, 70, 560], [600, 120, 640], [150, 0, 200], [60, 0, 120], 7, 50, 56)], 'mirza', { dem: 1, erbane: 1, baglama: 1, kaval: 0.8, mey: 0.7, koro: 1 });
   R.lit = 1;
-  c.shot(beside(-5.2, 1.6, 3.4, 40));
+  // Haydar sese döner: arkasında baştan başa yanan sur
+  R.haydar.look = V(K.x, K.top + 3, K.z);
+  c.shot(salda([-2.3, 1.9, -2.7], [0.1, 1.75, 0.7], 36));
   R.latWant = 24;
   await c.say('haydar', T('Bu ses… Babamın sesi. Duyuyorum! Geliyorum!', 'That voice… My father’s voice. I hear it! I’m coming!'), { hold: 0.8 });
   c.ui.voices(5, 4);
@@ -1162,10 +1174,19 @@ const sabah: Chapter = async (c) => {
   st.cast.mirza.look = f.pos;
   st.cast.zelal.look = st.cast.mirza.headPos(V());
   st.cast.haydar.look = st.cast.mirza.headPos(V());
+  const kay = glide([R.x + 0.74, R.y + 0.5, R.z + 5.4], [R.x + 0.7, R.y + 0.48, R.z + 5.1], [R.x + 0.7, R.y + 0.52, R.z + 1.9], [R.x + 0.7, R.y + 0.52, R.z + 1.9], 4, 28);
+  const boranla: Shot = (t, o) => {
+    kay(t, o);
+    o.focus = 3.5;
+    o.aperture = 0.25;
+    o.fill = 0.8;
+  };
   await c.scene(async () => {
     await c.say('haydar', T('Gece ne ay vardı ne kıyı. Bir ses vardı baba. Senin sesin.', 'Last night there was no moon and no shore. There was a voice, Father. Yours.'), { cam: 'yuz' });
     await c.say('mirza', T('Benim değil oğul. Taşın, çarşının, bahçenin, suyun sesiydi. Ben yalnız ağzımı açtım.', 'Not mine, my son. It was the stone, the bazaar, the gardens, the water. I only opened my mouth.'), { cam: 'yuz' });
-    await c.say('zelal', T('Bir de Boran’ın!', 'And Boran’s!'), { cam: 'iki' });
+    st.cast.zelal.look = f.pos;
+    await c.say('zelal', T('Bir de Boran’ın!', 'And Boran’s!'), { shot: boranla });
+    st.cast.zelal.look = st.cast.mirza.headPos(V());
     await c.say('mirza', T('Bir de Boran’ın.', 'And Boran’s.'), { cam: 'yuz', side: -1 });
     await c.say('zelal', T('Dede, türküyü bana da öğretir misin? Bu sefer hiçbirimiz unutmayalım.', 'Grandpa, will you teach me the song? This time none of us will forget.'), { cam: 'yuz' });
     await c.say('mirza', T('Otur öyleyse. Birinci kıta taştan başlar…', 'Sit, then. The first verse begins with stone…'), { cam: 'genis' });
