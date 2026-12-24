@@ -150,9 +150,17 @@ void kaldirim(vec2 uv, out float h, out vec3 a, out float r){
   a = mix(vec3(0.275,0.27,0.272), vec3(0.42,0.40,0.375), s.y); a*=0.82+0.32*face; a = mix(vec3(0.44,0.385,0.305),a,m);
   r = mix(0.95,0.60+0.2*face,m);
 }
+float kubbe(float d, float R){ return sqrt(max(1.0-d*d/(R*R),0.0)); }
 void toprak(vec2 uv, out float h, out vec3 a, out float r){
-  float f=fbm(uv*5.0,5.0,6), g=fbm(uv*60.0,60.0,3); vec3 v=voro(uv*44.0,44.0,1.0); float peb=smoothstep(0.32,0.16,v.x)*step(0.62,v.z);
-  h=0.4+0.4*f+0.12*g+peb*0.3; a=mix(vec3(0.47,0.37,0.265),vec3(0.63,0.52,0.385),f); a*=0.86+0.26*g; a=mix(a,vec3(0.52,0.48,0.43)*(0.7+0.6*v.z),peb*0.8); r=0.97;
+  // toprağa yarı gömülü, her boydan çakıl: bazalt koyusu ve boz kireç; öbek öbek
+  float f=fbm(uv*5.0,5.0,6), g=fbm(uv*60.0,60.0,3), ob=smoothstep(0.38,0.64,fbm(uv*6.0+3.0,6.0,4));
+  vec2 w=uv+(vec2(vn(uv*96.0,96.0),vn(uv*96.0+7.0,96.0))-0.5)*0.0065;
+  vec3 v=voro(w*27.0,27.0,1.0), v2=voro(w*63.0+0.5,63.0,1.0), v3=voro(w*140.0+0.3,140.0,1.0); float i1=fract(v.z*37.0), i2=fract(v2.z*41.0);
+  float p1=kubbe(v.x,mix(0.09,0.21,i1*i1))*step(0.93-0.17*ob,v.z), p2=kubbe(v2.x,mix(0.13,0.33,i2))*step(0.90-0.36*ob,v2.z), p3=kubbe(v3.x,0.34)*step(0.84-0.30*ob,v3.z);
+  h=0.4+0.4*f+0.12*g+max(max(p1*(0.13+0.11*i1),p2*(0.08+0.09*i2)),p3*0.06); a=mix(vec3(0.47,0.37,0.265),vec3(0.63,0.52,0.385),f); a*=0.86+0.26*g;
+  a=mix(a,mix(vec3(0.33,0.30,0.27),vec3(0.62,0.54,0.43),fract(v3.z*29.0)),smoothstep(0.1,0.5,p3)*0.5);
+  a=mix(a,mix(vec3(0.27,0.255,0.25),vec3(0.60,0.53,0.43),smoothstep(0.25,0.75,fract(v2.z*53.0))),smoothstep(0.05,0.45,p2)*0.82);
+  a=mix(a,mix(vec3(0.25,0.24,0.245),vec3(0.58,0.52,0.43),smoothstep(0.35,0.8,fract(v.z*61.0))),smoothstep(0.05,0.45,p1)*0.88); r=0.96;
 }
 void kursun(vec2 uv, out float h, out vec3 a, out float r){
   float p=uv.x*6.0; float e=min(fract(p),1.0-fract(p)); float q=fract(uv.y*3.0+h11(floor(p))*0.5); float seam=max(smoothstep(0.06,0.0,e), smoothstep(0.02,0.0,min(q,1.0-q)));
@@ -193,7 +201,6 @@ void tarla(vec2 uv, out float h, out vec3 a, out float r){
   float f=fbm(uv*8.0,8.0,5), g=fbm(uv*50.0,50.0,3); float row=0.5+0.5*sin((uv.y*12.0+(f-0.5)*0.35)*6.2831853);
   h=row*0.55+0.25*f+0.2*g; a=mix(vec3(0.33,0.225,0.145),vec3(0.53,0.40,0.275),row*0.55+f*0.45); a*=0.82+0.32*g; r=0.98;
 }
-float kubbe(float d, float R){ return sqrt(max(1.0-d*d/(R*R),0.0)); }
 void kum(vec2 uv, out float h, out vec3 a, out float r){
   // ince kum üstünde su dalgacıkları; aralarda her boydan çakıl öbekleri
   float f=fbm(uv*5.0,5.0,5), g=fbm(uv*110.0,110.0,3), cak=smoothstep(0.45,0.63,fbm(uv*4.0+2.0,4.0,5));
