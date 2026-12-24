@@ -4,6 +4,7 @@ import type { Game, System } from '../game/game';
 import { Crowd } from '../people/crowd';
 import { PLACES } from '../world/layout';
 import { Ciftler } from './cift';
+import type { SuruTur } from '../world/kirsal';
 import { Flock, TONE, type Boid } from './flock';
 import { Herds } from './herd';
 import { Ucurtmalar, ucurtmaYerleri } from './ucurtma';
@@ -131,5 +132,22 @@ export class Life implements System {
     H.view.copy(this.crowd.view);
     H.update(dt, t, this.g.cam.position, this.g.rig.cinematic);
     this.kaz(dt);
+    this.govdeler();
   }
+  /** Kuşun yakınındaki insan, hayvan ve kelek bu karede katıdır */
+  private govdeler() {
+    const f = this.g.player.flight.pos;
+    const C = this.g.world.col.canli;
+    C.length = 0;
+    const koy = (x: number, y: number, z: number, r: number, h: number) => {
+      if (Math.hypot(x - f.x, z - f.z) < 6 && Math.abs(y - f.y) < 8) C.push({ t: 1, x, z, r, r1: r * 0.7, y0: y, y1: y + h });
+    };
+    for (const w of this.crowd.walkers) if (!w.in) koy(w.x, w.y, w.z, 0.27 * w.s, 1.74 * w.s);
+    for (const s of this.herds.herds) if (!s.in) for (const a of s.a) koy(a.x, a.y, a.z, GOVDE[s.tur][0] * a.s, GOVDE[s.tur][1] * a.s);
+    for (const h of this.ek) h(koy);
+  }
+  /** Hikâyenin kendi kişileri ve keleği (Stage ekler) */
+  readonly ek: ((koy: (x: number, y: number, z: number, r: number, h: number) => void) => void)[] = [];
 }
+/** Hayvanın yarıçapı ve sırt yüksekliği, bir boy ölçeğinde (m) */
+const GOVDE: Record<SuruTur, [number, number]> = { koyun: [0.4, 0.82], keci: [0.36, 0.85], kopek: [0.34, 0.72], esek: [0.45, 1.15], manda: [0.75, 1.4], okuz: [0.7, 1.4] };

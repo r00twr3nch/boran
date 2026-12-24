@@ -237,6 +237,16 @@ export class CityWalls {
         if (!inPoly(x, z, poly)) return -1e3;
         return (x - a.x) * nx + (z - a.z) * nz > O - 0.8 ? Tm + 0.15 : Tm - 1.25;
       });
+      // ızgara kaba kaldığı için duvarın gövdesi ve korkuluğu bir de kesin kutudur
+      const tm = (t0 + t1) / 2;
+      const l = Math.hypot(hi1[0] - hi[0], hi1[1] - hi[1]);
+      const alt = Math.min(y0, y1, i0, i1);
+      const T_ = Math.min(T(t0), T(t1));
+      const yon = Math.atan2(-dz, dx);
+      const orta = P(tm, 0);
+      const kork = P(tm, O - 0.4);
+      this.col.box(orta[0], alt, orta[1], l, T_ - 1.27 - alt, O * 2, yon);
+      this.col.box(kork[0], T_ - 1.27, kork[1], l, 1.4, 0.8, yon);
     }
     // mazgal dişleri
     const yaw = Math.atan2(-dz, dx);

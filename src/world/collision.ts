@@ -10,8 +10,8 @@ export interface Hit {
 
 /** sirt: mazgal dişi. Kuş ortasına konar; sayı, üstündeki beşik örtünün yüksekliğidir (düzse 0) */
 interface Box { t: 0; x: number; y: number; z: number; hx: number; hy: number; hz: number; c: number; s: number; sirt?: number }
-/** kor: ateş çanağı, üstüne konulmaz */
-interface Cyl { t: 1; x: number; z: number; r: number; y0: number; y1: number; r1: number; kor?: boolean }
+/** kor: ateş çanağı, üstüne konulmaz; dal: ağaç tacının içi, tepesine konulur */
+interface Cyl { t: 1; x: number; z: number; r: number; y0: number; y1: number; r1: number; kor?: boolean; dal?: boolean }
 interface Sph { t: 2; x: number; y: number; z: number; r: number }
 type Prim = Box | Cyl | Sph;
 
@@ -20,6 +20,8 @@ const Z0 = -440;
 const W = 1010;
 const D = 860;
 const CELL = 16;
+/** Ufak eşyanın hücresi: çarşıda, damda yüzlercesi yan yanadır */
+const INCE = 4;
 /** pay değeri: zemin ızgaradan değil, surun kesin kesitinden okunur */
 const KESIN = 255;
 
@@ -34,11 +36,44 @@ export class Collision {
   /** Sur yolunun, korkuluğun ve burç döşemesinin kesin yüksekliği */
   sur: (x: number, z: number) => number = () => -1e3;
   private cells = new Map<number, Prim[]>();
+  private ince = new Map<number, Prim[]>();
+  /** Bu karede kuşun yakınındaki insanlar ve hayvanlar: içlerinden geçilmez, üstlerine konulmaz */
+  canli: Cyl[] = [];
   waterY = -46;
   constructor(private terrain: Terrain) {}
 
   private key(x: number, z: number) {
     return (Math.floor(x / CELL) + 512) * 2048 + Math.floor(z / CELL) + 512;
+  }
+  /** Noktanın hücresindeki şekiller; f true dönerse durur */
+  private yakin(x: number, z: number, f: (p: Prim) => boolean | void): boolean {
+    const a = this.cells.get(this.key(x, z));
+    if (a) for (const p of a) if (f(p)) return true;
+    const b = this.ince.get((Math.floor(x / INCE) + 2048) * 8192 + Math.floor(z / INCE) + 2048);
+    if (b) for (const p of b) if (f(p)) return true;
+    return false;
+  }
+  private ekle(p: Prim, r: number) {
+    for (let i = Math.floor((p.x - r) / INCE); i <= Math.floor((p.x + r) / INCE); i++)
+      for (let j = Math.floor((p.z - r) / INCE); j <= Math.floor((p.z + r) / INCE); j++) {
+        const k = (i + 2048) * 8192 + j + 2048;
+        const a = this.ince.get(k);
+        if (a) a.push(p);
+        else this.ince.set(k, [p]);
+      }
+  }
+  /** Ufak eşya kutusu: x, y, z ortası; hx, hy, hz yarı boyları */
+  kutu(x: number, y: number, z: number, hx: number, hy: number, hz: number, yaw: number) {
+    this.ekle({ t: 0, x, y, z, hx, hy, hz, c: Math.cos(yaw), s: Math.sin(yaw) }, Math.hypot(hx, hz) + 0.75);
+  }
+  /** Ufak eşya silindiri */
+  tuval(x: number, z: number, r: number, y0: number, y1: number, r1 = r) {
+    this.ekle({ t: 1, x, z, r, y0, y1, r1 }, Math.max(r, r1) + 0.75);
+  }
+  /** Ağaç: gövde ve tacın yoğun içi. Kuş dış yapraklara sürtünür, içinden geçemez, tepesine konar. */
+  agac(x: number, y: number, z: number, govde: number, tac: [r: number, y0: number, y1: number][]) {
+    this.tuval(x, z, govde, y - 0.3, tac[0][1] + 0.3);
+    for (const [r, y0, y1] of tac) this.ekle({ t: 1, x, z, r, y0, y1, r1: r, dal: true }, r + 0.75);
   }
   private insert(p: Prim, x0: number, z0: number, x1: number, z1: number) {
     for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++)
@@ -108,9 +143,7 @@ export class Collision {
       const pay = this.pay[Math.floor(z - Z0) * W + Math.floor(x - X0)];
       h = Math.max(h, pay === KESIN ? this.sur(x, z) : r - pay * 0.01);
     }
-    const c = this.cells.get(this.key(x, z));
-    if (c)
-      for (const p of c) {
+    this.yakin(x, z, (p) => {
         let top = -1e3;
         if (p.t === 0) {
           const dx = x - p.x;
@@ -124,7 +157,7 @@ export class Collision {
           if (d > 0) top = p.y + Math.sqrt(d);
         }
         if (top > h && top <= y + 0.6) h = top;
-      }
+      });
     return h;
   }
   /**
@@ -156,13 +189,26 @@ export class Collision {
     }
     return out;
   }
+  /** Nokta bir ağaç tacının tepesinde mi */
+  dalda(p: THREE.Vector3) {
+    return this.yakin(p.x, p.z, (q) => q.t === 1 && !!q.dal && Math.abs(q.y1 - p.y) < 0.05 && Math.hypot(p.x - q.x, p.z - q.z) <= q.r);
+  }
+  /**
+   * Yürüyen kuşun önü kapalı mı. ust: o noktada göğün altındaki yüzey. Ev ızgarası bir metre kaba olduğundan
+   * komşu hücrelere de bakılır, ama yalnız tepede gerçekten bir şey çiziliyorsa duvar sayılır.
+   */
+  yolKapali(x: number, y: number, z: number, ust: number | null) {
+    const g = y + 0.22;
+    if (this.canli.some((q) => this.primDist(q, x, g, z, null) < 0.1)) return true;
+    if (ust !== null && ust < y + 0.3) return false;
+    for (const [a, b] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (this.roofAt(x + a, z + b) > y + 0.45) return true;
+    return this.yakin(x, z, (q) => this.primDist(q, x, g, z, null) < 0.06);
+  }
   /** Katı mı? (kamera ve sürü kaçınması için ucuz test) */
   solid(x: number, y: number, z: number, pad = 0) {
     if (y < this.terrain.floor(x, z) + pad) return true;
     if (y < this.roofAt(x, z) + pad) return true;
-    const c = this.cells.get(this.key(x, z));
-    if (c) for (const p of c) if (this.primDist(p, x, y, z, null) < pad) return true;
-    return false;
+    return this.yakin(x, z, (p) => this.primDist(p, x, y, z, null) < pad);
   }
 
   private primDist(p: Prim, x: number, y: number, z: number, n: THREE.Vector3 | null): number {
@@ -289,16 +335,16 @@ export class Collision {
         }
       }
     }
-    const c = this.cells.get(this.key(p.x, p.z));
-    if (c)
-      for (const q of c) {
-        const d = r - this.primDist(q, p.x, p.y, p.z, this.tmp);
-        if (d > best) {
-          best = d;
-          out.kind = 'solid';
-          out.n.copy(this.tmp);
-        }
+    const dene = (q: Prim) => {
+      const d = r - this.primDist(q, p.x, p.y, p.z, this.tmp);
+      if (d > best) {
+        best = d;
+        out.kind = 'solid';
+        out.n.copy(this.tmp);
       }
+    };
+    this.yakin(p.x, p.z, dene);
+    this.canli.forEach(dene);
     if (best <= 0) return null;
     out.depth = best;
     return out;

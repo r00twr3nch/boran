@@ -226,6 +226,14 @@ export class City {
       hi.wall(a2, b2, y, y + h, wallTex, { tint: wt }, y, 0.62);
     };
 
+    // yükseklik ızgarası bir metre kabadır: duvarın kendisi ve korkuluğunun üstü kesin ölçüyle katıdır
+    const duvar = (a: P2, b: P2, y1: number) => {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l < 0.3) return;
+      const [ux, uz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      this.col.box((a[0] + b[0]) / 2 - uz * 0.16, base, (a[1] + b[1]) / 2 + ux * 0.16, l, y1 - base, 0.32, Math.atan2(-uz, ux));
+    };
+
     if (!court) {
       const y = hs[main];
       const ph = 0.75;
@@ -235,14 +243,17 @@ export class City {
         hi.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, street[i] ? 0.55 : 0.8);
         lo.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, 0.6);
         par(a, b, y, ph);
+        duvar(a, b, y + ph);
         if (street[i]) hi.detail(() => this.facade(hi, a, b, base, y, i === main));
       }
       hi.poly(P, y, TEX.DAM, { tint: roofT, ao: 0.95 });
       lo.poly(P, y + 0.4, TEX.DAM, { tint: roofT, ao: 0.95 });
       this.col.raster(P, y + 0.25, 0.25);
       if (!fixed?.plain) {
-        this.roofLife(hi, P, y, 1);
-        this.roofEdge(hi, P, y);
+        hi.katila(this.col, () => {
+          this.roofLife(hi, P, y, 1);
+          this.roofEdge(hi, P, y);
+        });
       }
       return { base, y };
     }
@@ -262,6 +273,7 @@ export class City {
       hi.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, street[i] ? 0.55 : 0.8);
       lo.wall(b, a, base, y + ph, wallTex, { tint: wt, uv: [0, base] }, base, 0.6);
       par(a, b, y, ph);
+      duvar(a, b, y + ph);
       if (street[i]) hi.detail(() => this.facade(hi, a, b, base, y, i === main));
       for (let k = 0; k < W.length; k++) {
         const p = W[k];
@@ -274,6 +286,7 @@ export class City {
           hi.wall(q, p, base, y + 0.35, wallTex, { tint: [wt[0] * 1.05, wt[1] * 1.04, wt[2] * 1.02], uv: [0, base] }, base, 0.42);
           lo.wall(q, p, base, y + 0.35, wallTex, { tint: wt, uv: [0, base] }, base, 0.45);
           par(p, q, y, 0.35);
+          duvar(p, q, y + 0.35);
           hi.detail(() => this.courtFacade(hi, p, q, base, y, i === main, this.gorunen(P, i, depth, p, q)));
         } else {
           // yan kenar: komşu kanattan yüksekse görünen kısım
@@ -289,9 +302,9 @@ export class City {
       this.col.raster(W, y + 0.25, 0.25);
       if (l > 7 && rng.chance(0.62)) {
         const sh = insetPoly(W, 0.7);
-        if (sh) this.roofLife(hi, sh, y, 0.6);
+        if (sh) hi.katila(this.col, () => this.roofLife(hi, sh, y, 0.6));
       }
-      if (l > 4.5) this.roofEdge(hi, W, y);
+      if (l > 4.5) hi.katila(this.col, () => this.roofEdge(hi, W, y));
     }
     // Avlu
     const cy = base + 0.42;
@@ -305,15 +318,17 @@ export class City {
     if (rng.chance(0.6)) {
       const s = Math.min(1.1, cr / 4.4) * rng.range(0.75, 1.1);
       this.trees.push({ x: cc[0] + rng.gauss() * 0.6, y: cy, z: cc[1] + rng.gauss() * 0.6, s: s * 0.82, kind: 'dut' });
-      hi.lathe(cc[0], cc[1], [[1, cy], [1, cy + 0.3], [0.8, cy + 0.3]], 8, TEX.KALKER, { flat: true, ao: 0.8 });
+      hi.katila(this.col, () => hi.lathe(cc[0], cc[1], [[1, cy], [1, cy + 0.3], [0.8, cy + 0.3]], 8, TEX.KALKER, { flat: true, ao: 0.8 }));
     } else if (cr > 3) {
       // havuz
       hi.lathe(cc[0], cc[1], [[1.7, cy], [1.7, cy + 0.42], [1.4, cy + 0.42], [1.4, cy + 0.2]], 8, TEX.KALKER, { flat: true });
       hi.disc(cc[0], cy + 0.3, cc[1], 1.5, 8, SU, { glow: 0.3 });
     }
     if (rng.chance(0.35)) this.lamps.push({ x: cc[0] + 1, y: cy + 2.4, z: cc[1] + 1 });
-    if (rng.chance(0.22) && cr > 2.6) laundry(hi, rng, this.deco, [cc[0] - cr * 0.8, cy, cc[1] - cr * 0.5], [cc[0] + cr * 0.8, cy, cc[1] - cr * 0.4], 3.2);
-    this.garden(hi, court, cc, cr, cy);
+    hi.katila(this.col, () => {
+      if (rng.chance(0.22) && cr > 2.6) laundry(hi, rng, this.deco, [cc[0] - cr * 0.8, cy, cc[1] - cr * 0.5], [cc[0] + cr * 0.8, cy, cc[1] - cr * 0.4], 3.2);
+      this.garden(hi, court, cc, cr, cy);
+    });
     return { base, y: hs[main] };
   }
 
@@ -406,7 +421,6 @@ export class City {
         for (const s of [-1, 1]) mb.box(s * 0.28, h, 0, 0.12, 0.26, 0.5, TEX.KALKER);
         mb.box(0, h + 0.26, 0, 0.9, 0.1, 0.76, TEX.KALKER);
         mb.detail(() => mb.box(0, h, 0, 0.42, 0.24, 0.44, DUZ, { tint: [0.1, 0.09, 0.08] }, 'ns'));
-        this.esya(mb, 0, 0, 0.9, h + 0.36, 0.76);
         mb.pop();
         if (r.chance(0.42)) this.smokes.push({ x: p[0], y: y + h + 0.3, z: p[1], s: r.range(0.7, 1.25) });
       }
@@ -463,7 +477,7 @@ export class City {
       if (rng.chance(0.4)) {
         const p = mb.world(x + 1.5, 3.1, 0.5);
         this.lamps.push({ x: p.x, y: p.y, z: p.z });
-        fener(mb, x + 1.5, 2.98, 0.5, 1.25);
+        mb.katila(this.col, () => fener(mb, x + 1.5, 2.98, 0.5, 1.25));
         mb.box(x + 1.5, 3.29, 0.3, 0.08, 0.08, 0.5, DUZ, { tint: [0.2, 0.2, 0.2] });
       }
     }
@@ -509,9 +523,11 @@ export class City {
   private cumba(mb: MeshBuilder, x: number, y: number, w: number, h: number, sh: RGB) {
     const d = 1.05;
     mb.push(x, y, d / 2);
-    mb.box(0, 0, 0, w, h, d, TEX.SIVA, { tint: [1.05, 0.99, 0.9] }, 'tbsew');
-    mb.box(0, -0.14, 0.03, w + 0.16, 0.16, d + 0.12, TEX.AHSAP, {}, 'tbsew');
-    mb.box(0, h, 0.03, w + 0.24, 0.14, d + 0.2, TEX.AHSAP, {}, 'tbsew');
+    mb.katila(this.col, () => {
+      mb.box(0, 0, 0, w, h, d, TEX.SIVA, { tint: [1.05, 0.99, 0.9] }, 'tbsew');
+      mb.box(0, -0.14, 0.03, w + 0.16, 0.16, d + 0.12, TEX.AHSAP, {}, 'tbsew');
+      mb.box(0, h, 0.03, w + 0.24, 0.14, d + 0.2, TEX.AHSAP, {}, 'tbsew');
+    });
     for (let k = -1; k <= 1; k++) mb.box(k * w * 0.38, -0.75, -0.18, 0.16, 0.65, 0.5, TEX.AHSAP, {}, 'nsewb');
     const n = Math.max(2, Math.round(w / 1.2));
     for (let i = 0; i < n; i++) this.window(mb, -w / 2 + ((i + 0.5) * w) / n, 0.75, 0.68, 1.35, d / 2, sh, false);
@@ -587,12 +603,6 @@ export class City {
     if (this.bos.count) this.bos = new MeshBuilder();
   }
 
-  /** Damdaki iri eşya katıdır: içinden uçulmaz, üstüne konulur */
-  private esya(mb: MeshBuilder, x: number, z: number, sx: number, sy: number, sz: number, y = 0) {
-    const p = mb.world(x, y, z);
-    this.col.box(p.x, p.y, p.z, sx, sy, sz, mb.yaw);
-  }
-
   /** Damda hayat: taht, kilim, çamaşır, biber, loğ taşı, küp, güvercinlik. */
   private roofLife(mb: MeshBuilder, P: P2[], y: number, amt: number) {
     const rng = this.rng;
@@ -621,9 +631,7 @@ export class City {
       mb.push(px, y, pz, ang + (rng.chance(0.3) ? Math.PI / 2 : 0) + rng.gauss() * 0.12);
       const r = rng.next();
       if (r < 0.2) {
-        const tul = taht(mb, rng, this.deco);
-        this.esya(mb, 0, 0, 2.16, 0.7, 1.64);
-        if (tul) this.esya(mb, 0, 0, 2.04, 0.1, 1.54, tul - 0.12);
+        taht(mb, rng, this.deco);
       }
       else if (r < 0.34) mb.detail(() => mb.quad([-1.1, 0.03, 0.75], [1.1, 0.03, 0.75], [1.1, 0.03, -0.75], [-1.1, 0.03, -0.75], TEX.KILIM, { tint: rng.pick([[1, 1, 1], [1.2, 0.9, 0.8], [0.8, 0.9, 1.2]] as RGB[]) }));
       else if (r < 0.46) {
@@ -646,12 +654,10 @@ export class City {
         for (let k = 0; k < 3; k++) {
           const s2 = rng.range(0.7, 1.15);
           const kz = rng.gauss() * 0.2;
-          this.esya(mb, k * 0.75 - 0.7, kz, 0.56 * s2, 0.9 * s2, 0.56 * s2);
           mb.detail(() => mb.lathe(k * 0.75 - 0.7, kz, [[0.16 * s2, 0], [0.36 * s2, 0.32 * s2], [0.33 * s2, 0.62 * s2], [0.16 * s2, 0.8 * s2], [0.2 * s2, 0.9 * s2]], 9, TEX.KUM, { tint: [1.02 + k * 0.05, 0.62 + k * 0.02, 0.44], scale: 0.4 }));
         }
       } else if (r < 0.8) {
         loft(mb);
-        this.esya(mb, 0, 0.05, 1.8, 2, 1.1);
       }
       mb.pop();
     }
@@ -680,6 +686,7 @@ export class City {
       const y = this.t.height(x, z);
       const yaw = Math.abs(s) === 1 ? (s > 0 ? -Math.PI / 2 : Math.PI / 2) : s > 0 ? Math.PI : 0;
       this.stalls.push({ x, z, yaw });
+      hi.katila(this.col);
       hi.push(x, y, z, yaw);
       const c = c2(soluk(rng.pick(KUMAS)));
       const e = c2(KUMAS[3]);
@@ -703,6 +710,7 @@ export class City {
         this.lamps.push({ x, y: y + 2.4, z });
         fener(hi, x, y + 2.12, z, 1.2);
       }
+      hi.katila(null);
     }
   }
 }

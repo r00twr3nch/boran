@@ -30,6 +30,12 @@ export interface FaceOpt {
 const WHITE: RGB = [1, 1, 1];
 
 export type V3 = [number, number, number];
+/** Çizilen parçaların katılığını tutan (çarpışma dünyası) */
+export interface Kati {
+  kutu(x: number, y: number, z: number, hx: number, hy: number, hz: number, yaw: number): void;
+  tuval(x: number, z: number, r: number, y0: number, y1: number, r1?: number): void;
+}
+const clampInt = (v: number, a: number, b: number) => Math.max(a, Math.min(b, Math.ceil(v)));
 
 /** Dünyanın bütün katı geometrisi bu toplayıcıdan geçer; malzeme tek, doku dizisi ortak. */
 export class MeshBuilder {
@@ -82,6 +88,80 @@ export class MeshBuilder {
     this.F.set(this.I.subarray(s, this.ni), this.nf);
     this.nf += n;
     this.ni = s;
+  }
+
+  private kati: Kati | null = null;
+  /**
+   * f içinde çizilen her parça çarpışma dünyasına da girer: göz ne görüyorsa kuş ona çarpar, üstüne konar.
+   * f verilmezse kurucu bundan sonra hep böyle çalışır.
+   */
+  katila(col: Kati | null, f?: () => void) {
+    const eski = this.kati;
+    this.kati = col;
+    f?.();
+    if (f) this.kati = eski;
+  }
+  /** f'nin çizdiklerinin hepsi birden tek kutu kadar katıdır (ince lif, ufak dilim) */
+  tekKutu(f: () => void) {
+    const [k, s] = [this.kati, this.count];
+    this.kati = null;
+    f();
+    if ((this.kati = k) && this.count > s) this.sar(s);
+  }
+  /** s'den bu yana eklenen köşeleri saran, kurucunun yönünde duran kutu */
+  private sar(s: number, yaw = this.yaw, enAz = 0.12) {
+    const c = Math.cos(yaw);
+    const q = Math.sin(yaw);
+    const m = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+    for (let i = s; i < this.count; i++) {
+      const x = this.P[i * 3];
+      const z = this.P[i * 3 + 2];
+      const v = [x * c - z * q, this.P[i * 3 + 1], x * q + z * c];
+      for (let k = 0; k < 3; k++) {
+        m[k] = Math.min(m[k], v[k]);
+        m[k + 3] = Math.max(m[k + 3], v[k]);
+      }
+    }
+    const [hx, hy, hz] = [(m[3] - m[0]) / 2, (m[4] - m[1]) / 2, (m[5] - m[2]) / 2];
+    if (Math.max(hx, hy, hz) < enAz) return;
+    const [u, w] = [(m[0] + m[3]) / 2, (m[2] + m[5]) / 2];
+    this.kati!.kutu(u * c + w * q, (m[1] + m[4]) / 2, -u * q + w * c, Math.max(hx, 0.02), Math.max(hy, 0.02), Math.max(hz, 0.02), yaw);
+  }
+  /** Dört köşeli yüz: eğikse basamak basamak ince kutulara bölünür */
+  private yuz(a: V3, b: V3, c: V3, d: V3) {
+    const p = [a, b, c, d].map((v) => this.world(v[0], v[1], v[2]));
+    const e = p[1].distanceToSquared(p[0]) > p[3].distanceToSquared(p[0]) ? [p[0], p[1]] : [p[0], p[3]];
+    let ex = e[1].x - e[0].x;
+    let ez = e[1].z - e[0].z;
+    if (Math.hypot(ex, ez) < 0.02) (ex = p[2].x - p[0].x), (ez = p[2].z - p[0].z);
+    const yaw = Math.atan2(-ez, ex);
+    const en = Math.max(p[0].distanceTo(p[1]), p[3].distanceTo(p[2]));
+    const boy = Math.max(p[0].distanceTo(p[3]), p[1].distanceTo(p[2]));
+    if (Math.max(en, boy) < 0.25) return;
+    const ys = p.map((v) => v.y);
+    const yuk = Math.max(...ys) - Math.min(...ys);
+    const n = p[1].clone().sub(p[0]).cross(p[3].clone().sub(p[0]));
+    const egik = Math.abs(n.y) / (n.length() || 1);
+    // dik ya da düz yüz tek kutudur
+    const nu = egik < 0.12 || yuk < 0.12 ? 1 : Math.min(8, Math.ceil(en / 0.45));
+    const nv = egik < 0.12 || yuk < 0.12 ? 1 : Math.min(8, Math.ceil(boy / 0.45));
+    const at = (u: number, v: number) => p[0].clone().lerp(p[1], u).lerp(p[3].clone().lerp(p[2], u), v);
+    const c1 = Math.cos(yaw);
+    const s1 = Math.sin(yaw);
+    for (let i = 0; i < nu; i++)
+      for (let j = 0; j < nv; j++) {
+        const m = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+        for (const [u, v] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) {
+          const q = at(u / nu, v / nv);
+          const l = [q.x * c1 - q.z * s1, q.y, q.x * s1 + q.z * c1];
+          for (let k = 0; k < 3; k++) {
+            m[k] = Math.min(m[k], l[k]);
+            m[k + 3] = Math.max(m[k + 3], l[k]);
+          }
+        }
+        const [u, w] = [(m[0] + m[3]) / 2, (m[2] + m[5]) / 2];
+        this.kati!.kutu(u * c1 + w * s1, (m[1] + m[4]) / 2, -u * s1 + w * c1, Math.max((m[3] - m[0]) / 2, 0.02), Math.max((m[4] - m[1]) / 2, 0.02), Math.max((m[5] - m[2]) / 2, 0.02), yaw);
+      }
   }
 
   /** Yerel → dünya */
@@ -139,6 +219,7 @@ export class MeshBuilder {
   }
   /** a,b,c,d saat yönünün tersine (dışarıdan bakınca): sol-alt, sağ-alt, sağ-üst, sol-üst */
   quad(a: V3, b: V3, c: V3, d: V3, layer: number, o: FaceOpt = {}) {
+    if (this.kati) this.yuz(a, b, c, d);
     const ux = b[0] - a[0];
     const uy = b[1] - a[1];
     const uz = b[2] - a[2];
@@ -192,6 +273,8 @@ export class MeshBuilder {
     const z1 = z + sz / 2;
     const ao: [number, number, number, number] = [aoBase, aoBase, 1, 1];
     const s = { ...o, ao: o.ao ?? ao };
+    const [kati, bas] = [this.kati, this.count];
+    this.kati = null;
     // yazı yalnız geniş yüzlere işlenir
     const yan = (en: number) => (layer === KITABE && en < sy * 1.4 ? TEX.KALKER : layer);
     const ust = layer === KITABE ? TEX.KALKER : layer;
@@ -201,11 +284,13 @@ export class MeshBuilder {
     if (faces.includes('w')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], yan(sz), s);
     if (faces.includes('t')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], ust, o);
     if (faces.includes('b')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], ust, o);
+    if ((this.kati = kati)) this.sar(bas);
   }
   /** Döner yüzey. profil: [yarıçap, y][] aşağıdan yukarı */
   lathe(cx: number, cz: number, prof: [number, number][], n: number, layer: number | ((i: number) => number), o: FaceOpt & { a0?: number; a1?: number; flat?: boolean; inside?: boolean; /** desenin yatay ölçüsü: verilirse dilimler arasında kaymaz */ ur?: number } = {}) {
     const a0 = o.a0 ?? 0;
     const a1 = o.a1 ?? Math.PI * 2;
+    if (this.kati) this.doner(cx, cz, prof, a0, a1, !!o.inside);
     let vAcc = 0;
     // yazı kuşağı: desen boyu profilin boyuna, bölmeler çevreye oturur
     const yazi = layer === KITABE;
@@ -283,6 +368,42 @@ export class MeshBuilder {
       vAcc += dl;
     }
   }
+  /** Döner yüzeyin katılığı: tam turda üst üste silindirler, yarım turda ya da içi oyuksa duvar parçaları */
+  private doner(cx: number, cz: number, prof: [number, number][], a0: number, a1: number, ic: boolean) {
+    const dik = this.m.elements[5] > 0.98 * Math.hypot(this.m.elements[4], this.m.elements[5], this.m.elements[6]);
+    const R = Math.max(...prof.map((p) => p[0]));
+    const y0 = Math.min(...prof.map((p) => p[1]));
+    const y1 = Math.max(...prof.map((p) => p[1]));
+    if (Math.max(R, (y1 - y0) / 2) < 0.12) return;
+    if (dik && !ic && a1 - a0 > 6.2) {
+      const k = Math.hypot(this.m.elements[0], this.m.elements[2]);
+      const n = clampInt((y1 - y0) / 0.4, 1, 6);
+      for (let i = 0; i < n; i++) {
+        const [b, t] = [y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n];
+        const en = (y: number) => {
+          let r = 0;
+          for (let j = 0; j < prof.length - 1; j++) {
+            const [p, q] = prof[j][1] < prof[j + 1][1] ? [prof[j], prof[j + 1]] : [prof[j + 1], prof[j]];
+            if (y >= p[1] - 1e-6 && y <= q[1] + 1e-6) r = Math.max(r, q[1] - p[1] < 1e-6 ? Math.max(p[0], q[0]) : p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]));
+          }
+          return r;
+        };
+        const c = this.world(cx, b, cz);
+        const u = this.world(cx, t, cz);
+        // çok dar tepe konulmaz; taban ile tepe arası doğrusal incelir
+        this.kati!.tuval(c.x, c.z, Math.max(0.02, en((b + t) / 2)) * k, c.y, u.y);
+      }
+      return;
+    }
+    // eğik eksen ya da oyuk: yüz yüz
+    const n = clampInt((R * (a1 - a0)) / 0.5, 4, 16);
+    for (let i = 0; i < prof.length - 1; i++)
+      for (let j = 0; j < n; j++) {
+        const [p, q] = [prof[i], prof[i + 1]];
+        const [t, u] = [a0 + ((a1 - a0) * j) / n, a0 + ((a1 - a0) * (j + 1)) / n];
+        this.yuz([cx + Math.cos(t) * p[0], p[1], cz + Math.sin(t) * p[0]], [cx + Math.cos(u) * p[0], p[1], cz + Math.sin(u) * p[0]], [cx + Math.cos(u) * q[0], q[1], cz + Math.sin(u) * q[0]], [cx + Math.cos(t) * q[0], q[1], cz + Math.sin(t) * q[0]]);
+      }
+  }
   cyl(cx: number, cz: number, r: number, y0: number, y1: number, n: number, layer: number, o: FaceOpt & { cap?: number; flat?: boolean } = {}) {
     this.lathe(cx, cz, [[r, y0], [r, y1]], n, layer, o);
     if (o.cap !== undefined) this.disc(cx, y1, cz, r, n, o.cap, o);
@@ -329,6 +450,11 @@ export class MeshBuilder {
    */
   cloth(f: (u: number, v: number) => V3, nu: number, nv: number, w: number, h: number, o: FaceOpt, sway: (u: number, v: number) => number, thick = 0.006) {
     const E = 0.02;
+    if (this.kati) {
+      const a = Math.min(nu, clampInt(w / 0.6, 1, 8));
+      const b = Math.min(nv, clampInt(h / 0.6, 1, 6));
+      for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) this.yuz(f(i / a, j / b), f((i + 1) / a, j / b), f((i + 1) / a, (j + 1) / b), f(i / a, (j + 1) / b));
+    }
     for (const sd of [1, -1]) {
       const b = this.count;
       for (let j = 0; j <= nv; j++)
@@ -369,6 +495,7 @@ export class MeshBuilder {
       const pin = sert < 6 ? 0.09 : 0.02;
       return [x + a * sx * 0.5 * (1 - pin * (1 - b * b)), y + sy * (up > 0 ? 0.42 + 0.58 * k : 0.42 - 0.42 * k), z + b * sz * 0.5 * (1 - pin * (1 - a * a))];
     };
+    const bas = this.count;
     // köşelere doğru sıklaşan ızgara
     const g = (i: number) => {
       const t = (i / n) * 2 - 1;
@@ -404,6 +531,7 @@ export class MeshBuilder {
           }
         }
     }
+    if (this.kati) this.sar(bas);
   }
   /** Yatay çokgen (dışbükey), yukarı bakar. */
   poly(p: P2[], y: number, layer: number, o: FaceOpt = {}) {

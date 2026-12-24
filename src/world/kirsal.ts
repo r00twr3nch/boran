@@ -228,6 +228,7 @@ export class Kirsal {
     let b = this.map.get(k);
     if (!b) {
       this.map.set(k, (b = new MeshBuilder()));
+      b.katila(this.col);
       this.cells.push({ b, x: (i + 0.5) * CELL, z: (j + 0.5) * CELL });
     }
     return b;
@@ -273,6 +274,8 @@ export class Kirsal {
       const tint: RGB = [r.range(1.02, 1.3), r.range(1, 1.24), r.range(0.96, 1.16)];
       const o = { scale: 0.3, tint, uv: [i * 2.3, i * 0.7] as [number, number] };
       const P = (k: Kesit, sd: number, top: boolean): V3 => [k.x + k.n[0] * k.w * sd * (top ? 0.78 : 1.3), k.y + (top ? k.h : -0.5), k.z + k.n[1] * k.w * sd * (top ? 0.78 : 1.3)];
+      // duvarın gövdesi aşağıda tek kutudur; taşları ayrı ayrı sayılmaz
+      mb.katila(null);
       if (a) {
         mb.quad(P(a, 1, false), P(c, 1, false), P(c, 1, true), P(a, 1, true), TEX.KAYA, { ...o, ao: [0.55, 0.55, 1, 1] });
         mb.quad(P(c, -1, false), P(a, -1, false), P(a, -1, true), P(c, -1, true), TEX.KAYA, { ...o, ao: [0.55, 0.55, 1, 1] });
@@ -291,6 +294,7 @@ export class Kirsal {
           mb.pop();
         }
       });
+      mb.katila(this.col);
       if (!run.length) ry = c.y;
       run.push([x, z]);
       if (run.length > 4) {

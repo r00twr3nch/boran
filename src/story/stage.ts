@@ -267,6 +267,17 @@ export class Stage {
     this.magpie = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.saksagan, scale: 1.75, hidden: true });
     this.hawk = F.add(V(0, -300, 0), { mode: 'solo', tone: TONE.sahin, scale: 2.7, hidden: true });
 
+    const bas = V();
+    const ayak = V();
+    g.life.ek.push((koy) => {
+      for (const p of Object.values(cast)) {
+        if (!p.root.visible || (p.id === 'haydar' && !this.raft.root.visible)) continue;
+        p.root.getWorldPosition(ayak);
+        if (ayak.distanceToSquared(g.player.pos) < 100) koy(ayak.x, ayak.y, ayak.z, 0.27, p.headPos(bas).y + 0.12 - ayak.y);
+      }
+      const q = this.raft.root;
+      if (q.visible) koy(q.position.x, q.position.y - 0.4, q.position.z, 1.5, 0.4 + GUVERTE);
+    });
     this.home();
     for (const p of Object.values(cast)) p.root.updateMatrixWorld(true);
   }

@@ -60,6 +60,7 @@ export class Landmarks {
 
   mb(x: number, z: number, yaw = 0, y?: number) {
     const b = new MeshBuilder();
+    b.katila(this.col);
     this.builders.push(b);
     const g = y ?? this.t.height(x, z);
     b.push(x, g, z, yaw);
@@ -564,6 +565,7 @@ export class Landmarks {
   private bridge() {
     const c = PLACES.kopru;
     const b = new MeshBuilder();
+    b.katila(this.col);
     this.builders.push(b);
     const yaw = -0.488; // yerel +x: batı → doğu, akışa dik
     const Y = WATER_Y;

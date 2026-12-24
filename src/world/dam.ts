@@ -28,11 +28,16 @@ export function rope(mb: MeshBuilder, a: V3, b: V3, sag: number, r = 0.012, n = 
   const Y = new THREE.Vector3().crossVectors(S, d);
   const ring = [[0, r], [-0.87 * r, -0.5 * r], [0.87 * r, -0.5 * r]];
   const off = (p: V3, c: number[]): V3 => [p[0] + S.x * c[0] + Y.x * c[1], p[1] + S.y * c[0] + Y.y * c[1], p[2] + S.z * c[0] + Y.z * c[1]];
-  for (let i = 0; i < n; i++) {
-    const p = at(i / n);
-    const q = at((i + 1) / n);
-    for (let k = 0; k < 3; k++) mb.quad(off(p, ring[k]), off(q, ring[k]), off(q, ring[(k + 1) % 3]), off(p, ring[(k + 1) % 3]), layer, { tint });
-  }
+  // katılığı kalın adımlarla: her lif ayrı sayılmaz
+  const m = Math.max(1, Math.round(n / Math.max(2, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 1.2)));
+  for (let j = 0; j < n; j += m)
+    mb.tekKutu(() => {
+      for (let i = j; i < Math.min(n, j + m); i++) {
+        const p = at(i / n);
+        const q = at((i + 1) / n);
+        for (let k = 0; k < 3; k++) mb.quad(off(p, ring[k]), off(q, ring[k]), off(q, ring[(k + 1) % 3]), off(p, ring[(k + 1) % 3]), layer, { tint });
+      }
+    });
 }
 
 /** İpte bir parça: çarşaf, peştamal, gömlek ya da şalvar. yy(x): ipin o noktadaki yüksekliği; g: örgü sıklığı (yakın plan 2). */
@@ -40,14 +45,14 @@ function hang(mb: MeshBuilder, deco: Rng, x: number, w: number, d: number, tint:
   const ph = deco.range(0, 6.28);
   const sheet = (x0: number, w0: number, d0: number, desen: number, z: number, nu: number, nv: number) => {
     const pins = Math.max(1, Math.round(w0 / 0.42));
-    mb.cloth(
+    mb.tekKutu(() => mb.cloth(
       (u, v) => {
         const q = 1 - v;
         const X = x0 + u * w0;
         return [X, yy(X) - 0.004 - 0.03 * Math.abs(Math.sin(u * Math.PI * pins)) * (1 - q * 0.4) - q * d0, z + Math.sin(u * Math.PI * 2 * pins + ph) * 0.028 * (0.35 + q) + s * q];
       },
       nu, nv, w0, d0, { tint, desen }, (_u, v) => Math.min(1, (1 - v) * d0 * 0.8),
-    );
+    ));
   };
   const r = deco.next();
   if (w > 0.82 || r < 0.16) {
@@ -153,6 +158,7 @@ export function taht(mb: MeshBuilder, rng: Rng, deco: Rng, yakin = false) {
     for (const x of [-1, 1]) mb.box(x, H - 0.05, 0, 0.045, 0.045, 1.5, W, {}, 'tbew');
     mb.cloth((u, v) => [-1.02 + 2.04 * u, H + 0.004 - 0.13 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v), 0.77 - 1.54 * v], 2 * g, 2 * g, 2, 1.5, t, () => 0);
     // köşelerde bağlanmış perdeler
+    mb.katila(null, () => {
     for (const x of [-1, 1])
       for (const z of [-1, 1])
         mb.cloth(
@@ -166,6 +172,7 @@ export function taht(mb: MeshBuilder, rng: Rng, deco: Rng, yakin = false) {
     // saçak
     for (const z of [-1, 1]) mb.cloth((u, v) => [-1.02 + 2.04 * u, H - 0.01 - (1 - v) * (0.2 + 0.05 * Math.abs(Math.sin(u * Math.PI * 5))), z * 0.775], 5 * g, 1, 2, 0.25, t, (_u, v) => (1 - v) * 0.3);
     for (const x of [-1, 1]) mb.cloth((u, v) => [x * 1.025, H - 0.01 - (1 - v) * (0.2 + 0.05 * Math.abs(Math.sin(u * Math.PI * 4))), 0.77 - 1.54 * u], 4 * g, 1, 1.5, 0.25, t, (_u, v) => (1 - v) * 0.3);
+    });
   });
   return net ? H : 0;
 }
@@ -204,7 +211,7 @@ export function loft(mb: MeshBuilder) {
     for (let i = 0; i < 3; i++)
       for (let j = 0; j < 2; j++) {
         mb.box(-0.52 + i * 0.52, 0.55 + j * 0.62, 0.48, 0.3, 0.36, 0.02, DUZ, { tint: [0.12, 0.1, 0.09] }, 's');
-        for (const k of [-1, 1]) mb.box(-0.52 + i * 0.52 + k * 0.165, 0.53 + j * 0.62, 0.49, 0.03, 0.4, 0.03, TEX.AHSAP, {}, 'sew');
+        for (const k of [-1, 1]) mb.katila(null, () => mb.box(-0.52 + i * 0.52 + k * 0.165, 0.53 + j * 0.62, 0.49, 0.03, 0.4, 0.03, TEX.AHSAP, {}, 'sew'));
       }
     mb.box(0, 1.1, 0.6, 1.7, 0.035, 0.26, TEX.AHSAP, {}, 'tbsew');
   });

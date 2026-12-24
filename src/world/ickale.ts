@@ -65,6 +65,7 @@ export class Ickale {
   /** Sarayın yerel eksenlerinde yeni bir parça; y = 0 avlu döşemesi */
   private parca(half = 0) {
     const b = new MeshBuilder();
+    b.katila(this.L.col);
     this.L.cells.push({ b, x: HOYUK.x, z: HOYUK.z, half });
     b.push(HOYUK.x, this.F, HOYUK.z, HOYUK.yaw);
     return b;

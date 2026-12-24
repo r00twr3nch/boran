@@ -3,7 +3,7 @@ import type { Quality } from '../core/quality';
 import { LAYER } from '../render/shared';
 import type { SurfaceTextures } from '../render/textures';
 import { MeshBuilder, coreOf, stoneDepth, stoneMaterial } from './builder';
-import { City } from './city';
+import { City, type TreeSpot } from './city';
 import { Collision } from './collision';
 import { Kirsal } from './kirsal';
 import { Landmarks } from './landmarks';
@@ -15,6 +15,13 @@ import { sofralar } from './sofra';
 import { Water } from './water';
 import type { Reflection } from '../render/pipeline';
 import { CityWalls } from './walls';
+
+/** Ağaçların içinden geçilmeyen yanı, bir boy ölçeğinde: gövde yarıçapı ve tacın yoğun içi (yarıçap, alt, üst) */
+const AGAC: Partial<Record<TreeSpot['kind'], { govde: number; tac: [number, number, number][] }>> = {
+  dut: { govde: 0.24, tac: [[1.9, 3.9, 5.6], [1.2, 5.6, 6.7]] },
+  sogut: { govde: 0.32, tac: [[1.9, 4, 5.7], [1.3, 5.7, 6.8]] },
+  kavak: { govde: 0.2, tac: [[0.75, 4.4, 12.6], [0.4, 12.6, 15.6]] },
+};
 
 export type Tick = (f: number, label?: string) => Promise<void>;
 
@@ -85,6 +92,10 @@ export class World {
     this.foliage.spots.push(...misir.dikili);
     this.misir = misir;
     this.foliage.build();
+    for (const s of this.foliage.spots) {
+      const a = AGAC[s.kind];
+      if (a) this.col.agac(s.x, s.y, s.z, a.govde * s.s, a.tac.map(([r, y0, y1]) => [r * s.s, s.y + y0 * s.s, s.y + y1 * s.s]));
+    }
     this.root.add(this.foliage.root);
     this.casters.push(...this.foliage.casters);
     if (this.q.grass) {
