@@ -54,7 +54,6 @@ export function ucurtmaYerleri(w: World): Ucurtma[] {
       if (Math.hypot(o.x - PLACES.dam.x, o.z - PLACES.dam.z) < 26 || out.some((q) => Math.hypot(q.x - o.x, q.z - o.z) < 34)) continue;
       const cs = Math.cos(o.yaw);
       const sn = Math.sin(o.yaw);
-      // çarpışma yüzeyi damın biraz üstündedir; düzlük ona göre ölçülür
       const ust = w.col.roofAt(o.x, o.z);
       if (ust < o.y || ust > o.y + 0.6) continue;
       for (let i = 0; i < 6 && !ok; i++) {
@@ -67,7 +66,7 @@ export function ucurtmaYerleri(w: World): Ucurtma[] {
         for (let k = 0; k < 9 && flat; k++) {
           const a = (k / 8) * Math.PI * 2;
           const e = k === 8 ? 0 : 0.7;
-          flat = Math.abs(w.col.floorAt(x + Math.cos(a) * e, o.y + 1.7, z + Math.sin(a) * e) - ust) < 0.02;
+          flat = Math.abs(w.col.floorAt(x + Math.cos(a) * e, o.y + 1.7, z + Math.sin(a) * e) - o.y) < 0.02;
         }
         if (!flat) continue;
         const ip = r.range(30, 42);

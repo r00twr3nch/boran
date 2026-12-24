@@ -6,7 +6,7 @@ import { chapters } from './chapters';
 import { Cancelled, Ctx, glide } from './ctx';
 import { freeFlight } from './free';
 import type { Stage } from './stage';
-import { V } from './stage';
+import { tunek } from './stage';
 
 /** Bölümleri sırayla yürütür, kaydeder; menü manzarasını ve serbest uçuşu da o kurar. */
 export class Story implements System {
@@ -77,7 +77,7 @@ export class Story implements System {
     ui.hud(false);
     ui.letterbox(false);
     g.setMood(this.save.data.done ? 'sabah2' : 'safak');
-    c.sit(V(212 + 7.6, g.world.marks.roof.y + 0.75, 214 - 1.2), 1.2);
+    c.sit(tunek(g), 1.2);
     c.music(this.save.data.done ? { dem: 0.7, kaval: 0.6, baglama: 0.6, mey: 0.3 } : { dem: 0.75, kaval: 0.35 }, 4);
     g.fade = 1;
     g.fadeTarget = 0;

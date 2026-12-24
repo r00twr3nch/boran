@@ -36,6 +36,9 @@ export class Player {
   private time = 0;
   onEvent: (e: FlightEvent) => void = () => {};
 
+  /** Olayları dinleyen ötekiler: taşınan mektup çarpmayı ve suyu böyle öğrenir */
+  readonly dinle = new Set<(e: FlightEvent) => void>();
+  private zemin = (x: number, y: number, z: number) => this.air.floorAt(x, y, z);
   /** Yaprağa sürtünmenin şiddeti (0..1): hışırtı sesi buna uyar */
   hisir = 0;
 
@@ -156,6 +159,7 @@ export class Player {
       roll = 0;
     } else p.y += bob;
     this.bird.set(p, f.yaw, pitch, roll);
+    this.bird.zemin = perched ? this.zemin : null;
     this.bird.update({ phase: f.phase, flap: this.flap * lerp(1, 0.7, this.brake), tuck: Math.max(tuck, f.taklaT >= 0 ? Math.sin(f.taklaT * Math.PI) * 0.8 : 0), fold: this.fold, bank: this.bank, brake: this.brake, headYaw: this.hy, headPitch: this.hp - (perched ? 0.25 : 0), legs: Math.max(this.fold, this.brake), speed: f.speed }, dt);
 
     // --- kanat ucu buğusu
@@ -168,6 +172,7 @@ export class Player {
     for (const e of f.drain()) {
       this.effects(e);
       this.onEvent(e);
+      for (const d of this.dinle) d(e);
     }
     this.surtun(dt);
     if (this.water && !perched) {
@@ -211,7 +216,7 @@ export class Player {
     else if (e.t === 'takeoff') {
       feather(1, 0.5);
       this.fx.emit({ kind: 'smoke', p: f.pos, n: 5, spread: 0.2, vel: 0.5, life: 0.9, size: 0.2, drag: 2, color: [0.6, 0.52, 0.42] });
-    } else if (e.t === 'land') this.fx.emit({ kind: 'smoke', p: f.pos, n: 4, spread: 0.15, vel: 0.4, life: 0.8, size: 0.16, drag: 2, color: [0.6, 0.52, 0.42] });
+    } else if (e.t === 'land') this.fx.emit({ kind: 'smoke', p: f.pos.clone().setY(f.pos.y + 0.05), n: 9, spread: 0.05, vel: 0.62, life: 0.6, size: 0.07, drag: 3.6, color: [0.6, 0.52, 0.42] });
     else if (e.t === 'splash') {
       const p = f.pos.clone().setY(this.air.waterY + 0.05);
       this.water?.ripple(p.x, p.z, 1.5);

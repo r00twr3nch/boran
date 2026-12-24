@@ -237,7 +237,7 @@ export class City {
       }
       hi.poly(P, y, TEX.DAM, { tint: roofT, ao: 0.95 });
       lo.poly(P, y + 0.4, TEX.DAM, { tint: roofT, ao: 0.95 });
-      this.col.raster(P, y + 0.25);
+      this.col.raster(P, y + 0.25, 0.25);
       if (!fixed?.plain) {
         this.roofLife(hi, P, y, 1);
         this.roofEdge(hi, P, y);
@@ -284,7 +284,7 @@ export class City {
       }
       hi.poly(W, y, TEX.DAM, { tint: roofT, ao: 0.95 });
       lo.poly(W, y + 0.3, TEX.DAM, { tint: roofT, ao: 0.95 });
-      this.col.raster(W, y + 0.25);
+      this.col.raster(W, y + 0.25, 0.25);
       if (l > 7 && rng.chance(0.62)) {
         const sh = insetPoly(W, 0.7);
         if (sh) this.roofLife(hi, sh, y, 0.6);

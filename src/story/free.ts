@@ -7,7 +7,7 @@ import type { Ctx } from './ctx';
 import { TONE, type Boid } from '../life/flock';
 import { RACES, RANKS, clock, rankOf, track } from './races';
 import { Kayit, hedefIz, izAc, rakipYeri } from './rakip';
-import { V } from './stage';
+import { V, tunek } from './stage';
 
 const HOURS: MoodName[] = ['safak', 'sabah', 'ogle', 'ikindi', 'gunbatimi', 'gece'];
 const DAY = 170;
@@ -21,7 +21,7 @@ export function freeFlight(c: Ctx, save: Save) {
   const f = g.player.flight;
   let hour = 1;
   g.setMood(HOURS[hour]);
-  c.sit(V(212 + 7.6, g.world.marks.roof.y + 0.75, 214 - 1.2), 0.4);
+  c.sit(tunek(g), 0.4);
   ui.voices(5);
   const calm = { dem: 0.7, erbane: 0.55, baglama: 0.7, kaval: 0.5, mey: 0.35 };
   c.music(calm, 3);

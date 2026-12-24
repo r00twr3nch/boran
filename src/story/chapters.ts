@@ -8,16 +8,13 @@ import type { V3 } from '../world/builder';
 import type { Boid } from '../life/flock';
 import { CHAPTERS, NAMES } from './script';
 import { glide, type Ctx } from './ctx';
-import { BOGAZ, V, riverPoint } from './stage';
+import { BOGAZ, V, riverPoint, tunek } from './stage';
 
 export type Chapter = (c: Ctx) => Promise<void>;
 const place = (id: keyof typeof PLACES): T => ({ tr: PLACES[id].tr, en: PLACES[id].en });
 const yawTo = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(b.x - a.x, -(b.z - a.z));
 
-const roofPerch = (c: Ctx) => {
-  const R = c.g.world.marks.roof;
-  return V(R.x + 7.6, R.y + 0.75, R.z - 1.2);
-};
+const roofPerch = (c: Ctx) => tunek(c.g);
 const hannaSeat = (c: Ctx) => c.st.cast.hanna.root.localToWorld(V(0.12, 0.53, 0.66));
 const hanSeat = () => V(PLACES.han.x - 3.85, 0, PLACES.han.z + 4.2);
 const melonSeat = () => V(PLACES.boranhane.x + 12.6, 0, PLACES.boranhane.z - 2.6);

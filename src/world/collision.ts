@@ -25,6 +25,8 @@ const CELL = 16;
  */
 export class Collision {
   readonly roof = new Float32Array(W * D).fill(-1e3);
+  /** Uçuş yüzeyinin görünen damdan kaç cm yukarıda olduğu: konan kuş gerçek zemine basar */
+  private pay = new Uint8Array(W * D);
   private cells = new Map<number, Prim[]>();
   waterY = -46;
   constructor(private terrain: Terrain) {}
@@ -54,8 +56,8 @@ export class Collision {
   sphere(x: number, y: number, z: number, r: number) {
     this.insert({ t: 2, x, y, z, r }, x - r - 1, z - r - 1, x + r + 1, z + r + 1);
   }
-  /** Çokgeni yükseklik alanına işler. */
-  raster(p: P2[], y: number) {
+  /** Çokgeni yükseklik alanına işler. pay: yüzeyin görünen zeminden yüksekliği (m). */
+  raster(p: P2[], y: number, pay = 0) {
     let x0 = 1e9;
     let x1 = -1e9;
     let z0 = 1e9;
@@ -70,7 +72,9 @@ export class Collision {
       for (let i = Math.max(0, Math.floor(x0 - X0)); i <= Math.min(W - 1, Math.ceil(x1 - X0)); i++) {
         if (!inPoly(i + X0 + 0.5, j + Z0 + 0.5, p)) continue;
         const k = j * W + i;
-        if (this.roof[k] < y) this.roof[k] = y;
+        if (this.roof[k] >= y) continue;
+        this.roof[k] = y;
+        this.pay[k] = Math.round(pay * 100);
       }
   }
   /** Yükseklik alanında daire (kule) */
@@ -89,7 +93,7 @@ export class Collision {
   floorAt(x: number, y: number, z: number) {
     let h = Math.max(this.terrain.floor(x, z), this.waterY);
     const r = this.roofAt(x, z);
-    if (r > h) h = r;
+    if (r > h) h = Math.max(h, r - this.pay[Math.floor(z - Z0) * W + Math.floor(x - X0)] * 0.01);
     const c = this.cells.get(this.key(x, z));
     if (c)
       for (const p of c) {
