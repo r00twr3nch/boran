@@ -592,8 +592,11 @@ export class UI {
     }
     const W = innerWidth;
     const H = innerHeight;
-    const used: number[] = []; // x, y çiftleri: üst üste binen etiketler aşağı kayar
+    const used: number[] = []; // x, y çiftleri: üst üste binen etiketler aşağı, yer yoksa yukarı kayar
     const row = H * 0.055 + 12;
+    // alt ortadaki söz, ipucu ve nefes yayı okunur kalsın: işaretler onların üstünde durur
+    const orta = W * (g.input.device === 'touch' ? 0.34 : 0.5);
+    const alt = H * (this.line.classList.contains('gizli') ? (this.tipT ? 0.75 : 0.82) : 0.6);
     this.marks.forEach((m, i) => {
       const k = this.markers[i];
       if (!k || g.rig.cinematic) {
@@ -616,7 +619,15 @@ export class UI {
       const px = (x * 0.5 + 0.5) * W;
       let py = (-y * 0.5 + 0.5) * H;
       if (px < W * 0.36) py = Math.max(py, H * 0.24); // görev yazısının üstüne binmesin
-      for (let j = 0; j < used.length; j += 2) if (Math.abs(used[j] - px) < 74 && Math.abs(used[j + 1] - py) < row) py = used[j + 1] + row;
+      const son = Math.abs(px - orta) < W * 0.24 ? alt : H;
+      py = Math.min(py, son);
+      let yon = py >= son ? -row : row;
+      for (let j = 0; j < used.length; j += 2) {
+        if (Math.abs(used[j] - px) >= 74 || Math.abs(used[j + 1] - py) >= row - 0.5) continue;
+        if (used[j + 1] + yon > son) yon = -row;
+        py = used[j + 1] + yon;
+        j = -2; // yeni yerinde de baştan bak
+      }
       used.push(px, py);
       m.classList.toggle('kenar', edge);
       m.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
